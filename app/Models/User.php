@@ -8,6 +8,7 @@ use App\Support\QrToken;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Laravel\Sanctum\HasApiTokens;
 use Illuminate\Foundation\Auth\User as Authenticatable;
@@ -202,9 +203,31 @@ class User extends Authenticatable
         return $this->belongsToMany(Kelas::class, 'kelas_guru', 'id_guru', 'id_kelas', 'id_user', 'id_kelas');
     }
 
-    public function kelasDiikuti(): \Illuminate\Database\Eloquent\Relations\BelongsToMany
+    public function kelasDiikuti(): Builder
     {
-        return $this->belongsToMany(Kelas::class, 'kelas_siswa', 'id_siswa', 'id_kelas', 'id_user', 'id_kelas');
+        $hasTingkat = Schema::hasColumn('user', 'id_tingkat_kelas')
+            && Schema::hasColumn('kelas', 'id_tingkat_kelas');
+        $query = Kelas::query()->where(function (Builder $kelas) use ($hasTingkat) {
+            if ($hasTingkat && $this->id_tingkat_kelas) {
+                $kelas->where('id_tingkat_kelas', $this->id_tingkat_kelas);
+            } else {
+                $kelas->whereRaw('1 = 0');
+            }
+
+            if (Schema::hasTable('kelas_siswa')) {
+                $rosterLama = DB::table('kelas_siswa')
+                    ->select('id_kelas')
+                    ->where('id_siswa', $this->id_user);
+
+                if ($hasTingkat) {
+                    $rosterLama->whereIn('id_kelas', Kelas::whereNull('id_tingkat_kelas')->select('id_kelas'));
+                }
+
+                $kelas->orWhereIn('id_kelas', $rosterLama);
+            }
+        });
+
+        return $query;
     }
 
     public function jenjang(): BelongsTo

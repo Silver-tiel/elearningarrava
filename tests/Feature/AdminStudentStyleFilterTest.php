@@ -165,7 +165,7 @@ class AdminStudentStyleFilterTest extends TestCase
         $byNisn->assertDontSee('Siswa SD Uji');
     }
 
-    public function test_halaman_quiz_admin_menampilkan_choice_chip_dan_mendukung_filter_mode_serta_umum(): void
+    public function test_halaman_quiz_admin_menampilkan_choice_chip_dan_mendukung_filter_mode_serta_jenjang(): void
     {
         $admin = $this->createAdmin();
 
@@ -181,10 +181,10 @@ class AdminStudentStyleFilterTest extends TestCase
 
         Quiz::create([
             'kode_quiz' => 'QZ-KL01',
-            'judul' => 'Kuis Klasik Umum',
+            'judul' => 'Kuis Klasik SMP',
             'id_tipequiz' => 1,
             'id_tingkatquiz' => 2,
-            'id_jenjang' => null,
+            'id_jenjang' => 2,
             'mode_pengerjaan' => 'biasa',
             'durasi_total_menit' => 15,
             'proggressQuiz' => 'published',
@@ -198,15 +198,15 @@ class AdminStudentStyleFilterTest extends TestCase
         $response->assertSee('Semua Mapel');
         $response->assertSee('Matematika');
         $response->assertSee('Kuis Wayground SD');
-        $response->assertSee('Kuis Klasik Umum');
+        $response->assertSee('Kuis Klasik SMP');
 
-        $filteredModeAndSmp = $this->actingAs($admin)->get(route('admin.quiz', [
+        $filteredModeAndJenjang = $this->actingAs($admin)->get(route('admin.quiz', [
             'mode' => 'biasa',
-            'jenjang' => '2',
+            'jenjang' => 2,
         ]));
-        $filteredModeAndSmp->assertOk();
-        $filteredModeAndSmp->assertSee('Kuis Klasik Umum');
-        $filteredModeAndSmp->assertDontSee('Kuis Wayground SD');
+        $filteredModeAndJenjang->assertOk();
+        $filteredModeAndJenjang->assertSee('Kuis Klasik SMP');
+        $filteredModeAndJenjang->assertDontSee('Kuis Wayground SD');
     }
 
     public function test_halaman_bank_soal_menampilkan_filter_gaya_siswa_dan_semua_tipe_soal(): void

@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Carbon;
 
 /**
  * @property int $id_sesi
@@ -71,14 +72,26 @@ class SesiPresensi extends Model
         return $this->tanggal !== null && $this->tanggal->lt(now()->startOfDay());
     }
 
+    public function waktuTutupPresensiTerlewati(): bool
+    {
+        $jamTutup = $this->kelas?->jam_tutup_presensi;
+        if (!$this->tanggal?->isToday() || !$jamTutup) {
+            return false;
+        }
+
+        $batas = Carbon::parse($this->tanggal->toDateString() . ' ' . substr($jamTutup, 0, 5));
+
+        return now()->greaterThanOrEqualTo($batas);
+    }
+
     /**
-     * Boleh dipindai: masih dibuka, masih pada tanggal sesi, DAN kelasnya masih aktif
-     * pada tanggal itu (status aktif, masa berlaku, jadwal hari).
+     * Boleh dipindai sebelum jam tutup opsional, pada tanggal sesi, jika kelas masih aktif.
      */
     public function bisaDipindai(): bool
     {
         return $this->isBuka()
             && $this->isHariIni()
+            && !$this->waktuTutupPresensiTerlewati()
             && $this->kelas !== null
             && $this->kelas->aktifPadaTanggal($this->tanggal);
     }
@@ -129,7 +142,7 @@ class SesiPresensi extends Model
     /** dibuka | ditutup | kedaluwarsa */
     public function statusTampil(): string
     {
-        if (!$this->isBuka()) {
+        if (!$this->isBuka() || $this->waktuTutupPresensiTerlewati()) {
             return 'ditutup';
         }
 

@@ -1,8 +1,8 @@
 @extends('layouts.app')
 
 @section('header')
-    <a href="{{ route('admin.kelas') }}"
-        class="inline-flex items-center text-sm text-[#007FBE] font-bold hover:text-[#00679A]">← Semua kelas</a>
+    <a href="{{ route('guru.presensi.index', ['tab' => 'siswa']) }}"
+        class="inline-flex items-center text-sm text-[#007FBE] font-bold hover:text-[#00679A]">← Kembali ke Presensi</a>
 @endsection
 
 @section('content')
@@ -12,11 +12,13 @@
         <form method="POST" action="{{ route('admin.kelas.update', $kelas->id_kelas) }}"
             class="bg-white rounded-2xl sm:rounded-3xl border-2 border-[#DCEFFF] p-4 sm:p-6 grid gap-4 sm:grid-cols-4 shadow-[0_4px_0_#B2E7FC]">
             @csrf @method('PUT')
-            <h2 class="sm:col-span-4 text-xl font-heading font-black text-[#082765]">{{ $kelas->nama }}</h2>
+            <h2 class="sm:col-span-4 text-xl font-heading font-black text-[#082765]">{{ $kelas->nama_tampilan }}</h2>
             <div class="sm:col-span-2">
-                <label for="nama" class="block text-sm font-bold text-[#465673] mb-1">Nama kelas</label>
-                <input id="nama" name="nama" value="{{ old('nama', $kelas->nama) }}" required maxlength="150"
+                <label for="nama" class="block text-sm font-bold text-[#465673] mb-1">Nama kelas <span class="text-rose-500">*</span></label>
+                <input id="nama" name="nama" value="{{ old('nama', $kelas->nama) }}" required maxlength="255"
+                    placeholder="Contoh: 5 SD – Tematik & Berhitung"
                     class="w-full h-12 rounded-xl border border-[#B2E7FC] px-4 text-base text-[#082765] focus:ring-2 focus:ring-[#B2E7FC] focus:border-[#007FBE] outline-none transition">
+                <p class="mt-1 text-[11px] text-[#72839E]">Nama ditampilkan pada kartu presensi dengan awalan “Kelas” jika belum ada.</p>
             </div>
             <div>
                 <label for="id_jenjang" class="block text-sm font-bold text-[#465673] mb-1">Jenjang</label>
@@ -30,10 +32,29 @@
                 </select>
             </div>
             <div>
+                <label for="id_tingkat_kelas" class="block text-sm font-bold text-[#465673] mb-1">Tingkat kelas</label>
+                <select id="id_tingkat_kelas" name="id_tingkat_kelas" required
+                    class="w-full h-12 rounded-xl border border-[#B2E7FC] px-3 text-base text-[#082765] bg-white focus:ring-2 focus:ring-[#B2E7FC] focus:border-[#007FBE] outline-none transition">
+                    <option value="">— Pilih tingkat —</option>
+                    @foreach($tingkatKelasList as $tingkat)
+                        <option value="{{ $tingkat->id_tingkat }}" data-jenjang="{{ $tingkat->id_jenjang }}"
+                            @selected(old('id_tingkat_kelas', $kelas->id_tingkat_kelas) == $tingkat->id_tingkat)>
+                            {{ $tingkat->nama }} ({{ $tingkat->jenjang?->nama_tipe }})
+                        </option>
+                    @endforeach
+                </select>
+                <p class="mt-1 text-[11px] text-[#72839E]">Setiap tingkat hanya memiliki satu kelas; siswa pada tingkat terpilih otomatis menjadi peserta.</p>
+            </div>
+            <div>
                 <label for="tahun_ajaran" class="block text-sm font-bold text-[#465673] mb-1">Tahun ajaran</label>
                 <input id="tahun_ajaran" name="tahun_ajaran" value="{{ old('tahun_ajaran', $kelas->tahun_ajaran) }}"
                     maxlength="20"
                     class="w-full h-12 rounded-xl border border-[#B2E7FC] px-4 text-base text-[#082765] focus:ring-2 focus:ring-[#B2E7FC] focus:border-[#007FBE] outline-none transition">
+            </div>
+            <div class="sm:col-span-2">
+                <label for="deskripsi" class="block text-sm font-bold text-[#465673] mb-1">Deskripsi kelas (opsional)</label>
+                <textarea id="deskripsi" name="deskripsi" rows="3" maxlength="5000"
+                    class="w-full rounded-xl border border-[#B2E7FC] px-4 py-3 text-sm text-[#082765] focus:ring-2 focus:ring-[#B2E7FC] focus:border-[#007FBE] outline-none transition">{{ old('deskripsi', $kelas->deskripsi) }}</textarea>
             </div>
             @include('admin.kelas._jadwal')
             <label class="sm:col-span-2 flex items-center gap-3 text-sm font-bold text-[#465673]">
@@ -71,12 +92,16 @@
                     @forelse($kelas->guru as $g)
                         <li class="flex items-center justify-between py-2">
                             <span class="text-sm font-bold text-[#465673]">{{ $g->nama }}</span>
-                            <form method="POST" action="{{ route('admin.kelas.guru.hapus', [$kelas->id_kelas, $g->id_user]) }}"
-                                onsubmit="return confirm('Cabut penugasan guru ini?')">
-                                @csrf @method('DELETE')
-                                <button
-                                    class="h-9 px-3 rounded-xl text-rose-600 hover:bg-rose-50 text-xs font-bold transition">Cabut</button>
-                            </form>
+                            @if($kelas->guru->count() > 1)
+                                <form method="POST" action="{{ route('admin.kelas.guru.hapus', [$kelas->id_kelas, $g->id_user]) }}"
+                                    onsubmit="return confirm('Cabut penugasan guru ini?')">
+                                    @csrf @method('DELETE')
+                                    <button
+                                        class="h-9 px-3 rounded-xl text-rose-600 hover:bg-rose-50 text-xs font-bold transition">Cabut</button>
+                                </form>
+                            @else
+                                <span class="text-[11px] font-semibold text-slate-400">Guru utama</span>
+                            @endif
                         </li>
                     @empty
                         <li class="py-3 text-sm font-medium text-[#72839E]">Belum ada guru yang ditugaskan.</li>
@@ -84,27 +109,22 @@
                 </ul>
             </section>
 
-            {{-- PESERTA (otomatis per jenjang) --}}
+            {{-- PESERTA PER KELAS --}}
             <section
                 class="bg-white rounded-2xl sm:rounded-3xl border-2 border-[#DCEFFF] p-4 sm:p-6 shadow-[0_4px_0_#B2E7FC]"
                 aria-labelledby="judul-siswa">
-                <h3 id="judul-siswa" class="font-heading font-black text-[#082765] mb-1">Peserta ({{ $peserta->count() }})
+                <h3 id="judul-siswa" class="font-heading font-black text-[#082765] mb-1">Peserta otomatis ({{ $peserta->count() }})
                 </h3>
-                @if($kelas->id_jenjang)
-                    <p class="text-xs sm:text-sm font-medium text-[#72839E] mb-3">Semua siswa aktif jenjang <b
-                            class="text-[#465673]">{{ $kelas->jenjang->nama_tipe ?? '' }}</b> otomatis menjadi peserta kelas
-                        ini. Tidak perlu memilih satu per satu.</p>
+                @if($kelas->tingkatKelas)
+                    <p class="text-xs sm:text-sm font-medium text-[#72839E] mb-3">Semua siswa aktif di tingkat <b class="text-[#465673]">{{ $kelas->tingkatKelas->nama }}</b> otomatis menjadi peserta kelas.</p>
                 @else
-                    <div role="alert"
-                        class="mb-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
-                        Kelas ini belum punya jenjang, sehingga belum ada peserta. Pilih jenjang di formulir atas lalu simpan.
-                    </div>
+                    <p class="text-xs sm:text-sm font-medium text-amber-700 mb-3">Kelas lama belum ditautkan ke tingkat kelas. Daftar peserta sebelumnya tetap digunakan sampai tingkat dipilih.</p>
                 @endif
                 <ul class="divide-y divide-[#DCEFFF] max-h-96 overflow-y-auto">
                     @forelse($peserta as $s)
                         <li class="py-2 text-sm font-medium text-[#465673]">{{ $s->nama }}</li>
                     @empty
-                        <li class="py-3 text-sm font-medium text-[#72839E]">Belum ada siswa aktif pada jenjang ini.</li>
+                        <li class="py-3 text-sm font-medium text-[#72839E]">Belum ada siswa aktif pada tingkat ini.</li>
                     @endforelse
                 </ul>
             </section>
@@ -118,4 +138,24 @@
                 kelas</button>
         </form>
     </div>
+    <script>
+        (() => {
+            const jenjang = document.getElementById('id_jenjang');
+            const tingkat = document.getElementById('id_tingkat_kelas');
+            if (!jenjang || !tingkat) return;
+
+            const filterTingkat = () => {
+                Array.from(tingkat.options).forEach((option) => {
+                    if (!option.value) return;
+                    const cocok = option.dataset.jenjang === jenjang.value;
+                    option.hidden = !cocok;
+                    option.disabled = !cocok;
+                });
+                if (tingkat.selectedOptions[0]?.disabled) tingkat.value = '';
+            };
+
+            jenjang.addEventListener('change', filterTingkat);
+            filterTingkat();
+        })();
+    </script>
 @endsection

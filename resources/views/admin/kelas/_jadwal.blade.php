@@ -3,6 +3,7 @@
     $hariTerpilih = array_map('intval', (array) $hariTerpilih);
     $dari = old('berlaku_dari', isset($kelas) && $kelas->berlaku_dari ? $kelas->berlaku_dari->toDateString() : '');
     $jamBatas = isset($kelas) && $kelas->jam_batas ? substr($kelas->jam_batas, 0, 5) : '';
+    $jamTutupPresensi = old('jam_tutup_presensi', isset($kelas) && $kelas->jam_tutup_presensi ? substr($kelas->jam_tutup_presensi, 0, 5) : '');
     $sampai = old('berlaku_sampai', isset($kelas) && $kelas->berlaku_sampai ? $kelas->berlaku_sampai->toDateString() : '');
 
     $todayStr = now()->toDateString();
@@ -59,6 +60,12 @@
         <input id="jam_batas" name="jam_batas" type="time" value="{{ old('jam_batas', $jamBatas) }}"
             class="w-full h-12 rounded-xl border border-[#B2E7FC] px-4 text-base text-[#082765] focus:ring-2 focus:ring-[#B2E7FC] focus:border-[#007FBE] outline-none transition">
         <p class="text-xs font-medium text-[#72839E] mt-1">Siswa yang dipindai setelah jam ini dicatat "terlambat".</p>
+    </div>
+    <div class="mt-4 sm:max-w-xs">
+        <label for="jam_tutup_presensi" class="block text-sm font-bold text-[#465673] mb-1">Jam tutup presensi harian (opsional)</label>
+        <input id="jam_tutup_presensi" name="jam_tutup_presensi" type="time" value="{{ $jamTutupPresensi }}"
+            class="w-full h-12 rounded-xl border border-[#B2E7FC] px-4 text-base text-[#082765] focus:ring-2 focus:ring-[#B2E7FC] focus:border-[#007FBE] outline-none transition">
+        <p class="text-xs font-medium text-[#72839E] mt-1">Setelah waktu ini scan ditolak. Jika kosong, sesi berlaku sampai akhir hari.</p>
     </div>
     <p class="mt-4 text-xs font-medium text-[#465673] bg-white border border-[#DCEFFF] rounded-xl px-3 py-2">Sesi
         presensi dibuat <b class="font-black text-[#007FBE]">otomatis</b> pada setiap hari aktif kelas, mengikuti jadwal

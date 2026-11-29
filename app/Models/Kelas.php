@@ -3,18 +3,25 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 /**
  * @property int $id_kelas
  * @property string $nama
  * @property int|null $id_jenjang
+ * @property int|null $id_tingkat_kelas
  * @property string|null $tahun_ajaran
+ * @property string|null $deskripsi
  * @property bool $aktif
  * @property string|null $hari
  * @property \Illuminate\Support\Carbon|null $berlaku_dari
  * @property \Illuminate\Support\Carbon|null $berlaku_sampai
  * @property string|null $jam_batas
+ * @property string|null $jam_tutup_presensi
  * @property-read \App\Models\Jenjang|null $jenjang
  */
 class Kelas extends Model
@@ -27,7 +34,10 @@ class Kelas extends Model
         5 => 'Jumat', 6 => 'Sabtu', 7 => 'Minggu',
     ];
 
-    protected $fillable = ['nama', 'id_jenjang', 'tahun_ajaran', 'aktif', 'hari', 'berlaku_dari', 'berlaku_sampai', 'jam_batas'];
+    protected $fillable = [
+        'nama', 'id_jenjang', 'id_tingkat_kelas', 'tahun_ajaran', 'deskripsi', 'aktif', 'hari',
+        'berlaku_dari', 'berlaku_sampai', 'jam_batas', 'jam_tutup_presensi',
+    ];
 
     protected $casts = [
         'aktif' => 'boolean',
@@ -103,35 +113,68 @@ class Kelas extends Model
         return $teks;
     }
 
+    public function getNamaTampilanAttribute(): string
+    {
+        $nama = trim((string) $this->nama);
+        if ($nama === '') {
+            return '-';
+        }
+
+        if (preg_match('/^kelas(?:\s|$)/i', $nama) === 1) {
+            $sisaNama = trim(substr($nama, 5));
+            return $sisaNama === '' ? 'Kelas' : 'Kelas ' . $sisaNama;
+        }
+
+        return 'Kelas ' . $nama;
+    }
+
     public function jenjang()
     {
         return $this->belongsTo(Jenjang::class, 'id_jenjang', 'id_jenjang');
     }
 
-    /**
-     * Peserta kelas = semua siswa AKTIF pada jenjang yang sama dengan kelas ini.
-     * Tidak ada pendaftaran per siswa; siswa baru pada jenjang itu otomatis ikut.
-     * Kelas tanpa jenjang tidak memiliki peserta.
-     */
-    public function anggota()
+    public function tingkatKelas(): BelongsTo
     {
-        $query = User::query()->where('id_tipeuser', 3);
+        return $this->belongsTo(TingkatKelas::class, 'id_tingkat_kelas', 'id_tingkat');
+    }
 
-        if (empty($this->id_jenjang)) {
-            return $query->whereRaw('1 = 0');
-        }
+    public function siswa(): BelongsToMany
+    {
+        return $this->belongsToMany(User::class, 'kelas_siswa', 'id_kelas', 'id_siswa', 'id_kelas', 'id_user')
+            ->withTimestamps();
+    }
 
-        return $query->where('id_jenjang', $this->id_jenjang)
+    /** Peserta aktif mengikuti tingkat kelas; kelas lama memakai roster hasil migrasi. */
+    public function anggota(): Builder
+    {
+        $query = User::query()
+            ->where('user.id_tipeuser', 3)
             ->where(function ($w) {
                 $w->whereNull('status_akun')->orWhere('status_akun', '!=', 'Nonaktif');
             });
+
+        if (
+            Schema::hasColumn('kelas', 'id_tingkat_kelas')
+            && Schema::hasColumn('user', 'id_tingkat_kelas')
+            && $this->id_tingkat_kelas
+        ) {
+            return $query->where('user.id_tingkat_kelas', $this->id_tingkat_kelas);
+        }
+
+        if (!Schema::hasTable('kelas_siswa')) {
+            return $query->whereRaw('1 = 0');
+        }
+
+        return $query->whereIn(
+            'user.id_user',
+            DB::table('kelas_siswa')->select('id_siswa')->where('id_kelas', $this->id_kelas)
+        );
     }
 
     public function punyaPeserta(User $siswa): bool
     {
-        return !empty($this->id_jenjang)
-            && $siswa->id_tipeuser == 3
-            && (int) $siswa->id_jenjang === (int) $this->id_jenjang;
+        return (int) $siswa->id_tipeuser === 3
+            && $this->anggota()->where('user.id_user', $siswa->id_user)->exists();
     }
 
     public function guru()

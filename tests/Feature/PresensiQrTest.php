@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\AttendanceSession;
 use App\Models\Kelas;
 use App\Models\Modul;
 use App\Models\Quiz;
@@ -28,6 +29,7 @@ class PresensiQrTest extends TestCase
             $table->string('password');
             $table->unsignedInteger('id_tipeuser');
             $table->unsignedInteger('id_jenjang')->nullable();
+            $table->unsignedInteger('id_tingkat_kelas')->nullable();
             $table->string('status_akun')->default('Aktif');
             $table->char('qr_token', 36)->nullable()->unique();
             $table->timestamp('qr_dibuat_pada')->nullable();
@@ -39,19 +41,49 @@ class PresensiQrTest extends TestCase
             $table->increments('id_jenjang');
             $table->string('nama_tipe');
         });
-        DB::table('jenjang')->insert(['nama_tipe' => 'SD']);
+        DB::table('jenjang')->insert([
+            ['id_jenjang' => 1, 'nama_tipe' => 'SD'],
+            ['id_jenjang' => 2, 'nama_tipe' => 'SMP'],
+            ['id_jenjang' => 3, 'nama_tipe' => 'SMA'],
+        ]);
+        Schema::create('tingkat_kelas', function (Blueprint $table) {
+            $table->increments('id_tingkat');
+            $table->unsignedInteger('id_jenjang');
+            $table->string('nama', 50);
+            $table->unsignedTinyInteger('urutan')->default(1);
+            $table->boolean('aktif')->default(true);
+            $table->timestamps();
+        });
+        DB::table('tingkat_kelas')->insert([
+            ['id_tingkat' => 1, 'id_jenjang' => 1, 'nama' => 'Kelas 1', 'urutan' => 1, 'aktif' => true],
+            ['id_tingkat' => 2, 'id_jenjang' => 1, 'nama' => 'Kelas 2', 'urutan' => 2, 'aktif' => true],
+            ['id_tingkat' => 7, 'id_jenjang' => 2, 'nama' => 'Kelas 7', 'urutan' => 7, 'aktif' => true],
+            ['id_tingkat' => 10, 'id_jenjang' => 3, 'nama' => 'Kelas 10', 'urutan' => 10, 'aktif' => true],
+            ['id_tingkat' => 11, 'id_jenjang' => 3, 'nama' => 'Kelas 11', 'urutan' => 11, 'aktif' => true],
+            ['id_tingkat' => 12, 'id_jenjang' => 3, 'nama' => 'Kelas 12', 'urutan' => 12, 'aktif' => true],
+        ]);
 
         Schema::create('kelas', function (Blueprint $table) {
             $table->increments('id_kelas');
             $table->string('nama');
             $table->unsignedInteger('id_jenjang')->nullable();
+            $table->unsignedInteger('id_tingkat_kelas')->nullable();
             $table->string('tahun_ajaran')->nullable();
+            $table->text('deskripsi')->nullable();
             $table->string('hari', 20)->nullable();
             $table->date('berlaku_dari')->nullable();
             $table->date('berlaku_sampai')->nullable();
             $table->time('jam_batas')->nullable();
+            $table->time('jam_tutup_presensi')->nullable();
             $table->boolean('aktif')->default(true);
             $table->timestamps();
+        });
+        Schema::create('kelas_siswa', function (Blueprint $table) {
+            $table->increments('id');
+            $table->unsignedInteger('id_kelas');
+            $table->unsignedInteger('id_siswa');
+            $table->timestamps();
+            $table->unique(['id_kelas', 'id_siswa']);
         });
         Schema::create('kelas_guru', function (Blueprint $table) {
             $table->increments('id');
@@ -110,6 +142,27 @@ class PresensiQrTest extends TestCase
             $table->string('user_agent')->nullable();
             $table->timestamp('created_at')->nullable();
         });
+        Schema::create('attendance_sessions', function (Blueprint $table) {
+            $table->id();
+            $table->string('title');
+            $table->string('token', 64)->unique();
+            $table->unsignedInteger('created_by');
+            $table->dateTime('starts_at');
+            $table->dateTime('expires_at');
+            $table->unsignedSmallInteger('late_after_minutes')->nullable();
+            $table->enum('status', ['active', 'closed', 'expired'])->default('active');
+            $table->timestamps();
+        });
+        Schema::create('attendance_records', function (Blueprint $table) {
+            $table->id();
+            $table->unsignedBigInteger('attendance_session_id');
+            $table->unsignedInteger('user_id');
+            $table->dateTime('checked_in_at');
+            $table->enum('status', ['hadir', 'terlambat']);
+            $table->string('ip_address', 45)->nullable();
+            $table->text('user_agent')->nullable();
+            $table->timestamps();
+        });
     }
 
     protected function tearDown(): void
@@ -120,14 +173,22 @@ class PresensiQrTest extends TestCase
 
     // ---------- helper ----------
 
-    private function user(int $tipe, string $nama, ?int $jenjang = null): User
+    private function user(int $tipe, string $nama, ?int $jenjang = null, ?int $idTingkatKelas = null): User
     {
+        $idTingkatKelas ??= match ($jenjang) {
+            1 => 1,
+            2 => 7,
+            3 => 10,
+            default => null,
+        };
+
         return User::create([
             'nama' => $nama,
             'email' => strtolower(str_replace(' ', '', $nama)) . '@example.com',
             'password' => bcrypt('password123'),
             'id_tipeuser' => $tipe,
             'id_jenjang' => $jenjang,
+            'id_tingkat_kelas' => $idTingkatKelas,
         ]);
     }
 
@@ -135,8 +196,9 @@ class PresensiQrTest extends TestCase
     {
         $guru = $this->user(2, 'Guru A');
         $siswa = $this->user(3, 'Siswa Satu', 1); // jenjang 1
-        $kelas = Kelas::create(['nama' => 'Kelas X – Matematika', 'id_jenjang' => 1, 'aktif' => true]);
+        $kelas = Kelas::create(['nama' => 'Kelas 1', 'id_jenjang' => 1, 'id_tingkat_kelas' => 1, 'aktif' => true]);
         $kelas->guru()->attach($guru->id_user);
+        $kelas->siswa()->attach($siswa->id_user);
         $sesi = SesiPresensi::create([
             'id_kelas' => $kelas->id_kelas,
             'id_guru' => $guru->id_user,
@@ -294,31 +356,59 @@ class PresensiQrTest extends TestCase
         $this->scan($guru, $sesi, 'acak-lagi')->assertStatus(429)->assertJsonPath('status', 'dibatasi');
     }
 
-    public function test_siswa_jenjang_sama_otomatis_peserta_tanpa_didaftarkan(): void
+    public function test_semua_siswa_aktif_pada_tingkat_kelas_otomatis_bisa_scan(): void
     {
-        ['guru' => $guru, 'sesi' => $sesi] = $this->skenario();
-        $baru = $this->user(3, 'Siswa Baru Sejenjang', 1); // dibuat SETELAH kelas, tanpa input manual
+        ['guru' => $guru, 'kelas' => $kelas, 'sesi' => $sesi] = $this->skenario();
+        $baru = $this->user(3, 'Siswa Baru Tingkat Sama', 1);
 
         $this->scan($guru, $sesi, $baru->qrPayload())->assertOk()->assertJsonPath('status', 'hadir');
     }
 
-    public function test_kelas_tanpa_jenjang_tidak_punya_peserta(): void
+    public function test_keanggotaan_otomatis_mengikuti_tingkat_kelas_bukan_hanya_jenjang(): void
     {
         ['guru' => $guru, 'siswa' => $siswa, 'kelas' => $kelas, 'sesi' => $sesi] = $this->skenario();
         $kelas->update(['id_jenjang' => null]);
 
-        $this->scan($guru, $sesi, $siswa->qrPayload())->assertStatus(422)->assertJsonPath('status', 'bukan_anggota');
+        $this->scan($guru, $sesi, $siswa->qrPayload())->assertOk()->assertJsonPath('status', 'hadir');
     }
 
-    public function test_peserta_kelas_hanya_siswa_aktif_sejenjang(): void
+    public function test_roster_kelas_hanya_mengembalikan_siswa_aktif_pada_tingkat_tersebut(): void
     {
-        ['kelas' => $kelas] = $this->skenario(); // Siswa Satu (jenjang 1, aktif)
-        $this->user(3, 'Siswa Beda', 2);
+        ['kelas' => $kelas] = $this->skenario(); // Siswa Satu (tingkat 1, aktif)
+        $siswaBedaJenjang = $this->user(3, 'Siswa Beda', 2);
         $nonaktif = $this->user(3, 'Siswa Nonaktif', 1);
         $nonaktif->forceFill(['status_akun' => 'Nonaktif'])->save();
         $this->user(2, 'Guru Sejenjang', 1);
 
-        $this->assertSame(['Siswa Satu'], $kelas->anggota()->pluck('nama')->all());
+        $this->assertSame(['Siswa Satu'], $kelas->anggota()->orderBy('nama')->pluck('nama')->all());
+    }
+
+    public function test_migrasi_memindahkan_roster_lama_ke_tingkat_kelas_yang_sesuai(): void
+    {
+        $kelasA = Kelas::create(['nama' => 'Kelas Lama A', 'id_jenjang' => 1, 'id_tingkat_kelas' => 1, 'aktif' => true]);
+        $kelasB = Kelas::create(['nama' => 'Kelas Lama B', 'id_jenjang' => 1, 'id_tingkat_kelas' => 2, 'aktif' => true]);
+        $kelasBedaJenjang = Kelas::create(['nama' => 'Kelas Lama SMP', 'id_jenjang' => 2, 'id_tingkat_kelas' => 7, 'aktif' => true]);
+        $siswaAktif = $this->user(3, 'Siswa Lama Aktif', 1);
+        $siswaNonaktif = $this->user(3, 'Siswa Lama Nonaktif', 1);
+        $siswaNonaktif->forceFill(['status_akun' => 'Nonaktif'])->save();
+        $siswaTingkatDua = $this->user(3, 'Siswa Tingkat Dua', 1, 2);
+        $siswaSmp = $this->user(3, 'Siswa SMP', 2);
+        $siswaManual = $this->user(3, 'Siswa Pivot Lama', 2);
+        $kelasA->siswa()->attach($siswaManual->id_user);
+
+        Schema::table('kelas', function (Blueprint $table) {
+            $table->dropColumn(['deskripsi', 'jam_tutup_presensi']);
+        });
+
+        $migration = require database_path('migrations/2026_11_28_000001_add_roster_description_and_close_time_to_kelas.php');
+        $migration->up();
+
+        $this->assertDatabaseHas('kelas_siswa', ['id_kelas' => $kelasA->id_kelas, 'id_siswa' => $siswaAktif->id_user]);
+        $this->assertDatabaseHas('kelas_siswa', ['id_kelas' => $kelasB->id_kelas, 'id_siswa' => $siswaTingkatDua->id_user]);
+        $this->assertDatabaseHas('kelas_siswa', ['id_kelas' => $kelasBedaJenjang->id_kelas, 'id_siswa' => $siswaSmp->id_user]);
+        $this->assertDatabaseHas('kelas_siswa', ['id_kelas' => $kelasA->id_kelas, 'id_siswa' => $siswaManual->id_user]);
+        $this->assertDatabaseMissing('kelas_siswa', ['id_kelas' => $kelasA->id_kelas, 'id_siswa' => $siswaNonaktif->id_user]);
+        $this->assertDatabaseMissing('kelas_siswa', ['id_kelas' => $kelasB->id_kelas, 'id_siswa' => $siswaAktif->id_user]);
     }
 
     // ---------- kedaluwarsa per hari ----------
@@ -373,6 +463,33 @@ class PresensiQrTest extends TestCase
         $this->scan($guru, $sesi->fresh(), $lain->qrPayload())->assertStatus(422)->assertJsonPath('status', 'kedaluwarsa');
     }
 
+    public function test_scan_otomatis_ditolak_setelah_jam_tutup_presensi(): void
+    {
+        Carbon::setTestNow(Carbon::parse('2026-10-29 17:59:00'));
+        ['guru' => $guru, 'siswa' => $siswa, 'kelas' => $kelas, 'sesi' => $sesi] = $this->skenario();
+        $kelas->update(['jam_tutup_presensi' => '18:00']);
+
+        $this->assertTrue($sesi->fresh()->bisaDipindai());
+        $this->scan($guru, $sesi, $siswa->qrPayload())->assertOk();
+
+        Carbon::setTestNow(Carbon::parse('2026-10-29 18:00:00'));
+        $this->assertFalse($sesi->fresh()->bisaDipindai());
+        $this->assertSame('ditutup', $sesi->fresh()->statusTampil());
+        $this->scan($guru, $sesi->fresh(), $siswa->qrPayload())
+            ->assertStatus(422)
+            ->assertJsonPath('status', 'sesi_ditutup');
+
+        $this->actingAs($guru)
+            ->get(route('guru.presensi.scan', $sesi->id_sesi))
+            ->assertRedirect(route('guru.presensi.rekap', $sesi->id_sesi));
+
+        $this->assertSame(1, DB::table('presensi')->count());
+        $this->assertDatabaseHas('log_pemindaian', [
+            'id_sesi' => $sesi->id_sesi,
+            'hasil' => 'sesi_ditutup',
+        ]);
+    }
+
     // ---------- kelas aktif hari ini (jadwal & masa berlaku) ----------
 
     public function test_aturan_aktif_pada_tanggal(): void
@@ -393,16 +510,31 @@ class PresensiQrTest extends TestCase
     {
         Carbon::setTestNow(Carbon::parse('2026-11-04 07:00:00')); // Rabu
         $admin = $this->user(1, 'Admin Kelas');
+        $guru = $this->user(2, 'Guru Kelas Baru');
+        $siswaTerpilih = $this->user(3, 'Siswa Kelas Sepuluh', 3, 10);
+        $siswaTingkatLain = $this->user(3, 'Siswa Kelas Sebelas', 3, 11);
 
         $this->actingAs($admin)->post(route('admin.kelas.store'), [
-            'nama' => 'Kelas Baru',
-            'id_jenjang' => 1,
+            'nama' => '5 SD – Tematik & Berhitung',
+            'id_jenjang' => 3,
+            'id_tingkat_kelas' => 10,
+            'id_guru' => $guru->id_user,
+            'deskripsi' => 'Belajar matematika tingkat lanjut.',
             'jam_batas' => '08:15',
-        ])->assertSessionHasNoErrors()->assertRedirect();
+            'jam_tutup_presensi' => '18:00',
+        ])->assertSessionHasNoErrors()->assertRedirect(route('guru.presensi.index', ['tab' => 'siswa']));
 
-        $kelas = Kelas::where('nama', 'Kelas Baru')->firstOrFail();
+        $kelas = Kelas::where('id_tingkat_kelas', 10)->firstOrFail();
         $sesi = SesiPresensi::where('id_kelas', $kelas->id_kelas)->firstOrFail();
 
+        $this->assertSame('5 SD – Tematik & Berhitung', $kelas->nama);
+        $this->assertSame('Kelas 5 SD – Tematik & Berhitung', $kelas->nama_tampilan);
+        $this->assertSame(3, $kelas->id_jenjang);
+        $this->assertSame([$siswaTerpilih->id_user], $kelas->anggota()->pluck('id_user')->all());
+        $this->assertNotContains($siswaTingkatLain->id_user, $kelas->anggota()->pluck('id_user')->all());
+        $this->assertSame($guru->id_user, $kelas->guru()->first()->id_user);
+        $this->assertSame('Belajar matematika tingkat lanjut.', $kelas->deskripsi);
+        $this->assertSame('18:00', $kelas->jam_tutup_presensi);
         $this->assertSame('2026-11-04', $sesi->tanggal->toDateString());
         $this->assertSame('buka', $sesi->status);
         $this->assertSame('2026-11-04 08:15:00', $sesi->batas_tepat_waktu->format('Y-m-d H:i:s'));
@@ -414,14 +546,17 @@ class PresensiQrTest extends TestCase
     {
         Carbon::setTestNow(Carbon::parse('2026-11-04 07:00:00')); // Rabu = 3
         $admin = $this->user(1, 'Admin Jadwal Lain');
+        $guru = $this->user(2, 'Guru Jadwal Lain');
 
         $this->actingAs($admin)->post(route('admin.kelas.store'), [
             'nama' => 'Kelas Kamis',
             'id_jenjang' => 1,
+            'id_tingkat_kelas' => 1,
+            'id_guru' => $guru->id_user,
             'hari' => [4], // Kamis saja
         ])->assertSessionHasNoErrors();
 
-        $kelas = Kelas::where('nama', 'Kelas Kamis')->firstOrFail();
+        $kelas = Kelas::where('id_tingkat_kelas', 1)->firstOrFail();
         $this->assertSame(0, SesiPresensi::where('id_kelas', $kelas->id_kelas)->count());
 
         // Hari Kamis berikutnya: sesi dibuat otomatis.
@@ -434,25 +569,32 @@ class PresensiQrTest extends TestCase
     {
         Carbon::setTestNow(Carbon::parse('2026-11-04 07:00:00'));
         $admin = $this->user(1, 'Admin Pengaman');
+        $guru = $this->user(2, 'Guru Pengaman');
 
         // 1. Berlaku dari di masa lalu (kemarin)
         $this->actingAs($admin)->post(route('admin.kelas.store'), [
-            'nama' => 'Kelas Invalid Tanggal Lalu',
+            'nama' => '1 SD',
             'id_jenjang' => 1,
+            'id_tingkat_kelas' => 1,
+            'id_guru' => $guru->id_user,
             'berlaku_dari' => '2026-11-03',
         ])->assertSessionHasErrors(['berlaku_dari']);
 
         // 2. Berlaku sampai di masa lalu (kemarin)
         $this->actingAs($admin)->post(route('admin.kelas.store'), [
-            'nama' => 'Kelas Invalid Sampai Lalu',
+            'nama' => '1 SD',
             'id_jenjang' => 1,
+            'id_tingkat_kelas' => 1,
+            'id_guru' => $guru->id_user,
             'berlaku_sampai' => '2026-11-03',
         ])->assertSessionHasErrors(['berlaku_sampai']);
 
         // 3. Berlaku sampai lebih awal daripada berlaku dari
         $this->actingAs($admin)->post(route('admin.kelas.store'), [
-            'nama' => 'Kelas Invalid Urutan',
+            'nama' => '1 SD',
             'id_jenjang' => 1,
+            'id_tingkat_kelas' => 1,
+            'id_guru' => $guru->id_user,
             'berlaku_dari' => '2026-11-10',
             'berlaku_sampai' => '2026-11-05',
         ])->assertSessionHasErrors(['berlaku_sampai']);
@@ -462,17 +604,69 @@ class PresensiQrTest extends TestCase
     {
         Carbon::setTestNow(Carbon::parse('2026-11-04 07:00:00'));
         $admin = $this->user(1, 'Admin Tanggal Valid');
+        $guru = $this->user(2, 'Guru Tanggal Valid');
 
         $this->actingAs($admin)->post(route('admin.kelas.store'), [
-            'nama' => 'Kelas Presensi Valid',
+            'nama' => '1 SD',
             'id_jenjang' => 1,
+            'id_tingkat_kelas' => 1,
+            'id_guru' => $guru->id_user,
             'berlaku_dari' => '2026-11-04',
             'berlaku_sampai' => '2026-11-30',
         ])->assertSessionHasNoErrors()->assertRedirect();
 
-        $kelas = Kelas::where('nama', 'Kelas Presensi Valid')->firstOrFail();
+        $kelas = Kelas::where('id_tingkat_kelas', 1)->firstOrFail();
         $this->assertSame('2026-11-04', $kelas->berlaku_dari->toDateString());
         $this->assertSame('2026-11-30', $kelas->berlaku_sampai->toDateString());
+    }
+
+    public function test_pembuatan_kelas_mewajibkan_guru_pengampu(): void
+    {
+        $admin = $this->user(1, 'Admin Guru Wajib');
+
+        $this->actingAs($admin)->post(route('admin.kelas.store'), [
+            'nama' => '1 SD',
+            'id_jenjang' => 1,
+            'id_tingkat_kelas' => 1,
+        ])->assertSessionHasErrors(['id_guru']);
+
+        $this->assertDatabaseCount('kelas', 0);
+    }
+
+    public function test_pembuatan_kelas_mewajibkan_nama_kelas(): void
+    {
+        $admin = $this->user(1, 'Admin Nama Wajib');
+        $guru = $this->user(2, 'Guru Nama Wajib');
+
+        $this->actingAs($admin)->post(route('admin.kelas.store'), [
+            'id_jenjang' => 1,
+            'id_tingkat_kelas' => 1,
+            'id_guru' => $guru->id_user,
+        ])->assertSessionHasErrors(['nama']);
+
+        $this->assertDatabaseCount('kelas', 0);
+    }
+
+    public function test_satu_tingkat_kelas_hanya_bisa_dibuat_satu_kali(): void
+    {
+        $admin = $this->user(1, 'Admin Kelas Unik');
+        $guruPertama = $this->user(2, 'Guru Kelas Unik A');
+        $guruKedua = $this->user(2, 'Guru Kelas Unik B');
+        $dataKelas = [
+            'nama' => '1 SD',
+            'id_jenjang' => 1,
+            'id_tingkat_kelas' => 1,
+        ];
+
+        $this->actingAs($admin)->post(route('admin.kelas.store'), $dataKelas + [
+            'id_guru' => $guruPertama->id_user,
+        ])->assertSessionHasNoErrors();
+
+        $this->actingAs($admin)->post(route('admin.kelas.store'), $dataKelas + [
+            'id_guru' => $guruKedua->id_user,
+        ])->assertSessionHasErrors(['id_tingkat_kelas']);
+
+        $this->assertDatabaseCount('kelas', 1);
     }
 
     public function test_pastikan_sesi_idempoten_dan_tidak_menggandakan_sesi_manual(): void
@@ -559,7 +753,7 @@ class PresensiQrTest extends TestCase
         $this->actingAs($guru)->get(route('guru.presensi.index', ['tab' => 'presensi']))
             ->assertOk()
             ->assertSee('Kelas hari ini')
-            ->assertSee('Kelas X – Matematika')
+            ->assertSee('Kelas 1')
             ->assertSee('Sesi Senin Ini')
             ->assertDontSee('Sesi Selasa Lalu')
             ->assertDontSee('Sesi Dua Minggu Lalu')
@@ -708,6 +902,101 @@ class PresensiQrTest extends TestCase
 
         $this->actingAs($siswa)->get(route('guru.presensi.index'))->assertStatus(403);
         $this->actingAs($siswa)->get(route('guru.presensi.rekap', $sesi->id_sesi))->assertStatus(403);
+    }
+
+    public function test_halaman_presensi_admin_menggabungkan_tab_siswa_dan_guru(): void
+    {
+        $admin = $this->user(1, 'Admin Presensi');
+        AttendanceSession::create([
+            'title' => 'Sesi Presensi Guru Terpadu',
+            'token' => str_repeat('a', 64),
+            'created_by' => $admin->id_user,
+            'starts_at' => now(),
+            'expires_at' => now()->addHour(),
+            'status' => AttendanceSession::STATUS_ACTIVE,
+        ]);
+
+        $this->actingAs($admin)->get(route('guru.presensi.index'))
+            ->assertOk()
+            ->assertSee('Overview')
+            ->assertSee('Siswa')
+            ->assertSee('Guru')
+            ->assertSee('Ringkasan Presensi')
+            ->assertDontSee('Kelas Presensi')
+            ->assertDontSee('Absensi Mentor');
+
+        $this->actingAs($admin)->get(route('guru.presensi.index', ['tab' => 'siswa']))
+            ->assertOk()
+            ->assertSee('Anda belum ditugaskan ke kelas mana pun')
+            ->assertSee('Buat Kelas Baru')
+            ->assertSee('Nama kelas')
+            ->assertSee('5 SD – Tematik')
+            ->assertDontSee('Daftar Kelas');
+
+        $this->actingAs($admin)->get(route('guru.presensi.index', ['tab' => 'guru']))
+            ->assertOk()
+            ->assertSee('Sesi Presensi Guru Terpadu')
+            ->assertSee('Buat Sesi Baru');
+    }
+
+    public function test_tombol_kelola_kelas_admin_muncul_setelah_rekap_di_kartu_presensi(): void
+    {
+        ['kelas' => $kelas, 'sesi' => $sesi] = $this->skenario();
+        $admin = $this->user(1, 'Admin Kelola Kelas');
+
+        $response = $this->actingAs($admin)
+            ->get(route('guru.presensi.index', ['tab' => 'siswa']))
+            ->assertOk()
+            ->assertSee('Kelas 1')
+            ->assertSee(route('admin.kelas.show', $kelas->id_kelas));
+
+        $html = $response->getContent();
+        $rekapPosition = strpos($html, route('guru.presensi.rekap', $sesi->id_sesi));
+        $kelolaPosition = strpos($html, route('admin.kelas.show', $kelas->id_kelas));
+
+        $this->assertNotFalse($rekapPosition);
+        $this->assertNotFalse($kelolaPosition);
+        $this->assertGreaterThan($rekapPosition, $kelolaPosition);
+    }
+
+    public function test_tombol_kembali_dari_kelola_kelas_mengarah_ke_tab_siswa_presensi(): void
+    {
+        ['kelas' => $kelas] = $this->skenario();
+        $admin = $this->user(1, 'Admin Kembali Presensi');
+
+        $this->actingAs($admin)
+            ->get(route('admin.kelas.show', $kelas->id_kelas))
+            ->assertOk()
+            ->assertSee('Kembali ke Presensi')
+            ->assertSee('Nama kelas')
+            ->assertSee(route('guru.presensi.index', ['tab' => 'siswa']));
+    }
+
+    public function test_kelas_tidak_dapat_kehilangan_satu_satunya_guru_pengampu(): void
+    {
+        ['guru' => $guru, 'kelas' => $kelas] = $this->skenario();
+        $admin = $this->user(1, 'Admin Guru Utama');
+
+        $this->actingAs($admin)
+            ->delete(route('admin.kelas.guru.hapus', [$kelas->id_kelas, $guru->id_user]))
+            ->assertSessionHasErrors(['id_guru']);
+
+        $this->assertDatabaseHas('kelas_guru', [
+            'id_kelas' => $kelas->id_kelas,
+            'id_guru' => $guru->id_user,
+        ]);
+    }
+
+    public function test_deskripsi_kelas_ditampilkan_pada_formulir_laporan_guru(): void
+    {
+        ['guru' => $guru, 'kelas' => $kelas, 'sesi' => $sesi] = $this->skenario();
+        $kelas->update(['deskripsi' => 'Fokus pada latihan pemecahan masalah.']);
+
+        $this->actingAs($guru)
+            ->get(route('guru.laporan-harian.edit', $sesi->id_sesi))
+            ->assertOk()
+            ->assertSee('Deskripsi kelas')
+            ->assertSee('Fokus pada latihan pemecahan masalah.');
     }
 
     // ---------- Policy konten ----------

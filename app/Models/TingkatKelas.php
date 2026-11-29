@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 /**
  * @property int $id_tingkat
@@ -43,6 +44,11 @@ class TingkatKelas extends Model
     public function users(): HasMany
     {
         return $this->hasMany(User::class, 'id_tingkat_kelas', 'id_tingkat');
+    }
+
+    public function kelas(): HasOne
+    {
+        return $this->hasOne(Kelas::class, 'id_tingkat_kelas', 'id_tingkat');
     }
 
     public function quizzes(): HasMany

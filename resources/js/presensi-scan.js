@@ -5,7 +5,8 @@ const root = document.getElementById('scan-app');
 if (root) {
     const url = root.dataset.url;
     const csrf = root.dataset.csrf;
-    const sesiBuka = root.dataset.buka === '1';
+    let sesiBuka = root.dataset.buka === '1';
+    const waktuTutup = root.dataset.tutupPada ? new Date(root.dataset.tutupPada) : null;
 
     const video = document.getElementById('kamera');
     const placeholder = document.getElementById('kamera-kosong');
@@ -18,6 +19,7 @@ if (root) {
     const inputManual = document.getElementById('token-manual');
     const riwayat = document.getElementById('riwayat');
     const riwayatKosong = document.getElementById('riwayat-kosong');
+    const alertWaktuTutup = document.getElementById('alert-waktu-tutup');
 
     const GAYA = {
         hadir: { judul: '✓ Hadir', kelas: ['bg-green-50', 'border-green-500', 'text-green-900'] },
@@ -37,6 +39,7 @@ if (root) {
     let sedangKirim = false;
     let tokenTerakhir = '';
     let waktuTerakhir = 0;
+    let timerTutup = null;
 
     function tampilkan(jenis, detail) {
         const gaya = GAYA[jenis] ?? GAYA.galat;
@@ -76,9 +79,24 @@ if (root) {
         return new Date().toLocaleTimeString('id-ID', { hour12: false });
     }
 
+    function tutupOtomatis() {
+        if (!sesiBuka || !waktuTutup || Date.now() < waktuTutup.getTime()) return;
+
+        sesiBuka = false;
+        scanner?.stop();
+        placeholder.classList.remove('hidden');
+        btnMulai.disabled = true;
+        btnStop.disabled = true;
+        inputManual.disabled = true;
+        formManual.querySelector('button[type="submit"]').disabled = true;
+        alertWaktuTutup.hidden = false;
+        tampilkan('galat', 'Waktu tutup presensi kelas ini telah terlewati.');
+    }
+
     async function kirim(token) {
         token = (token || '').trim();
-        if (!token || sedangKirim) return;
+        tutupOtomatis();
+        if (!token || sedangKirim || !sesiBuka) return;
 
         // Cegah kirim berulang saat QR yang sama masih berada di depan kamera.
         const sekarang = Date.now();
@@ -183,5 +201,13 @@ if (root) {
         kirim(inputManual.value);
     });
 
+    if (waktuTutup && sesiBuka) {
+        timerTutup = window.setInterval(tutupOtomatis, 1000);
+        tutupOtomatis();
+    }
+
     window.addEventListener('pagehide', () => scanner?.destroy());
+    window.addEventListener('pagehide', () => {
+        if (timerTutup) window.clearInterval(timerTutup);
+    });
 }
