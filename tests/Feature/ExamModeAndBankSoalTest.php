@@ -253,8 +253,7 @@ class ExamModeAndBankSoalTest extends TestCase
             'answers' => [$soal->id_soal => '42'],
         ])->assertOk();
 
-        $this->assertTrue($submitRes->json('data.evaluasi_disembunyikan'));
-        $this->assertSame([], $submitRes->json('data.evaluasi_jawaban'));
+        $this->assertSame([], $submitRes->json('data.evaluasi'));
 
         // 6. Mode Ujian membatasi 1 kali percobaan -> percobaan kedua ditolak
         $this->postJson("/api/quizzes/{$exam->id_quiz}/verify-token", ['token' => 'UJIAN2026'])

@@ -339,6 +339,10 @@ class Quiz extends Model
                 return;
             }
 
+            if (\Illuminate\Support\Facades\Schema::hasColumn($quiz->getTable(), 'id_jenjang') && empty($quiz->id_jenjang)) {
+                $quiz->id_jenjang = 2;
+            }
+
             if (empty($quiz->kode_quiz)) {
                 do {
                     $code = 'QZ-' . date('Ymd') . '-' . strtoupper(Str::random(6));

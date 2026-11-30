@@ -157,6 +157,11 @@ class Soal extends Model
                 return;
             }
 
+            if (\Illuminate\Support\Facades\Schema::hasColumn($soal->getTable(), 'id_jenjang') && empty($soal->id_jenjang)) {
+                $quiz = !empty($soal->id_quiz) ? Quiz::find($soal->id_quiz) : null;
+                $soal->id_jenjang = $quiz?->id_jenjang ?: 2;
+            }
+
             if (empty($soal->kode_soal)) {
                 $quizKode = null;
                 if ($soal->relationLoaded('quiz') && $soal->quiz && !empty($soal->quiz->kode_quiz)) {

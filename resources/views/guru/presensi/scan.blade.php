@@ -6,6 +6,9 @@
 
 @section('content')
 @php
+    $waktuTutup = $sesi->tanggal && $sesi->kelas->jam_tutup_presensi
+        ? \Illuminate\Support\Carbon::parse($sesi->tanggal->toDateString() . ' ' . $sesi->kelas->jam_tutup_presensi)
+        : ($sesi->tanggal ? \Illuminate\Support\Carbon::parse($sesi->tanggal->toDateString())->addDay()->startOfDay() : null);
     $labelRiwayat = [
         'hadir' => 'Hadir', 'terlambat' => 'Terlambat', 'duplikat' => 'Sudah tercatat',
         'tidak_valid' => 'QR tidak valid', 'bukan_anggota' => 'Bukan anggota kelas',
@@ -16,12 +19,13 @@
 <div id="scan-app"
      data-url="{{ route('guru.presensi.proses', $sesi->id_sesi) }}"
      data-csrf="{{ csrf_token() }}"
-     data-buka="{{ $sesi->isBuka() ? '1' : '0' }}"
+     data-buka="{{ $sesi->bisaDipindai() ? '1' : '0' }}"
+     data-tutup-pada="{{ $waktuTutup?->toIso8601String() }}"
      class="p-4 sm:p-8 max-w-2xl mx-auto space-y-4 pb-20">
 
     <div>
         <h2 class="text-xl font-bold text-slate-800">{{ $sesi->judul }}</h2>
-        <p class="text-sm text-slate-500">{{ $sesi->kelas->nama }} · {{ $sesi->tanggal->format('d M Y') }}</p>
+        <p class="text-sm text-slate-500">{{ $sesi->kelas->nama_tampilan }} · {{ $sesi->tanggal->format('d M Y') }}</p>
     </div>
 
     @if(!$sesi->isBuka())
@@ -29,6 +33,9 @@
             Sesi ini sudah ditutup. <a class="underline font-medium" href="{{ route('guru.presensi.rekap', $sesi->id_sesi) }}">Lihat rekap</a>.
         </div>
     @endif
+    <div id="alert-waktu-tutup" role="alert" hidden class="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-amber-900">
+        Waktu presensi hari ini telah berakhir. Scan dinonaktifkan; data kehadiran tetap tersimpan.
+    </div>
 
     {{-- Ringkasan --}}
     <div class="grid grid-cols-3 gap-2 text-center" aria-live="polite">
@@ -46,7 +53,7 @@
     </div>
 
     <div class="grid grid-cols-2 gap-3">
-        <button id="btn-mulai" type="button" @disabled(!$sesi->isBuka()) class="h-14 rounded-xl bg-blue-600 text-white text-lg font-bold hover:bg-blue-700 disabled:opacity-50">Mulai Scan</button>
+        <button id="btn-mulai" type="button" @disabled(!$sesi->bisaDipindai()) class="h-14 rounded-xl bg-blue-600 text-white text-lg font-bold hover:bg-blue-700 disabled:opacity-50">Mulai Scan</button>
         <button id="btn-stop" type="button" disabled class="h-14 rounded-xl bg-slate-200 text-slate-800 text-lg font-bold disabled:opacity-50">Berhenti</button>
     </div>
 

@@ -1,7 +1,7 @@
 @extends('layouts.app')
 
 @section('header')
-<a href="{{ route('admin.attendance.index') }}" class="text-sm text-blue-600 font-medium">← Absensi Mentor</a>
+<a href="{{ route('admin.attendance.index') }}" class="text-sm text-blue-600 font-medium">← Presensi Guru</a>
 @endsection
 
 @section('content')

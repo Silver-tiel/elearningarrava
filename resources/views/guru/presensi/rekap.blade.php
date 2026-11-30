@@ -24,7 +24,7 @@
         <div>
             <p class="mb-1 text-sm font-semibold text-sky-700">Rekap presensi</p>
             <h2 class="text-2xl font-bold tracking-tight text-slate-800">{{ $sesi->judul }}</h2>
-            <p class="mt-1 text-sm text-slate-500">{{ $sesi->kelas->nama }} <span class="px-1 text-slate-300">·</span> {{ $sesi->tanggal->format('d M Y') }}</p>
+            <p class="mt-1 text-sm text-slate-500">{{ $sesi->kelas->nama_tampilan }} <span class="px-1 text-slate-300">·</span> {{ $sesi->tanggal->format('d M Y') }}</p>
         </div>
         <span class="inline-flex w-fit items-center rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-600">
             @switch($sesi->statusTampil())

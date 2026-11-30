@@ -49,6 +49,12 @@
                         {{ $sesi->kelas->berlaku_sampai?->format('d M Y') ?? 'Tidak dibatasi' }}
                     </dd>
                 </div>
+                @if(filled($sesi->kelas->deskripsi))
+                    <div class="sm:col-span-2">
+                        <dt class="text-xs font-semibold uppercase text-slate-400">Deskripsi kelas</dt>
+                        <dd class="mt-1 whitespace-pre-line font-medium text-slate-700">{{ $sesi->kelas->deskripsi }}</dd>
+                    </div>
+                @endif
                 <div>
                     <dt class="text-xs font-semibold uppercase text-slate-400">Hari dan tanggal laporan</dt>
                     <dd class="mt-1 font-bold text-slate-800">{{ $sesi->tanggal?->locale('id')->translatedFormat('l, d F Y') }}</dd>

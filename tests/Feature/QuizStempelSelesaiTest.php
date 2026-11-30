@@ -55,6 +55,8 @@ class QuizStempelSelesaiTest extends TestCase
             $table->increments('id_soal');
             $table->string('kode_soal')->nullable();
             $table->unsignedInteger('id_quiz');
+            $table->unsignedInteger('id_mapel')->nullable();
+            $table->unsignedInteger('parent_soal_id')->nullable();
             $table->unsignedInteger('id_jenjang')->nullable();
             $table->text('pertanyaan');
             $table->text('jawaban_benar');

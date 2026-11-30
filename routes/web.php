@@ -576,8 +576,6 @@ Route::prefix('admin')->middleware(['auth', 'active.student', 'role:admin'])->gr
     Route::get('/kelas/{id}', [KelasController::class, 'show'])->whereNumber('id')->name('admin.kelas.show');
     Route::put('/kelas/{id}', [KelasController::class, 'update'])->whereNumber('id')->name('admin.kelas.update');
     Route::delete('/kelas/{id}', [KelasController::class, 'destroy'])->whereNumber('id')->name('admin.kelas.destroy');
-    Route::post('/kelas/{id}/siswa', [KelasController::class, 'tambahSiswa'])->whereNumber('id')->name('admin.kelas.siswa.tambah');
-    Route::delete('/kelas/{id}/siswa/{siswa}', [KelasController::class, 'hapusSiswa'])->whereNumber(['id', 'siswa'])->name('admin.kelas.siswa.hapus');
     Route::post('/kelas/{id}/guru', [KelasController::class, 'tambahGuru'])->whereNumber('id')->name('admin.kelas.guru.tambah');
     Route::delete('/kelas/{id}/guru/{guru}', [KelasController::class, 'hapusGuru'])->whereNumber(['id', 'guru'])->name('admin.kelas.guru.hapus');
 
