@@ -93,6 +93,26 @@ class LaporanHarianController extends Controller
             ->with('success', 'Laporan harian dan siswa bintang berhasil disimpan.');
     }
 
+    public function updateDeskripsi(Request $request, int $id)
+    {
+        $sesi = $this->sesiGuru($request, $id);
+        $sesi->load('kelas');
+
+        $data = $request->validate([
+            'deskripsi' => ['nullable', 'string', 'max:5000'],
+        ], [
+            'deskripsi.max' => 'Deskripsi kelas maksimal 5000 karakter.',
+        ]);
+
+        $sesi->kelas->update([
+            'deskripsi' => filled($data['deskripsi'] ?? null)
+                ? trim($data['deskripsi'])
+                : null,
+        ]);
+
+        return back()->with('success', 'Deskripsi kelas berhasil diperbarui.');
+    }
+
     public function adminIndex(Request $request)
     {
         $request->validate([

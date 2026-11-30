@@ -22,6 +22,29 @@
         <p class="mt-1 text-sm text-slate-500">{{ $sesi->tanggal?->locale('id')->translatedFormat('l, d F Y') }}</p>
     </div>
 
+    <section class="mb-5 rounded-2xl border border-[#DCEFFF] bg-white p-5 shadow-sm">
+        <div class="flex items-center justify-between gap-3">
+            <h3 class="font-bold text-slate-800">Deskripsi kelas</h3>
+        </div>
+        <form method="POST" action="{{ route('guru.laporan-harian.deskripsi.update', $sesi->id_sesi) }}" class="mt-3">
+            @csrf
+            @method('PATCH')
+            <label for="deskripsi-kelas" class="mb-1 block text-sm font-semibold text-slate-700">
+                Deskripsi kelas
+            </label>
+            <textarea id="deskripsi-kelas" name="deskripsi" rows="4" maxlength="5000"
+                placeholder="Tambahkan deskripsi atau informasi khusus untuk kelas ini."
+                class="w-full rounded-lg border-slate-300 text-sm text-slate-700 focus:border-sky-600 focus:ring-sky-600">{{ old('deskripsi', $sesi->kelas->deskripsi) }}</textarea>
+            @error('deskripsi')<p class="mt-1 text-xs text-red-600">{{ $message }}</p>@enderror
+            <div class="mt-3 flex justify-end">
+                <button type="submit"
+                    class="inline-flex h-10 items-center rounded-lg bg-sky-700 px-4 text-sm font-bold text-white hover:bg-sky-800">
+                    Simpan deskripsi
+                </button>
+            </div>
+        </form>
+    </section>
+
     <form method="POST" action="{{ route('guru.laporan-harian.update', $sesi->id_sesi) }}" class="space-y-5">
         @csrf
         @method('PUT')
@@ -49,12 +72,6 @@
                         {{ $sesi->kelas->berlaku_sampai?->format('d M Y') ?? 'Tidak dibatasi' }}
                     </dd>
                 </div>
-                @if(filled($sesi->kelas->deskripsi))
-                    <div class="sm:col-span-2">
-                        <dt class="text-xs font-semibold uppercase text-slate-400">Deskripsi kelas</dt>
-                        <dd class="mt-1 whitespace-pre-line font-medium text-slate-700">{{ $sesi->kelas->deskripsi }}</dd>
-                    </div>
-                @endif
                 <div>
                     <dt class="text-xs font-semibold uppercase text-slate-400">Hari dan tanggal laporan</dt>
                     <dd class="mt-1 font-bold text-slate-800">{{ $sesi->tanggal?->locale('id')->translatedFormat('l, d F Y') }}</dd>

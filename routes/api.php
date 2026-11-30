@@ -59,6 +59,32 @@ Route::middleware(['auth:sanctum', 'active.student'])->group(function () {
     Route::post('/quizzes/{id}/verify-token', [QuizController::class, 'apiVerifyToken']);
     Route::post('/quizzes/{id}/submit', [QuizController::class, 'apiSubmitQuiz']);
 
+    // Absensi Mentor/Guru dengan QR (versi mobile). Aturan sama dengan web: AttendanceService.
+    Route::prefix('attendance')->group(function () {
+        Route::middleware('role:admin')->group(function () {
+            Route::get('/sessions', [\App\Http\Controllers\Api\MentorAttendanceApiController::class, 'index']);
+            Route::post('/sessions', [\App\Http\Controllers\Api\MentorAttendanceApiController::class, 'store']);
+            Route::get('/sessions/{id}', [\App\Http\Controllers\Api\MentorAttendanceApiController::class, 'show'])->whereNumber('id');
+            Route::get('/sessions/{id}/report', [\App\Http\Controllers\Api\MentorAttendanceApiController::class, 'report'])->whereNumber('id');
+            Route::patch('/sessions/{id}/close', [\App\Http\Controllers\Api\MentorAttendanceApiController::class, 'close'])->whereNumber('id');
+        });
+
+        Route::middleware('role:guru')->group(function () {
+            Route::post('/check-in', [\App\Http\Controllers\Api\MentorAttendanceApiController::class, 'checkIn'])->middleware('throttle:20,1');
+            Route::get('/my-records', [\App\Http\Controllers\Api\MentorAttendanceApiController::class, 'myRecords']);
+        });
+    });
+
+    // Kelas berjadwal (admin): peserta otomatis per tingkat kelas, sesi presensi otomatis.
+    Route::prefix('kelas')->middleware('role:admin')->group(function () {
+        Route::get('/', [\App\Http\Controllers\Api\KelasApiController::class, 'index']);
+        Route::get('/options', [\App\Http\Controllers\Api\KelasApiController::class, 'options']);
+        Route::post('/', [\App\Http\Controllers\Api\KelasApiController::class, 'store']);
+        Route::put('/{id}', [\App\Http\Controllers\Api\KelasApiController::class, 'update'])->whereNumber('id');
+        Route::post('/{id}/guru', [\App\Http\Controllers\Api\KelasApiController::class, 'tambahGuru'])->whereNumber('id');
+        Route::delete('/{id}/guru/{guru}', [\App\Http\Controllers\Api\KelasApiController::class, 'hapusGuru'])->whereNumber(['id', 'guru']);
+    });
+
     // Dungeon API
     Route::prefix('dungeon')->group(function () {
         Route::get('/', [\App\Http\Controllers\Api\DungeonApiController::class, 'index']);
@@ -89,6 +115,7 @@ Route::middleware(['auth:sanctum', 'active.student'])->group(function () {
         Route::delete('/soal/{id}', [SoalController::class, 'destroy']);
 
         Route::get('/sesi-aktif', [PresensiController::class, 'sesiAktif']);
+        Route::get('/sesi-riwayat', \App\Http\Controllers\Api\PresensiRiwayatApiController::class);
         Route::get('/sesi/{id_sesi}/rekap', [PresensiController::class, 'rekapApi']);
         Route::post('/{id_sesi}/scan', [PresensiController::class, 'prosesScan']);
     });

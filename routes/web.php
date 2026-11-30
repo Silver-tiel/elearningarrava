@@ -604,6 +604,7 @@ Route::prefix('guru/presensi')->name('guru.presensi.')->middleware(['auth', 'act
 Route::prefix('guru/laporan-harian')->name('guru.laporan-harian.')->middleware(['auth', 'active.student', 'role:guru'])->group(function () {
     Route::get('/', [LaporanHarianController::class, 'index'])->name('index');
     Route::get('/sesi/{id}', [LaporanHarianController::class, 'edit'])->whereNumber('id')->name('edit');
+    Route::patch('/sesi/{id}/deskripsi', [LaporanHarianController::class, 'updateDeskripsi'])->whereNumber('id')->name('deskripsi.update');
     Route::put('/sesi/{id}', [LaporanHarianController::class, 'update'])->whereNumber('id')->name('update');
 });
 

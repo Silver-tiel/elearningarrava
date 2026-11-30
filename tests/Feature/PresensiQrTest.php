@@ -999,6 +999,60 @@ class PresensiQrTest extends TestCase
             ->assertSee('Fokus pada latihan pemecahan masalah.');
     }
 
+    public function test_deskripsi_kelas_kosong_diberi_pesan_pada_formulir_laporan_guru(): void
+    {
+        ['guru' => $guru, 'kelas' => $kelas, 'sesi' => $sesi] = $this->skenario();
+        $kelas->update(['deskripsi' => null]);
+
+        $this->actingAs($guru)
+            ->get(route('guru.laporan-harian.edit', $sesi->id_sesi))
+            ->assertOk()
+            ->assertSee('Deskripsi kelas')
+            ->assertSee('Tambahkan deskripsi atau informasi khusus untuk kelas ini.');
+    }
+
+    public function test_guru_dapat_mengisi_dan_mengubah_deskripsi_kelas_yang_diampunya(): void
+    {
+        ['guru' => $guru, 'kelas' => $kelas, 'sesi' => $sesi] = $this->skenario();
+
+        $this->actingAs($guru)
+            ->patch(route('guru.laporan-harian.deskripsi.update', $sesi->id_sesi), [
+                'deskripsi' => 'Fokus pada membaca dan diskusi kelompok.',
+            ])
+            ->assertSessionHasNoErrors()
+            ->assertSessionHas('success', 'Deskripsi kelas berhasil diperbarui.');
+
+        $this->assertSame(
+            'Fokus pada membaca dan diskusi kelompok.',
+            $kelas->fresh()->deskripsi
+        );
+
+        $this->actingAs($guru)
+            ->patch(route('guru.laporan-harian.deskripsi.update', $sesi->id_sesi), [
+                'deskripsi' => 'Diubah menjadi latihan pemecahan masalah.',
+            ])
+            ->assertSessionHasNoErrors();
+
+        $this->assertSame(
+            'Diubah menjadi latihan pemecahan masalah.',
+            $kelas->fresh()->deskripsi
+        );
+    }
+
+    public function test_guru_tidak_dapat_mengubah_deskripsi_kelas_yang_tidak_diampunya(): void
+    {
+        ['guru' => $guru, 'kelas' => $kelas, 'sesi' => $sesi] = $this->skenario();
+        $guruLain = $this->user(2, 'Guru Lain');
+
+        $this->actingAs($guruLain)
+            ->patch(route('guru.laporan-harian.deskripsi.update', $sesi->id_sesi), [
+                'deskripsi' => 'Tidak boleh disimpan.',
+            ])
+            ->assertForbidden();
+
+        $this->assertNotSame('Tidak boleh disimpan.', $kelas->fresh()->deskripsi);
+    }
+
     // ---------- Policy konten ----------
 
     public function test_policy_modul_dan_quiz_membatasi_guru_ke_konten_sendiri(): void
