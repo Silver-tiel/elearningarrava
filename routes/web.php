@@ -443,10 +443,10 @@ Route::get('/admin', function (): \Illuminate\Contracts\View\View|\Illuminate\Ht
         'quizCount' => in_array($dashboardView, ['overview', 'guru'], true) ? (clone $quizQuery)->count() : 0,
         'achievementCount' => $dashboardView === 'overview' ? Achievement::count() : 0,
         'siswaTerbaru' => $dashboardView === 'siswa' ? User::where('id_tipeuser', 3)->latest()->take(5)->get() : collect(),
-        'modulTerbaru' => in_array($dashboardView, ['overview', 'guru'], true) ? (clone $modulQuery)->with(['jenjang'])->latest()->take(5)->get() : collect(),
+        'modulTerbaru' => in_array($dashboardView, ['overview', 'guru'], true) ? (clone $modulQuery)->with(['jenjang'])->latest()->take(3)->get() : collect(),
         'logAktivitasTersedia' => $logAktivitasTersedia,
         'logAktivitasTerbaru' => $dashboardView === 'overview' && $user?->isAdmin() && $logAktivitasTersedia
-            ? LogAktivitas::with('user')->orderByDesc('waktu_kegiataan')->take(8)->get()
+            ? LogAktivitas::with('user')->orderByDesc('waktu_kegiataan')->take(20)->get()
             : collect(),
         'grafikPenyelesaianMingguan' => $grafikPenyelesaianMingguan,
         'rentangMinggu' => $awalMinggu->locale('id')->translatedFormat('d M') . ' - ' . $akhirMinggu->locale('id')->translatedFormat('d M Y'),

@@ -525,7 +525,7 @@
     @endif
 
     <!-- MIDDLE SECTION: SISWA TERBARU & MODUL TERBARU -->
-    <div class="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-6">
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
 
         <!-- List Siswa Terbaru -->
         @if($dashboardView === 'siswa')
@@ -561,7 +561,7 @@
 
         <!-- List Modul Terbaru / Aktif -->
         @if(in_array($dashboardView, ['overview', 'guru'], true))
-        <div class="bg-white p-6 rounded-2xl sm:rounded-3xl border-2 border-[#DCEFFF] shadow-[0_4px_0_#B2E7FC]">
+        <div class="bg-white p-5 sm:p-6 rounded-2xl sm:rounded-3xl border-2 border-[#DCEFFF] shadow-[0_4px_0_#B2E7FC]">
             <div class="flex items-center justify-between mb-5 pb-3 border-b border-[#DCEFFF]">
                 <h3 class="font-heading font-black text-[#082765] text-base flex items-center gap-2">
                     <span>📚</span> Modul Terbaru
@@ -569,46 +569,46 @@
                 <a href="{{ route('admin.modul') }}" class="text-xs font-black text-[#007FBE] hover:text-[#00679A] hover:underline">Kelola Modul →</a>
             </div>
 
-            <div class="space-y-3.5">
+            <div class="max-h-64 space-y-2.5 overflow-y-auto pr-1">
                 @forelse($modulTerbaru ?? [] as $modul)
                     @php /** @var \App\Models\Modul $modul */ @endphp
-                    <div class="flex items-center gap-3 p-3 rounded-2xl bg-[#F0F6FF]/60 border border-[#DCEFFF] hover:border-[#007FBE] hover:bg-[#F0F6FF] transition">
-                        <div class="w-12 h-12 rounded-xl overflow-hidden bg-[#DDF3FF] flex items-center justify-center shrink-0 border border-[#B2E7FC] relative">
+                    <div class="flex items-center gap-3 p-2.5 rounded-xl bg-[#F0F6FF]/60 border border-[#DCEFFF] hover:border-[#007FBE] hover:bg-[#F0F6FF] transition">
+                        <div class="w-10 h-10 rounded-lg overflow-hidden bg-[#DDF3FF] flex items-center justify-center shrink-0 border border-[#B2E7FC] relative">
                             @if($modul->foto_modul && Storage::disk('public')->exists($modul->foto_modul))
                                 <img src="{{ Storage::url($modul->foto_modul) }}" alt="{{ $modul->judul_modul }}" class="w-full h-full object-cover">
                             @elseif($modul->youtube_id)
                                 <img src="https://img.youtube.com/vi/{{ $modul->youtube_id }}/hqdefault.jpg" alt="{{ $modul->judul_modul }}" class="w-full h-full object-cover">
                                 <div class="absolute inset-0 bg-black/25 flex items-center justify-center">
-                                    <div class="w-5 h-5 rounded-full bg-red-600 text-white flex items-center justify-center text-[9px] font-black pl-0.5 border border-white">▶</div>
+                                    <div class="w-4 h-4 rounded-full bg-red-600 text-white flex items-center justify-center text-[8px] font-black pl-0.5 border border-white">▶</div>
                                 </div>
                             @else
-                                <div class="w-full h-full bg-[#DDF3FF] text-[#007FBE] flex items-center justify-center text-lg select-none">
+                                <div class="w-full h-full bg-[#DDF3FF] text-[#007FBE] flex items-center justify-center text-base select-none">
                                     📖
                                 </div>
                             @endif
                         </div>
                         <div class="min-w-0 flex-1">
-                            <h4 class="text-xs sm:text-sm font-black text-[#082765] leading-tight truncate">{{ $modul->judul_modul }}</h4>
-                            <p class="text-[11px] font-bold text-[#72839E] mt-0.5 truncate">{{ $modul->jenjang?->nama_jenjang ?? $modul->jenjang?->nama_tipe ?? 'Semua Jenjang' }}</p>
+                            <h4 class="text-xs font-black text-[#082765] leading-tight truncate">{{ $modul->judul_modul }}</h4>
+                            <p class="text-[10px] font-bold text-[#72839E] mt-0.5 truncate">{{ $modul->jenjang?->nama_jenjang ?? $modul->jenjang?->nama_tipe ?? 'Semua Jenjang' }}</p>
                         </div>
                     </div>
                 @empty
-                    <p class="text-xs font-bold text-[#72839E] text-center py-6">Belum ada modul tersedia.</p>
+                    <p class="text-xs font-bold text-[#72839E] text-center py-8">Belum ada modul tersedia.</p>
                 @endforelse
             </div>
         </div>
         @endif
 
         @if($dashboardView === 'overview' && Auth::user()?->isAdmin())
-            <div class="bg-white p-6 rounded-2xl sm:rounded-3xl border-2 border-[#DCEFFF] shadow-[0_4px_0_#B2E7FC]">
+            <div class="bg-white p-5 sm:p-6 rounded-2xl sm:rounded-3xl border-2 border-[#DCEFFF] shadow-[0_4px_0_#B2E7FC]">
                 <div class="flex items-center justify-between mb-5 pb-3 border-b border-[#DCEFFF]">
                     <h3 class="font-heading font-black text-[#082765] text-base flex items-center gap-2">
                         <span>🕘</span> Log Aktivitas Terbaru
                     </h3>
-                    <span class="text-[10px] font-black uppercase tracking-wide text-[#72839E] bg-[#F0F6FF] px-2.5 py-1 rounded-full">Terbaru</span>
+                    <span class="text-[10px] font-black uppercase tracking-wide text-[#72839E] bg-[#F0F6FF] px-2.5 py-1 rounded-full">{{ ($logAktivitasTerbaru ?? collect())->count() }} Terbaru</span>
                 </div>
 
-                <div class="space-y-3">
+                <div class="max-h-64 space-y-2.5 overflow-y-auto pr-1" aria-label="Daftar log aktivitas terbaru">
                     @if(!($logAktivitasTersedia ?? false))
                         <div class="rounded-xl border border-amber-200 bg-amber-50 p-4 text-center">
                             <p class="text-xs font-bold text-amber-800">Penyimpanan log aktivitas belum tersedia.</p>
@@ -616,13 +616,13 @@
                         </div>
                     @else
                         @forelse($logAktivitasTerbaru ?? [] as $log)
-                            <div class="flex items-start gap-3 p-3 rounded-2xl bg-[#F0F6FF]/60 border border-[#DCEFFF]">
-                                <div class="w-9 h-9 rounded-xl bg-[#DDF3FF] text-[#007FBE] border border-[#B2E7FC] flex items-center justify-center font-black text-xs shrink-0">
+                            <div class="flex items-start gap-3 p-2.5 rounded-xl bg-[#F0F6FF]/60 border border-[#DCEFFF]">
+                                <div class="w-8 h-8 rounded-lg bg-[#DDF3FF] text-[#007FBE] border border-[#B2E7FC] flex items-center justify-center font-black text-[11px] shrink-0">
                                     {{ strtoupper(substr($log->user?->nama ?? 'A', 0, 1)) }}
                                 </div>
                                 <div class="min-w-0 flex-1">
-                                    <p class="text-xs font-bold text-[#082765] leading-relaxed">{{ $log->kegiatan }}</p>
-                                    <p class="text-[10px] font-semibold text-[#72839E] mt-1 truncate">
+                                    <p class="line-clamp-2 text-xs font-bold text-[#082765] leading-snug" title="{{ $log->kegiatan }}">{{ $log->kegiatan }}</p>
+                                    <p class="text-[10px] font-semibold text-[#72839E] mt-0.5 truncate">
                                         {{ $log->user?->nama ?? 'Pengguna' }} · {{ $log->waktu_kegiataan?->diffForHumans() ?? '-' }}
                                     </p>
                                 </div>
