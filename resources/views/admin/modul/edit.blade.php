@@ -290,9 +290,11 @@
                     <label for="file_upload" class="block text-sm font-medium text-slate-700 mb-1">
                         Unggah PDF Baru <span class="text-red-500">*</span>
                     </label>
-                    <input type="file" id="file_upload" name="file_upload" accept=".pdf,application/pdf" onchange="updatePreview()"
+                    <input type="file" id="file_upload" name="file_upload" accept=".pdf,application/pdf" onchange="validatePdfUpload(this); updatePreview()"
                         data-existing-pdf="{{ $module->id_tipemodul == 2 && strtolower((string) $module->tipe_file) === 'pdf' && $module->file_materi && !filter_var($module->file_materi, FILTER_VALIDATE_URL) ? '1' : '0' }}"
                         class="w-full">
+                    <p class="mt-1 text-xs text-slate-500">PDF baru maksimal 2MB.</p>
+                    <div id="pdf_size_warning" role="alert" aria-live="assertive" class="hidden mt-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-800"></div>
                     @error('file_upload')
                         <p class="mt-1 text-xs text-rose-600 font-semibold flex items-center gap-1">
                             <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>
@@ -489,6 +491,7 @@
             const placeholder = document.getElementById('inline_preview_placeholder');
             const videoPreview = document.getElementById('inline_video_container');
             const videoUrl = document.getElementById('file_link').value;
+            const isPdfUploadValid = validatePdfUpload(fileInput);
 
             document.getElementById('preview_judul').textContent = judul || 'Judul modul akan muncul di sini...';
             document.getElementById('preview_badge_tipe').textContent = selectedTipe ? selectedTipe.text : 'Modul';
@@ -505,15 +508,22 @@
             } else {
                 const file = fileInput.files && fileInput.files[0];
                 if (file) {
-                    fileStatus.textContent = `PDF baru: ${file.name}`;
-                    if (fileInput.dataset.previewName !== file.name) {
-                        if (fileInput.dataset.previewUrl) URL.revokeObjectURL(fileInput.dataset.previewUrl);
-                        fileInput.dataset.previewUrl = URL.createObjectURL(file);
-                        fileInput.dataset.previewName = file.name;
+                    if (isPdfUploadValid) {
+                        fileStatus.textContent = `PDF baru: ${file.name}`;
+                        if (fileInput.dataset.previewName !== file.name) {
+                            if (fileInput.dataset.previewUrl) URL.revokeObjectURL(fileInput.dataset.previewUrl);
+                            fileInput.dataset.previewUrl = URL.createObjectURL(file);
+                            fileInput.dataset.previewName = file.name;
+                        }
+                        pdfPreview.src = fileInput.dataset.previewUrl;
+                        pdfPreview.classList.remove('hidden');
+                        placeholder.classList.add('hidden');
+                    } else {
+                        fileStatus.textContent = 'Ukuran PDF melebihi 2MB';
+                        pdfPreview.src = '';
+                        pdfPreview.classList.add('hidden');
+                        placeholder.classList.remove('hidden');
                     }
-                    pdfPreview.src = fileInput.dataset.previewUrl;
-                    pdfPreview.classList.remove('hidden');
-                    placeholder.classList.add('hidden');
                 } else if (fileInput.dataset.existingPdf === '1') {
                     fileStatus.textContent = 'PDF tersimpan';
                     pdfPreview.classList.remove('hidden');
@@ -542,6 +552,21 @@
                 placeholder.classList.add('hidden');
             };
             reader.readAsDataURL(input.files[0]);
+        }
+
+        function validatePdfUpload(input) {
+            const warning = document.getElementById('pdf_size_warning');
+            const file = input.files && input.files[0];
+            const maxSize = 2 * 1024 * 1024;
+            if (file && file.size > maxSize) {
+                warning.textContent = `Ukuran PDF "${file.name}" melebihi batas 2MB. Pilih berkas yang lebih kecil.`;
+                warning.classList.remove('hidden');
+                return false;
+            }
+
+            warning.textContent = '';
+            warning.classList.add('hidden');
+            return true;
         }
 
         function toggleInputType() {
@@ -955,6 +980,13 @@
             if (firstInvalidField) {
                 firstInvalidField.closest('.soal-card').scrollIntoView({ behavior: 'smooth', block: 'center' });
                 firstInvalidField.focus();
+                return;
+            }
+
+            const fileUpload = document.getElementById('file_upload');
+            if (!fileUpload.disabled && !validatePdfUpload(fileUpload)) {
+                document.getElementById('pdf_size_warning').scrollIntoView({ behavior: 'smooth', block: 'center' });
+                fileUpload.focus();
                 return;
             }
 

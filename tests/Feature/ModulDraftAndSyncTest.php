@@ -354,6 +354,27 @@ class ModulDraftAndSyncTest extends TestCase
         $this->assertDatabaseMissing('modul', ['judul_modul' => 'Modul PDF Tanpa Berkas']);
     }
 
+    public function test_pdf_uploads_over_two_mb_are_rejected(): void
+    {
+        Storage::fake('public');
+        $this->actingAs($this->makeAdmin());
+
+        $this->post(route('admin.modul.store'), [
+            'action_type' => 'publish',
+            'judul_modul' => 'Modul PDF Terlalu Besar',
+            'id_jenjang' => 1,
+            'id_tipemodul' => 2,
+            'file_upload' => UploadedFile::fake()->create('materi-besar.pdf', 2049, 'application/pdf'),
+        ])->assertSessionHasErrors('file_upload');
+
+        $this->postJson('/api/modules', [
+            'judul_modul' => 'API PDF Terlalu Besar',
+            'id_jenjang' => 1,
+            'id_tipemodul' => 2,
+            'file_upload' => UploadedFile::fake()->create('materi-besar-api.pdf', 2049, 'application/pdf'),
+        ])->assertStatus(422)->assertJsonValidationErrors('file_upload');
+    }
+
     public function test_pdf_module_rejects_video_link_even_when_a_pdf_is_uploaded(): void
     {
         Storage::fake('public');

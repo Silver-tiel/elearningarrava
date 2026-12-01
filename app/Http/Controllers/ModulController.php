@@ -334,7 +334,7 @@ class ModulController extends Controller
             'id_pembuat' => Schema::hasTable('user') ? 'nullable|integer|exists:user,id_user' : 'nullable|integer',
             'id_tipemodul' => $isDraft ? 'nullable|integer' : 'required|integer|exists:tipemodul,id_tipemodul',
             'id_quiz' => 'nullable|integer|exists:quiz,id_quiz',
-            'file_upload' => 'nullable|file|mimes:pdf|max:51200',
+            'file_upload' => 'nullable|file|mimes:pdf|max:2048',
             'file_link' => 'nullable|url',
             'foto_modul' => 'nullable|image|mimes:jpeg,png,jpg,webp|max:2048',
             'kkm_quiz' => 'nullable|integer|min:0|max:100',
@@ -349,7 +349,7 @@ class ModulController extends Controller
             'id_jenjang.exists' => 'Jenjang pendidikan yang dipilih tidak valid.',
             'id_tipemodul.required' => 'Pilih jenis materi modul.',
             'file_upload.mimes' => 'Berkas materi harus berformat PDF.',
-            'file_upload.max' => 'Ukuran berkas materi maksimal 50MB.',
+            'file_upload.max' => 'Ukuran berkas materi maksimal 2MB.',
             'file_link.url' => 'Format tautan eksternal tidak valid.',
             'foto_modul.image' => 'Sampul modul harus berupa gambar.',
         ];
@@ -512,7 +512,7 @@ class ModulController extends Controller
             'id_pembuat' => Schema::hasTable('user') ? 'nullable|integer|exists:user,id_user' : 'nullable|integer',
             'id_tipemodul' => $isDraft ? 'nullable|integer' : 'required|integer|exists:tipemodul,id_tipemodul',
             'id_quiz' => 'nullable|integer|exists:quiz,id_quiz',
-            'file_upload' => 'nullable|file|mimes:pdf|max:51200',
+            'file_upload' => 'nullable|file|mimes:pdf|max:2048',
             'file_link' => 'nullable|url',
             'foto_modul' => 'nullable|image|mimes:jpeg,png,jpg,webp|max:2048',
             'kkm_quiz' => 'nullable|integer|min:0|max:100',
@@ -527,7 +527,7 @@ class ModulController extends Controller
             'id_jenjang.exists' => 'Jenjang pendidikan yang dipilih tidak valid.',
             'id_tipemodul.required' => 'Pilih jenis materi modul.',
             'file_upload.mimes' => 'Berkas materi harus berformat PDF.',
-            'file_upload.max' => 'Ukuran berkas materi maksimal 50MB.',
+            'file_upload.max' => 'Ukuran berkas materi maksimal 2MB.',
             'file_link.url' => 'Format tautan eksternal tidak valid.',
             'foto_modul.image' => 'Sampul modul harus berupa gambar.',
         ];
@@ -1079,9 +1079,11 @@ class ModulController extends Controller
             'id_jenjang' => 'required|integer',
             'id_tingkat_kelas' => 'nullable|integer',
             'id_mapel' => 'nullable|integer',
-            'file_upload' => 'nullable|file|mimes:pdf|max:51200',
+            'file_upload' => 'nullable|file|mimes:pdf|max:2048',
             'file_link' => 'nullable|url',
             'foto_modul' => 'nullable|image|mimes:jpeg,png,jpg,webp|max:2048',
+        ], [
+            'file_upload.max' => 'Ukuran berkas materi maksimal 2MB.',
         ]);
         $this->validateModuleMedia($request, (int) $request->input('id_tipemodul'));
 
@@ -1167,9 +1169,11 @@ class ModulController extends Controller
             'id_jenjang' => 'required|integer',
             'id_tingkat_kelas' => 'nullable|integer',
             'id_mapel' => 'nullable|integer',
-            'file_upload' => 'nullable|file|mimes:pdf|max:51200',
+            'file_upload' => 'nullable|file|mimes:pdf|max:2048',
             'file_link' => 'nullable|url',
             'foto_modul' => 'nullable|image|mimes:jpeg,png,jpg,webp|max:2048',
+        ], [
+            'file_upload.max' => 'Ukuran berkas materi maksimal 2MB.',
         ]);
         $this->validateModuleMedia($request, (int) $request->input('id_tipemodul'), $module);
 

@@ -303,7 +303,7 @@
                                     </label>
                                     <p class="pl-1">atau seret ke sini</p>
                                 </div>
-                                <p class="text-xs text-slate-500">PDF wajib diunggah untuk jenis modul PDF (maks. 50MB).</p>
+                                <p class="text-xs text-slate-500">PDF wajib diunggah untuk jenis modul PDF (maks. 2MB).</p>
                             </div>
                         </div>
                         
@@ -313,6 +313,7 @@
                                 {{ $message }}
                             </p>
                         @enderror
+                        <div id="pdf_size_warning" role="alert" aria-live="assertive" class="hidden mt-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-800"></div>
                         <div id="file_preview_container" class="hidden mt-3 p-3 bg-blue-50 rounded-lg border border-blue-200 flex items-center justify-between">
                             <div class="flex items-center gap-3 overflow-hidden">
                                 <svg class="w-7 h-7 text-blue-600 flex-shrink-0" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M4 4a2 2 0 012-2h4.586A2 2 0 0112 2.586L15.414 6A2 2 0 0116 7.414V16a2 2 0 01-2 2H6a2 2 0 01-2-2V4zm2 6a1 1 0 011-1h6a1 1 0 110 2H7a1 1 0 01-1-1zm1 3a1 1 0 100 2h6a1 1 0 100-2H7z" clip-rule="evenodd"></path></svg>
@@ -669,7 +670,38 @@
         updatePreview();
 
         // ---- LOGIKA PREVIEW FILE PDF/PPT & STATUSNYA ----
+        function validatePdfUpload(input) {
+            const warning = document.getElementById('pdf_size_warning');
+            const file = input.files && input.files[0];
+            const maxSize = 2 * 1024 * 1024;
+            if (file && file.size > maxSize) {
+                warning.textContent = `Ukuran PDF "${file.name}" melebihi batas 2MB. Pilih berkas yang lebih kecil.`;
+                warning.classList.remove('hidden');
+                return false;
+            }
+
+            warning.textContent = '';
+            warning.classList.add('hidden');
+            return true;
+        }
+
         function previewFile(input) {
+            if (!validatePdfUpload(input)) {
+                document.getElementById('file_preview_container').classList.add('hidden');
+                document.getElementById('btn_preview_file').classList.add('hidden');
+                document.getElementById('btn_fullscreen_pdf')?.classList.add('hidden');
+                document.getElementById('pdf_iframe').src = '';
+                const inlineIframe = document.getElementById('inline_pdf_iframe');
+                if (inlineIframe) {
+                    inlineIframe.src = '';
+                    inlineIframe.classList.add('hidden');
+                }
+                const placeholder = document.getElementById('inline_preview_placeholder');
+                if (placeholder) placeholder.classList.remove('hidden');
+                document.getElementById('preview_file_status').textContent = 'Ukuran PDF melebihi 2MB';
+                return;
+            }
+
             const container = document.getElementById('file_preview_container');
             const nameEl = document.getElementById('file_preview_name');
             const sizeEl = document.getElementById('file_preview_size');
@@ -1064,6 +1096,13 @@
             if (firstInvalidField) {
                 firstInvalidField.closest('.soal-card').scrollIntoView({ behavior: 'smooth', block: 'center' });
                 firstInvalidField.focus();
+                return;
+            }
+
+            const fileUpload = document.getElementById('file_upload');
+            if (!fileUpload.disabled && !validatePdfUpload(fileUpload)) {
+                document.getElementById('pdf_size_warning').scrollIntoView({ behavior: 'smooth', block: 'center' });
+                fileUpload.focus();
                 return;
             }
 
