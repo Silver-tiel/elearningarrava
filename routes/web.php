@@ -542,6 +542,9 @@ Route::prefix('admin')->middleware(['auth', 'active.student', 'role:admin,guru']
 // ADMIN SAJA: manajemen user/data siswa, guru, penghargaan, kelas, penugasan, QR.
 // Guru TIDAK boleh mengakses grup ini.
 Route::prefix('admin')->middleware(['auth', 'active.student', 'role:admin'])->group(function () {
+    Route::get('/orangtua', [OrangtuaController::class, 'adminDaftar'])->name('admin.orangtua');
+    Route::get('/orangtua/{id}/profil', [OrangtuaController::class, 'adminProfil'])->name('admin.orangtua.profil');
+
     // Export Data Siswa ke Excel
     Route::get('/data/export', [SiswaController::class, 'exportDataSiswa'])
         ->name('admin.siswa.export');

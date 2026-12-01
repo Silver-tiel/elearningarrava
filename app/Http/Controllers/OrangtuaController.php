@@ -26,6 +26,53 @@ use Illuminate\Validation\Rule;
  */
 class OrangtuaController extends Controller
 {
+    /**
+     * Direktori orang tua untuk admin.
+     */
+    public function adminDaftar(Request $request)
+    {
+        $search = trim((string) $request->input('search', ''));
+        $query = User::query()
+            ->where('id_tipeuser', 4)
+            ->with(['siswaList.siswa.jenjang', 'siswaList.siswa.tingkatKelas']);
+
+        if ($search !== '') {
+            $query->where(function ($users) use ($search) {
+                $users->where('nama', 'like', '%' . $search . '%')
+                    ->orWhere('username', 'like', '%' . $search . '%')
+                    ->orWhere('email', 'like', '%' . $search . '%')
+                    ->orWhere('nomor_hp', 'like', '%' . $search . '%')
+                    ->orWhereHas('siswaList.siswa', function ($siswa) use ($search) {
+                        $siswa->where('nama', 'like', '%' . $search . '%')
+                            ->orWhere('nisn', 'like', '%' . $search . '%')
+                            ->orWhere('kelas', 'like', '%' . $search . '%');
+                    });
+            });
+        }
+
+        $filteredParentCount = (clone $query)->count();
+        $orangtuaList = $query->orderBy('nama')->paginate(12)->withQueryString();
+
+        return view('admin.orangtua.daftar_orangtua', compact(
+            'orangtuaList',
+            'filteredParentCount',
+            'search'
+        ));
+    }
+
+    /**
+     * Profil orang tua beserta siswa yang terhubung untuk admin.
+     */
+    public function adminProfil($id)
+    {
+        $orangtua = User::query()
+            ->where('id_tipeuser', 4)
+            ->with(['siswaList.siswa.jenjang', 'siswaList.siswa.tingkatKelas'])
+            ->findOrFail($id);
+
+        return view('admin.orangtua.profil_orangtua', compact('orangtua'));
+    }
+
     /* -----------------------------------------------------------------
      |  Ambil daftar siswa yang berhak diakses orang tua yang login.
      | Gunakan fungsi ini di setiap metode agar kontrol akses konsisten.
