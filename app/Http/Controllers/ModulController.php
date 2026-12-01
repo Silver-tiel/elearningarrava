@@ -46,6 +46,54 @@ class ModulController extends Controller
         return (int) $user->id_user;
     }
 
+    private function validateModuleMedia(Request $request, ?int $idTipeModul, ?Modul $module = null): void
+    {
+        if (!in_array($idTipeModul, [1, 2], true)) {
+            throw ValidationException::withMessages([
+                'id_tipemodul' => 'Pilih jenis materi Video atau PDF.',
+            ]);
+        }
+
+        $fileLink = trim((string) $request->input('file_link', ''));
+        $hasExistingPdf = $module
+            && (int) $module->id_tipemodul === 2
+            && strtolower((string) $module->tipe_file) === 'pdf'
+            && $module->file_materi
+            && Storage::disk('public')->exists($module->file_materi);
+        $hasExistingVideoLink = $module
+            && (int) $module->id_tipemodul === 1
+            && $module->tipe_file === 'link'
+            && filter_var($module->file_materi, FILTER_VALIDATE_URL);
+
+        if ($idTipeModul === 2) {
+            if ($fileLink !== '') {
+                throw ValidationException::withMessages([
+                    'file_link' => 'Modul PDF harus menggunakan berkas PDF, bukan tautan video.',
+                ]);
+            }
+
+            if (!$request->hasFile('file_upload') && !$hasExistingPdf) {
+                throw ValidationException::withMessages([
+                    'file_upload' => 'Unggah berkas PDF sebelum menyimpan modul.',
+                ]);
+            }
+
+            return;
+        }
+
+        if ($request->hasFile('file_upload')) {
+            throw ValidationException::withMessages([
+                'file_upload' => 'Modul Video harus menggunakan tautan video, bukan berkas PDF.',
+            ]);
+        }
+
+        if ($fileLink === '' && !$hasExistingVideoLink) {
+            throw ValidationException::withMessages([
+                'file_link' => 'Tautan video wajib diisi sebelum menyimpan modul.',
+            ]);
+        }
+    }
+
     // Menampilkan daftar seluruh modul dengan relasinya, filter, dan sortir
     public function index(Request $request)
     {
@@ -220,7 +268,7 @@ class ModulController extends Controller
             'id_pembuat' => Schema::hasTable('user') ? 'nullable|integer|exists:user,id_user' : 'nullable|integer',
             'id_tipemodul' => $isDraft ? 'nullable|integer' : 'required|integer|exists:tipemodul,id_tipemodul',
             'id_quiz' => 'nullable|integer|exists:quiz,id_quiz',
-            'file_upload' => 'nullable|file|mimes:pdf,ppt,pptx|max:51200',
+            'file_upload' => 'nullable|file|mimes:pdf|max:51200',
             'file_link' => 'nullable|url',
             'foto_modul' => 'nullable|image|mimes:jpeg,png,jpg,webp|max:2048',
             'kkm_quiz' => 'nullable|integer|min:0|max:100',
@@ -233,13 +281,17 @@ class ModulController extends Controller
             'id_jenjang.required' => 'Pilih jenjang pendidikan modul.',
             'id_jenjang.exists' => 'Jenjang pendidikan yang dipilih tidak valid.',
             'id_tipemodul.required' => 'Pilih jenis materi modul.',
-            'file_upload.mimes' => 'Berkas materi harus berformat PDF atau PPT/PPTX.',
+            'file_upload.mimes' => 'Berkas materi harus berformat PDF.',
             'file_upload.max' => 'Ukuran berkas materi maksimal 50MB.',
             'file_link.url' => 'Format tautan eksternal tidak valid.',
             'foto_modul.image' => 'Sampul modul harus berupa gambar.',
         ];
 
         $validated = $request->validate($rules, $messages);
+        $this->validateModuleMedia(
+            $request,
+            isset($validated['id_tipemodul']) ? (int) $validated['id_tipemodul'] : null
+        );
 
         // Validasi keunikan judul case-insensitive & trimmed
         $duplicateTitle = Modul::whereRaw('LOWER(TRIM(judul_modul)) = ?', [strtolower($trimmedJudul)])->first();
@@ -388,7 +440,7 @@ class ModulController extends Controller
             'id_pembuat' => Schema::hasTable('user') ? 'nullable|integer|exists:user,id_user' : 'nullable|integer',
             'id_tipemodul' => $isDraft ? 'nullable|integer' : 'required|integer|exists:tipemodul,id_tipemodul',
             'id_quiz' => 'nullable|integer|exists:quiz,id_quiz',
-            'file_upload' => 'nullable|file|mimes:pdf,ppt,pptx|max:51200',
+            'file_upload' => 'nullable|file|mimes:pdf|max:51200',
             'file_link' => 'nullable|url',
             'foto_modul' => 'nullable|image|mimes:jpeg,png,jpg,webp|max:2048',
             'kkm_quiz' => 'nullable|integer|min:0|max:100',
@@ -401,13 +453,18 @@ class ModulController extends Controller
             'id_jenjang.required' => 'Pilih jenjang pendidikan modul.',
             'id_jenjang.exists' => 'Jenjang pendidikan yang dipilih tidak valid.',
             'id_tipemodul.required' => 'Pilih jenis materi modul.',
-            'file_upload.mimes' => 'Berkas materi harus berformat PDF atau PPT/PPTX.',
+            'file_upload.mimes' => 'Berkas materi harus berformat PDF.',
             'file_upload.max' => 'Ukuran berkas materi maksimal 50MB.',
             'file_link.url' => 'Format tautan eksternal tidak valid.',
             'foto_modul.image' => 'Sampul modul harus berupa gambar.',
         ];
 
         $validated = $request->validate($rules, $messages);
+        $this->validateModuleMedia(
+            $request,
+            isset($validated['id_tipemodul']) ? (int) $validated['id_tipemodul'] : null,
+            $module
+        );
 
         // Validasi keunikan judul (case-insensitive & trimmed, abaikan modul ini)
         $duplicateTitle = Modul::where('id_modul', '!=', $module->id_modul)
@@ -948,10 +1005,11 @@ class ModulController extends Controller
             'id_jenjang' => 'required|integer',
             'id_tingkat_kelas' => 'nullable|integer',
             'id_mapel' => 'nullable|integer',
-            'file_upload' => 'nullable|file|mimes:pdf,ppt,pptx|max:51200',
+            'file_upload' => 'nullable|file|mimes:pdf|max:51200',
             'file_link' => 'nullable|url',
             'foto_modul' => 'nullable|image|mimes:jpeg,png,jpg,webp|max:2048',
         ]);
+        $this->validateModuleMedia($request, (int) $request->input('id_tipemodul'));
 
         if ($request->filled('id_quiz')) {
             $quiz = Quiz::find($request->id_quiz);
@@ -1035,10 +1093,11 @@ class ModulController extends Controller
             'id_jenjang' => 'required|integer',
             'id_tingkat_kelas' => 'nullable|integer',
             'id_mapel' => 'nullable|integer',
-            'file_upload' => 'nullable|file|mimes:pdf,ppt,pptx|max:51200',
+            'file_upload' => 'nullable|file|mimes:pdf|max:51200',
             'file_link' => 'nullable|url',
             'foto_modul' => 'nullable|image|mimes:jpeg,png,jpg,webp|max:2048',
         ]);
+        $this->validateModuleMedia($request, (int) $request->input('id_tipemodul'), $module);
 
         if ($request->filled('id_quiz')) {
             $quiz = Quiz::find($request->id_quiz);

@@ -285,10 +285,10 @@
                         </div>
                     </details>
 
-                    <!-- 4. Unggah File Materi (Dokumen PDF/PPT) -->
+                    <!-- 4. Unggah File Materi PDF -->
                     <div id="container_file">
                         <label for="file_upload" class="block text-sm font-medium text-slate-700 mb-1">
-                            Unggah Berkas Materi (PDF / PPT)
+                            Unggah Berkas Materi PDF <span class="text-red-500">*</span>
                         </label>
                         <div class="mt-1 flex justify-center px-6 pt-5 pb-6 border-2 border-slate-300 border-dashed rounded-lg hover:border-blue-400 transition bg-slate-50">
                             <div class="space-y-1 text-center">
@@ -298,11 +298,11 @@
                                 <div class="flex text-sm text-slate-600 justify-center">
                                     <label for="file_upload" class="relative cursor-pointer bg-white rounded-md font-medium text-blue-600 hover:text-blue-500 focus-within:outline-none">
                                         <span>Pilih berkas</span>
-                                        <input id="file_upload" name="file_upload" type="file" accept=".pdf,.ppt,.pptx" class="sr-only" onchange="previewFile(this)">
+                                        <input id="file_upload" name="file_upload" type="file" accept=".pdf,application/pdf" data-existing-pdf="0" class="sr-only" onchange="previewFile(this)">
                                     </label>
                                     <p class="pl-1">atau seret ke sini</p>
                                 </div>
-                                <p class="text-xs text-slate-500">Format: .pdf, .ppt, .pptx (Maks. 50MB)</p>
+                                <p class="text-xs text-slate-500">PDF wajib diunggah untuk jenis modul PDF (maks. 50MB).</p>
                             </div>
                         </div>
                         
@@ -326,10 +326,10 @@
                         </div>
                     </div>
 
-                    <!-- 5. Input Link Eksternal (Opsional/Video) -->
+                    <!-- 5. Input tautan video -->
                     <div id="container_link" class="hidden">
                         <label for="file_link" class="block text-sm font-medium text-slate-700 mb-1">
-                            Tautan Video / Materi Eksternal <span class="text-red-500">*</span>
+                            Tautan Video <span class="text-red-500">*</span>
                         </label>
                         <input type="url" id="file_link" name="file_link" value="{{ old('file_link') }}" placeholder="https://www.youtube.com/watch?v=..." oninput="updatePreview(); previewYoutubeLive(this.value);"
                             class="w-full px-4 py-2.5 rounded-lg border @error('file_link') border-rose-500 ring-1 ring-rose-500 @else border-slate-300 @enderror focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent text-sm transition">
@@ -339,7 +339,7 @@
                                 {{ $message }}
                             </p>
                         @enderror
-                        <p class="text-xs text-slate-400 mt-1">Dapat berupa tautan YouTube (Watch, Share/youtu.be, Shorts, atau Live). Pratinjau video akan langsung muncul di panel kanan.</p>
+                        <p class="text-xs text-slate-400 mt-1">Masukkan tautan video YouTube. Pratinjau video akan langsung muncul di panel kanan.</p>
                     </div>
 
                     <!-- 6. Upload Cover Modul / Thumbnail -->
@@ -531,11 +531,17 @@
             const containerFile = document.getElementById('container_file');
             const ytContainer = document.getElementById('inline_video_container');
             const ytIframe = document.getElementById('inline_youtube_iframe');
+            const fileUpload = document.getElementById('file_upload');
+            const fileLink = document.getElementById('file_link');
             
-            // Jika tipe mengandung kata 'video' atau 'link'
+            // Tampilkan dan aktifkan hanya input media yang sesuai jenis modul.
             if (tipeName.includes('video') || tipeName.includes('link')) {
                 containerLink.classList.remove('hidden');
                 containerFile.classList.add('hidden');
+                fileLink.required = true;
+                fileLink.disabled = false;
+                fileUpload.required = false;
+                fileUpload.disabled = true;
                 const linkVal = document.getElementById('file_link').value;
                 if (linkVal) {
                     previewYoutubeLive(linkVal);
@@ -543,6 +549,10 @@
             } else {
                 containerLink.classList.add('hidden');
                 containerFile.classList.remove('hidden');
+                fileLink.required = false;
+                fileLink.disabled = true;
+                fileUpload.required = fileUpload.dataset.existingPdf !== '1';
+                fileUpload.disabled = false;
                 if (ytContainer) ytContainer.classList.add('hidden');
                 if (ytIframe) ytIframe.src = "";
             }

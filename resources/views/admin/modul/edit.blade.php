@@ -279,9 +279,11 @@
                 <!-- 4. Unggah File Materi -->
                 <div id="container_file">
                     <label for="file_upload" class="block text-sm font-medium text-slate-700 mb-1">
-                        Unggah Berkas Materi Baru (Biarkan kosong jika tidak ingin mengubah)
+                        Unggah PDF Baru <span class="text-red-500">*</span>
                     </label>
-                    <input type="file" id="file_upload" name="file_upload" accept=".pdf,.ppt,.pptx" class="w-full">
+                    <input type="file" id="file_upload" name="file_upload" accept=".pdf,application/pdf"
+                        data-existing-pdf="{{ $module->id_tipemodul == 2 && strtolower((string) $module->tipe_file) === 'pdf' && $module->file_materi && !filter_var($module->file_materi, FILTER_VALIDATE_URL) ? '1' : '0' }}"
+                        class="w-full">
                     @error('file_upload')
                         <p class="mt-1 text-xs text-rose-600 font-semibold flex items-center gap-1">
                             <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>
@@ -295,7 +297,7 @@
                 <!-- 5. Input Link Eksternal -->
                 <div id="container_link" class="hidden">
                     <label for="file_link" class="block text-sm font-medium text-slate-700 mb-1">
-                        Tautan Video / Materi Eksternal <span class="text-red-500">*</span>
+                        Tautan Video <span class="text-red-500">*</span>
                     </label>
                     <input type="url" id="file_link" name="file_link" value="{{ old('file_link', $module->tipe_file == 'link' ? $module->file_materi : '') }}"
                         placeholder="https://www.youtube.com/watch?v=..."
@@ -307,7 +309,7 @@
                             {{ $message }}
                         </p>
                     @enderror
-                    <p class="text-xs text-slate-400 mt-1">Dapat berupa tautan YouTube (Watch, Share/youtu.be, Shorts, atau Live).</p>
+                    <p class="text-xs text-slate-400 mt-1">Masukkan tautan video YouTube.</p>
 
                     <!-- Pratinjau Video Player Langsung di Halaman Edit -->
                     <div id="edit_yt_container" class="mt-3 aspect-video w-full max-w-lg rounded-xl overflow-hidden bg-black shadow hidden border border-slate-300">
@@ -382,14 +384,24 @@
             const tipe = document.getElementById('id_tipemodul').value;
             const containerLink = document.getElementById('container_link');
             const containerFile = document.getElementById('container_file');
+            const fileUpload = document.getElementById('file_upload');
+            const fileLink = document.getElementById('file_link');
             if (tipe == 1) { 
                 containerLink.classList.remove('hidden');
                 if (containerFile) containerFile.classList.add('hidden');
+                fileLink.required = true;
+                fileLink.disabled = false;
+                fileUpload.required = false;
+                fileUpload.disabled = true;
                 const linkVal = document.getElementById('file_link').value;
                 if (linkVal) previewYoutubeEdit(linkVal);
             } else {
                 containerLink.classList.add('hidden');
                 if (containerFile) containerFile.classList.remove('hidden');
+                fileLink.required = false;
+                fileLink.disabled = true;
+                fileUpload.required = fileUpload.dataset.existingPdf !== '1';
+                fileUpload.disabled = false;
                 const container = document.getElementById('edit_yt_container');
                 const iframe = document.getElementById('edit_yt_iframe');
                 if (container) container.classList.add('hidden');

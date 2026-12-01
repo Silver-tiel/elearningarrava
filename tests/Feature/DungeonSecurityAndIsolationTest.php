@@ -232,6 +232,7 @@ class DungeonSecurityAndIsolationTest extends TestCase
             'id_tipemodul' => $tipeModul->id_tipemodul,
             'id_jenjang' => 1,
             'id_quiz' => $this->dungeonQuiz->id_quiz,
+            'file_link' => 'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
         ]);
 
         $responseWeb->assertSessionHasErrors(['id_quiz']);
@@ -242,6 +243,7 @@ class DungeonSecurityAndIsolationTest extends TestCase
             'id_tipemodul' => $tipeModul->id_tipemodul,
             'id_jenjang' => 1,
             'id_quiz' => $this->dungeonQuiz->id_quiz,
+            'file_link' => 'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
         ]);
 
         $responseApi->assertStatus(422);

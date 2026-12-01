@@ -247,6 +247,12 @@
                     // Warna & ikon tipe modul
                     $tipeName = $modul->tipeModul->nama_tipe ?? 'Lainnya';
                     $tipeConfig = match(true) {
+                        $modul->is_link => [
+                            'icon'    => '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 13a5 5 0 007.54.54l3-3a5 5 0 00-7.07-7.07l-1.72 1.71"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14 11a5 5 0 00-7.54-.54l-3 3a5 5 0 007.07 7.07l1.72-1.71"/>',
+                            'bg'      => 'bg-indigo-50',
+                            'color'   => 'text-indigo-500',
+                            'label'   => 'Tautan Materi',
+                        ],
                         str_contains(strtolower($tipeName), 'video') => [
                             'icon'    => '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>',
                             'bg'      => 'bg-red-50',
@@ -304,6 +310,8 @@
                                 <p class="text-[11px] text-slate-400 mt-0.5 truncate">
                                     @if($isVideo)
                                     Bab {{ $loop->iteration }} &bull; Video Pembelajaran
+                                    @elseif($modul->is_link)
+                                    Bab {{ $loop->iteration }} &bull; Tautan Materi
                                     @else
                                     Bab {{ $loop->iteration }} &bull; Materi Digital
                                     @endif

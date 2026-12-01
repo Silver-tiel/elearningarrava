@@ -203,9 +203,9 @@ class Modul extends Model
     // Helper accessor pengecekan apakah materi ini berformat video
     public function getIsVideoAttribute(): bool
     {
-        return $this->id_tipemodul == 1 
-            || !empty($this->youtube_id) 
-            || in_array(strtolower($this->tipe_file ?? ''), ['mp4', 'webm', 'video']);
+        return !empty($this->youtube_id)
+            || in_array(strtolower($this->tipe_file ?? ''), ['mp4', 'webm', 'video'])
+            || ($this->id_tipemodul == 1 && strtolower($this->tipe_file ?? '') !== 'link');
     }
 
     // Helper accessor pengecekan apakah materi ini berformat PDF/Dokumen

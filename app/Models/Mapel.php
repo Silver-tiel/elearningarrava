@@ -4,6 +4,11 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 
+/**
+ * @property int $id_mapel
+ * @property string $nama_mapel
+ * @property int|null $id_jenjang
+ */
 class Mapel extends Model
 {
     protected $table = 'mapel';
@@ -70,4 +75,3 @@ class Mapel extends Model
         return $query;
     }
 }
-

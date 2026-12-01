@@ -195,6 +195,7 @@ class ModulQuizIntegrationTest extends TestCase
             'judul_modul' => 'IPA Tata Surya Revisi',
             'id_jenjang' => 1,
             'id_tipemodul' => 1,
+            'file_link' => 'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
             'poin_modul' => 100,
             'kkm_quiz' => 80,
             'soal' => [

@@ -4,6 +4,10 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 
+/**
+ * @property int $id_jenjang
+ * @property string $nama_tipe
+ */
 class Jenjang extends Model
 {
     protected $table = 'jenjang';

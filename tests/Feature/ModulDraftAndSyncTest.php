@@ -8,7 +8,9 @@ use App\Models\Quiz;
 use App\Models\TipeModul;
 use App\Models\User;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
 class ModulDraftAndSyncTest extends TestCase
@@ -149,7 +151,7 @@ class ModulDraftAndSyncTest extends TestCase
         ]);
     }
 
-    public function test_admin_can_save_modul_as_draft(): void
+    public function test_admin_cannot_save_modul_as_draft_without_media(): void
     {
         $this->actingAs($this->makeAdmin());
 
@@ -160,10 +162,109 @@ class ModulDraftAndSyncTest extends TestCase
             'id_tipemodul' => 1,
         ]);
 
+        $response->assertSessionHasErrors('file_link');
+        $this->assertDatabaseMissing('modul', ['judul_modul' => 'Modul Konsep Belum Matang']);
+    }
+
+    public function test_admin_must_upload_pdf_for_pdf_module(): void
+    {
+        Storage::fake('public');
+        $this->actingAs($this->makeAdmin());
+
+        $this->post(route('admin.modul.store'), [
+            'action_type' => 'publish',
+            'judul_modul' => 'Modul PDF Tanpa Berkas',
+            'id_jenjang' => 1,
+            'id_tipemodul' => 2,
+        ])->assertSessionHasErrors('file_upload');
+
+        $this->assertDatabaseMissing('modul', ['judul_modul' => 'Modul PDF Tanpa Berkas']);
+    }
+
+    public function test_pdf_module_rejects_video_link_even_when_a_pdf_is_uploaded(): void
+    {
+        Storage::fake('public');
+        $this->actingAs($this->makeAdmin());
+
+        $this->post(route('admin.modul.store'), [
+            'action_type' => 'publish',
+            'judul_modul' => 'Modul PDF dengan Tautan Video',
+            'id_jenjang' => 1,
+            'id_tipemodul' => 2,
+            'file_upload' => UploadedFile::fake()->create('materi.pdf', 10, 'application/pdf'),
+            'file_link' => 'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
+        ])->assertSessionHasErrors('file_link');
+
+        $this->assertDatabaseMissing('modul', ['judul_modul' => 'Modul PDF dengan Tautan Video']);
+    }
+
+    public function test_admin_can_save_pdf_module_with_uploaded_pdf(): void
+    {
+        Storage::fake('public');
+        $this->actingAs($this->makeAdmin());
+
+        $this->post(route('admin.modul.store'), [
+            'action_type' => 'publish',
+            'judul_modul' => 'Modul PDF dengan Berkas',
+            'id_jenjang' => 1,
+            'id_tipemodul' => 2,
+            'file_upload' => UploadedFile::fake()->create('materi.pdf', 10, 'application/pdf'),
+        ])->assertRedirect(route('admin.modul'));
+
+        $modul = Modul::where('judul_modul', 'Modul PDF dengan Berkas')->firstOrFail();
+        $this->assertSame('pdf', $modul->tipe_file);
+        Storage::disk('public')->assertExists($modul->file_materi);
+    }
+
+    public function test_api_rejects_modules_without_media_matching_the_selected_type(): void
+    {
+        $admin = $this->makeAdmin();
+        $this->actingAs($admin, 'sanctum');
+
+        $this->postJson('/api/modules', [
+            'judul_modul' => 'API Video Tanpa Tautan',
+            'id_jenjang' => 1,
+            'id_tipemodul' => 1,
+        ])->assertStatus(422)->assertJsonValidationErrors('file_link');
+
+        $this->postJson('/api/modules', [
+            'judul_modul' => 'API PDF Tanpa Berkas',
+            'id_jenjang' => 1,
+            'id_tipemodul' => 2,
+        ])->assertStatus(422)->assertJsonValidationErrors('file_upload');
+
+        $this->assertDatabaseMissing('modul', ['judul_modul' => 'API Video Tanpa Tautan']);
+        $this->assertDatabaseMissing('modul', ['judul_modul' => 'API PDF Tanpa Berkas']);
+
+        $modul = Modul::create([
+            'judul_modul' => 'API Modul Lama Tanpa Media',
+            'id_jenjang' => 1,
+            'id_tipemodul' => 1,
+            'progressModul' => 'Tersedia',
+        ]);
+        $this->putJson('/api/modules/' . $modul->id_modul, [
+            'judul_modul' => 'API Modul Lama Tanpa Media',
+            'id_jenjang' => 1,
+            'id_tipemodul' => 1,
+        ])->assertStatus(422)->assertJsonValidationErrors('file_link');
+    }
+
+    public function test_admin_can_save_modul_as_draft_with_video_link(): void
+    {
+        $this->actingAs($this->makeAdmin());
+
+        $response = $this->post(route('admin.modul.store'), [
+            'action_type' => 'draft',
+            'judul_modul' => 'Modul Draf dengan Tautan',
+            'id_jenjang' => 1,
+            'id_tipemodul' => 1,
+            'file_link' => 'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
+        ]);
+
         $response->assertRedirect(route('admin.modul'));
         $response->assertSessionHas('success');
 
-        $modul = Modul::where('judul_modul', 'Modul Konsep Belum Matang')->first();
+        $modul = Modul::where('judul_modul', 'Modul Draf dengan Tautan')->first();
         $this->assertNotNull($modul);
         $this->assertTrue($modul->isDraft());
         $this->assertSame('Draft', $modul->progressModul);
@@ -220,6 +321,7 @@ class ModulDraftAndSyncTest extends TestCase
             'id_jenjang' => 3, // Jenjang sama (SMA)
             'id_tipemodul' => 1,
             'id_quiz' => $quizSma->id_quiz,
+            'file_link' => 'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
         ]);
 
         $response->assertRedirect(route('admin.modul'));
@@ -244,6 +346,7 @@ class ModulDraftAndSyncTest extends TestCase
             'id_jenjang' => 3, // SMA (berbeda jenjang dengan quiz)
             'id_tipemodul' => 1,
             'id_quiz' => $quizSmp->id_quiz,
+            'file_link' => 'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
         ]);
 
         $response->assertSessionHasErrors('id_quiz');
@@ -261,12 +364,22 @@ class ModulDraftAndSyncTest extends TestCase
             'progressModul' => 'Draft',
         ]);
 
-        // Update ke Publish
+        // Modul tanpa media tidak dapat diterbitkan.
         $this->put(route('admin.modul.update', $modul->id_modul), [
             'action_type' => 'publish',
             'judul_modul' => 'Modul Draf Pertama',
             'id_jenjang' => 1,
             'id_tipemodul' => 1,
+        ])->assertSessionHasErrors('file_link');
+        $this->assertTrue($modul->fresh()->isDraft());
+
+        // Update ke Publish setelah tautan video diisi.
+        $this->put(route('admin.modul.update', $modul->id_modul), [
+            'action_type' => 'publish',
+            'judul_modul' => 'Modul Draf Pertama',
+            'id_jenjang' => 1,
+            'id_tipemodul' => 1,
+            'file_link' => 'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
         ])->assertRedirect(route('admin.modul'));
 
         $modul->refresh();
