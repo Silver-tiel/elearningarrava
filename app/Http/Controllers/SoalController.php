@@ -817,7 +817,8 @@ class SoalController extends Controller
             ->latest('id_soal');
 
         $limit = (int) $request->input('per_page', $request->input('limit', 150));
-        $soals = $query->take(min($limit, 300))->get()->map(function (Soal $s) use ($hasKategoriCol) {
+        $soals = $query->take(min($limit, 300))->get()->map(function ($s) use ($hasKategoriCol) {
+            /** @var Soal $s */
             $rawJenis = strtolower(trim((string) ($s->jenisSoal?->nama_jenis ?? '')));
             $idJenis = (int) ($s->id_jenis_soal ?? 1);
             $jenisSlug = ($idJenis === 3 || str_contains($rawJenis, 'benar')) ? 'true_false' : (($idJenis === 2 || str_contains($rawJenis, 'isian')) ? 'isian_singkat' : 'kuis');
@@ -1028,6 +1029,7 @@ class SoalController extends Controller
                 ->all();
 
             foreach ($bankSoals as $bankSoal) {
+                /** @var Soal $bankSoal */
                 // Cegah soal khusus Ujian masuk ke kuis bertipe Dungeon
                 if ($quiz->isDungeon() && $hasKategoriCol && $bankSoal->isKhususUjian()) {
                     $skippedCount++;
@@ -1298,6 +1300,7 @@ class SoalController extends Controller
         $sampleSoals = (clone $query)->limit(10)->get();
 
         $preview = $sampleSoals->map(function ($s, $idx) {
+            /** @var Soal $s */
             $opts = $s->pilihanSoal->keyBy(fn($p) => strtoupper((string) $p->label));
             $jenisLabel = match ((int) $s->id_jenis_soal) {
                 2 => 'Isian Singkat',
@@ -1323,11 +1326,11 @@ class SoalController extends Controller
         // Ringkasan filter aktif
         $filters = [];
         if ($request->filled('mapel')) {
-            $m = \App\Models\Mapel::find($request->mapel);
+            $m = Mapel::find($request->mapel);
             if ($m) $filters[] = 'Mapel: ' . $m->nama_mapel;
         }
         if ($request->filled('jenjang') && $request->jenjang !== 'all') {
-            $j = \App\Models\Jenjang::find($request->jenjang);
+            $j = Jenjang::find($request->jenjang);
             if ($j) $filters[] = 'Jenjang: ' . ($j->nama_tipe ?? $j->nama_jenjang);
         }
         if ($request->filled('tingkat') && $request->tingkat !== 'all') {

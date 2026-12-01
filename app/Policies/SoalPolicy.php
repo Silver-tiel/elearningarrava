@@ -31,6 +31,7 @@ class SoalPolicy
                 && (int) $soal->id_penulis === (int) $user->id_user;
         }
 
+        /** @var \App\Models\Quiz|null $quiz */
         $quiz = $soal->relationLoaded('quiz') ? $soal->quiz : \App\Models\Quiz::find($soal->id_quiz);
 
         if ($quiz && $quiz->isDungeon()) {
