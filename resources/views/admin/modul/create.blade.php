@@ -13,16 +13,16 @@
 <body class="bg-slate-50 text-slate-800 min-h-screen flex flex-col justify-between">
 
     <!-- Header / Bagian Atas -->
-    <header class="py-6 px-4 bg-white border-b border-slate-200 shadow-sm">
+    <header class="py-6 px-4 bg-blue-600 border-b border-blue-700 shadow-sm">
         <div class="max-w-7xl mx-auto flex flex-col sm:flex-row justify-between items-center gap-4">
             <div>
-                <h1 class="text-2xl font-bold tracking-tight text-slate-900">Menambahkan Modul Baru</h1>
-                <p class="text-xs sm:text-sm text-slate-600 mt-0.5">
+                <h1 class="text-2xl font-bold tracking-tight text-white">Menambahkan Modul Baru</h1>
+                <p class="text-xs sm:text-sm text-blue-100 mt-0.5">
                     Formulir admin dengan fitur live preview untuk pengelolaan e-learning.
                 </p>
             </div>
             <a href="{{ route('admin.modul') }}" 
-                class="px-4 py-2 rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-100 text-sm font-medium transition flex items-center gap-2">
+                class="px-4 py-2 rounded-lg border border-white bg-white text-blue-700 hover:bg-blue-50 text-sm font-semibold transition flex items-center gap-2 shadow-sm">
                 <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18"></path></svg>
                 Kembali ke Daftar
             </a>

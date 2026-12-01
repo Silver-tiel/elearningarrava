@@ -94,6 +94,21 @@ class OrangtuaModulAccessTest extends TestCase
         $this->get(route('modul.show', $module->id_modul))->assertOk();
     }
 
+    public function test_admin_and_teacher_use_the_student_style_read_only_preview(): void
+    {
+        $module = $this->module();
+
+        foreach ([1, 2] as $role) {
+            $this->actingAs($this->account($role))
+                ->get(route('modul.show', $module->id_modul))
+                ->assertOk()
+                ->assertSee('Mode Pratinjau')
+                ->assertSee('Ringkasan Modul')
+                ->assertSee($module->judul_modul)
+                ->assertSee('Pratinjau baca saja');
+        }
+    }
+
     public function test_parent_cannot_read_drafts_other_levels_or_unlinked_children(): void
     {
         $parent = $this->account(4);

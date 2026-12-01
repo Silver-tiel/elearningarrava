@@ -400,6 +400,10 @@ class ModulController extends Controller
             ]);
         }
 
+        if (in_array((int) $request->user()->id_tipeuser, [1, 2], true)) {
+            return view('modul.preview-admin', compact('modul'));
+        }
+
         return view('modul.show', compact('modul'));
     }
 

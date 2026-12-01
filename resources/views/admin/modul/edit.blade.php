@@ -3,17 +3,18 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta name="description" content="Form Edit Modul Pembelajaran">
+    <meta name="description" content="Form Edit Modul Pembelajaran dengan Live Preview">
     <title>Edit Modul Pembelajaran</title>
     <!-- Menggunakan CDN Tailwind CSS -->
     <script src="https://cdn.tailwindcss.com"></script>
 </head>
 <body class="bg-slate-50 text-slate-800 min-h-screen flex flex-col justify-between">
     <!-- Header / Bagian Atas -->
-    <header class="py-8 px-4 bg-white border-b border-slate-200 shadow-sm">
-        <div class="max-w-3xl mx-auto text-center space-y-2">
-            <div class="flex items-center justify-center gap-2.5">
-                <h1 class="text-3xl font-bold tracking-tight text-slate-900">Edit Modul</h1>
+    <header class="py-6 px-4 bg-orange-100 border-b border-orange-200 shadow-sm">
+        <div class="max-w-7xl mx-auto flex flex-col sm:flex-row justify-between items-center gap-4">
+            <div>
+                <div class="flex flex-wrap items-center gap-2.5">
+                    <h1 class="text-2xl font-bold tracking-tight text-orange-950">Mengedit Modul</h1>
                 @if($module->isDraft())
                     <span class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-amber-100 text-amber-800 border border-amber-300">
                         📝 Draf
@@ -23,15 +24,22 @@
                         ✓ Terbit
                     </span>
                 @endif
+                </div>
+                <p class="text-xs sm:text-sm text-orange-900 mt-0.5">
+                    Perbarui informasi dan materi modul: <strong class="text-orange-950">{{ $module->judul_modul }}</strong>
+                </p>
             </div>
-            <p class="text-sm text-slate-600">
-                Formulir ini digunakan oleh admin untuk mengedit modul pembelajaran atau mengubah status publikasinya.
-            </p>
+            <a href="{{ route('admin.modul') }}"
+                class="px-4 py-2 rounded-lg border border-white bg-white text-orange-800 hover:bg-orange-50 text-sm font-semibold transition flex items-center gap-2 shadow-sm">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18"></path></svg>
+                Kembali ke Daftar
+            </a>
         </div>
     </header>
-    <!-- Konten Utama Form -->
-    <main class="flex-grow max-w-3xl w-full mx-auto px-4 sm:px-6 py-8">
-        <div class="bg-white rounded-xl shadow-md border border-slate-200 overflow-hidden p-6 sm:p-8">
+    <!-- Konten Utama: Form dan Live Preview -->
+    <main class="flex-grow max-w-7xl w-full mx-auto px-4 sm:px-6 py-8">
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+        <div class="lg:col-span-7 bg-white rounded-xl shadow-md border border-slate-200 p-6 sm:p-8">
             @if ($errors->any())
                 <div class="mb-6 p-4 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-sm">
                     <div class="flex items-center gap-2 font-bold mb-1 text-rose-900">
@@ -58,7 +66,7 @@
                     <label for="judul_modul" class="block text-sm font-medium text-slate-700 mb-1">
                         Judul Modul Pembelajaran <span class="text-red-500">*</span>
                     </label>
-                    <input type="text" id="judul_modul" name="judul_modul" value="{{ old('judul_modul', $module->judul_modul) }}" required
+                    <input type="text" id="judul_modul" name="judul_modul" value="{{ old('judul_modul', $module->judul_modul) }}" required oninput="updatePreview()"
                         class="w-full px-4 py-2.5 rounded-lg border @error('judul_modul') border-rose-500 ring-1 ring-rose-500 @else border-slate-300 @enderror focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent text-sm transition">
                     @error('judul_modul')
                         <p class="mt-1 text-xs text-rose-600 font-semibold flex items-center gap-1">
@@ -72,7 +80,7 @@
                     <label for="id_tipemodul" class="block text-sm font-medium text-slate-700 mb-1">
                         Jenis Modul <span class="text-red-500">*</span>
                     </label>
-                    <select id="id_tipemodul" name="id_tipemodul" onchange="toggleInputType()" required
+                    <select id="id_tipemodul" name="id_tipemodul" onchange="toggleInputType(); updatePreview();" required
                         class="w-full px-4 py-2.5 rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent text-sm transition">
                         @foreach ($tipeModul as $tipe)
                             <option value="{{ $tipe->id_tipemodul }}" {{ old('id_tipemodul', $module->id_tipemodul) == $tipe->id_tipemodul ? 'selected' : '' }}>{{ $tipe->nama_tipe }}</option>
@@ -84,7 +92,7 @@
                     <label for="id_jenjang" class="block text-sm font-medium text-slate-700 mb-1">
                         Jenjang <span class="text-red-500">*</span>
                     </label>
-                    <select id="id_jenjang" name="id_jenjang" onchange="filterAndSortQuizzes()" required
+                    <select id="id_jenjang" name="id_jenjang" onchange="updatePreview(); filterAndSortQuizzes()" required
                         class="w-full px-4 py-2.5 rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent text-sm transition">
                         @foreach ($jenjang as $j)
                             <option value="{{ $j->id_jenjang }}" data-name="{{ $j->nama_tipe }}" {{ old('id_jenjang', $module->id_jenjang) == $j->id_jenjang ? 'selected' : '' }}>{{ $j->nama_tipe }}</option>
@@ -116,7 +124,7 @@
                         <span>Mata Pelajaran (Mapel)</span>
                         <span class="text-xs text-slate-400 font-normal">Opsional</span>
                     </label>
-                    <select id="id_mapel" name="id_mapel"
+                    <select id="id_mapel" name="id_mapel" onchange="updatePreview()"
                         class="w-full px-4 py-2.5 rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent text-sm transition">
                         <option value="">-- Pilih Mata Pelajaran --</option>
                         @if(isset($mapelList))
@@ -281,7 +289,7 @@
                     <label for="file_upload" class="block text-sm font-medium text-slate-700 mb-1">
                         Unggah PDF Baru <span class="text-red-500">*</span>
                     </label>
-                    <input type="file" id="file_upload" name="file_upload" accept=".pdf,application/pdf"
+                    <input type="file" id="file_upload" name="file_upload" accept=".pdf,application/pdf" onchange="updatePreview()"
                         data-existing-pdf="{{ $module->id_tipemodul == 2 && strtolower((string) $module->tipe_file) === 'pdf' && $module->file_materi && !filter_var($module->file_materi, FILTER_VALIDATE_URL) ? '1' : '0' }}"
                         class="w-full">
                     @error('file_upload')
@@ -301,7 +309,7 @@
                     </label>
                     <input type="url" id="file_link" name="file_link" value="{{ old('file_link', $module->tipe_file == 'link' ? $module->file_materi : '') }}"
                         placeholder="https://www.youtube.com/watch?v=..."
-                        oninput="previewYoutubeEdit(this.value)"
+                        oninput="previewYoutubeEdit(this.value); updatePreview()"
                         class="w-full px-4 py-2.5 rounded-lg border @error('file_link') border-rose-500 ring-1 ring-rose-500 @else border-slate-300 @enderror focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent text-sm transition">
                     @error('file_link')
                         <p class="mt-1 text-xs text-rose-600 font-semibold flex items-center gap-1">
@@ -321,7 +329,7 @@
                     <label for="foto_modul" class="block text-sm font-medium text-slate-700 mb-1">
                         Gambar Sampul / Thumbnail Modul (Biarkan kosong jika tidak ingin mengubah)
                     </label>
-                    <input type="file" id="foto_modul" name="foto_modul" accept="image/*" class="w-full">
+                    <input type="file" id="foto_modul" name="foto_modul" accept="image/*" onchange="previewCover(this)" class="w-full">
                     @if($module->foto_modul && Storage::disk('public')->exists($module->foto_modul))
                         <div class="mt-2">
                             <img src="{{ Storage::url($module->foto_modul) }}" class="w-32 h-32 object-cover rounded-lg border shadow-sm">
@@ -353,6 +361,73 @@
                 </div>
             </form>
         </div>
+        <aside class="lg:col-span-5 sticky top-6 space-y-6">
+            <div class="bg-white rounded-xl shadow-md border border-slate-200 overflow-hidden">
+                <div class="bg-slate-900 text-white px-4 py-3 flex items-center justify-between">
+                    <span class="text-xs font-semibold uppercase tracking-wider flex items-center gap-1.5">
+                        <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+                        Live Preview Kartu Modul
+                    </span>
+                    <span id="preview_badge_tipe" class="text-[10px] bg-blue-600 px-2 py-0.5 rounded font-medium">Modul</span>
+                </div>
+                <div class="p-5 space-y-4">
+                    <div class="relative w-full h-44 bg-slate-100 rounded-lg overflow-hidden border border-slate-200 flex items-center justify-center">
+                        @if($module->foto_modul && Storage::disk('public')->exists($module->foto_modul))
+                            <img id="preview_cover_img" src="{{ Storage::url($module->foto_modul) }}" data-custom-cover="1" alt="Cover Preview" class="w-full h-full object-cover">
+                            <div id="preview_cover_placeholder" class="hidden text-center p-4">
+                        @elseif($module->youtube_id)
+                            <img id="preview_cover_img" src="https://img.youtube.com/vi/{{ $module->youtube_id }}/hqdefault.jpg" data-custom-cover="0" alt="Cover Preview" class="w-full h-full object-cover">
+                            <div id="preview_cover_placeholder" class="hidden text-center p-4">
+                        @else
+                            <img id="preview_cover_img" src="#" data-custom-cover="0" alt="Cover Preview" class="w-full h-full object-cover hidden">
+                            <div id="preview_cover_placeholder" class="text-center p-4">
+                        @endif
+                                <svg class="mx-auto h-10 w-10 text-slate-300" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"></path></svg>
+                                <span class="text-xs text-slate-400 mt-1 block">Belum ada thumbnail</span>
+                            </div>
+                    </div>
+                    <div class="space-y-2">
+                        <div class="flex flex-wrap items-center gap-2">
+                            <span id="preview_jenjang_badge" class="text-[11px] font-semibold text-blue-700 bg-blue-50 px-2.5 py-0.5 rounded-full border border-blue-100">Jenjang</span>
+                            <span id="preview_mapel_badge" class="hidden text-[11px] font-semibold text-indigo-700 bg-indigo-50 px-2.5 py-0.5 rounded-full border border-indigo-100">Mapel</span>
+                            <span class="text-xs text-slate-400">• Tersedia</span>
+                        </div>
+                        <h3 id="preview_judul" class="text-base font-bold text-slate-900 leading-snug line-clamp-2"></h3>
+                    </div>
+                    <div class="pt-3 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500">
+                        <span id="preview_file_status" class="flex items-center gap-1.5 text-slate-400">
+                            @if($module->file_materi)
+                                {{ $module->tipe_file === 'link' ? 'Tautan video tersimpan' : 'PDF tersimpan' }}
+                            @else
+                                Belum ada berkas/link
+                            @endif
+                        </span>
+                        <span class="font-medium text-blue-600">Preview Aktif</span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="bg-white rounded-xl shadow-md border border-slate-200 overflow-hidden">
+                <div class="bg-slate-900 text-white px-4 py-3 flex items-center justify-between">
+                    <span class="text-xs font-semibold uppercase tracking-wider">Live Preview Materi</span>
+                </div>
+                <div id="inline_preview_container" class="p-4 bg-slate-50 min-h-[300px] flex items-center justify-center">
+                    <div id="inline_preview_placeholder" class="text-center p-6 text-slate-400 @if($module->id_tipemodul == 2 && $module->file_materi && $module->tipe_file !== 'link') hidden @endif">
+                        <svg class="mx-auto h-12 w-12 text-slate-300 mb-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a2 2 0 01.707.293l5.414 5.414a2 2 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>
+                        <p class="text-xs font-medium text-slate-500">Pratinjau PDF atau video akan tampil di sini.</p>
+                    </div>
+                    @if($module->id_tipemodul == 2 && $module->file_materi && $module->tipe_file !== 'link')
+                        <iframe id="inline_pdf_iframe" src="{{ Storage::url($module->file_materi) }}" class="w-full h-[450px] rounded-lg border border-slate-200 bg-white" frameborder="0"></iframe>
+                    @else
+                        <iframe id="inline_pdf_iframe" src="" class="w-full h-[450px] rounded-lg border border-slate-200 hidden bg-white" frameborder="0"></iframe>
+                    @endif
+                    <div id="inline_video_container" class="w-full aspect-video rounded-xl overflow-hidden bg-black shadow hidden border border-slate-300">
+                        <iframe id="inline_youtube_iframe" src="" class="w-full h-full" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe>
+                    </div>
+                </div>
+            </div>
+        </aside>
+        </div>
     </main>
     <script>
         function extractYoutubeId(url) {
@@ -370,14 +445,101 @@
         function previewYoutubeEdit(url) {
             const container = document.getElementById('edit_yt_container');
             const iframe = document.getElementById('edit_yt_iframe');
+            const previewContainer = document.getElementById('inline_video_container');
+            const previewIframe = document.getElementById('inline_youtube_iframe');
+            const previewPdf = document.getElementById('inline_pdf_iframe');
+            const placeholder = document.getElementById('inline_preview_placeholder');
+            const cover = document.getElementById('preview_cover_img');
             const ytId = extractYoutubeId(url);
             if (ytId) {
                 iframe.src = `https://www.youtube.com/embed/${ytId}?rel=0&enablejsapi=1`;
                 container.classList.remove('hidden');
+                previewIframe.src = `https://www.youtube.com/embed/${ytId}?rel=0&enablejsapi=1`;
+                previewContainer.classList.remove('hidden');
+                previewPdf.classList.add('hidden');
+                placeholder.classList.add('hidden');
+                if (cover.dataset.customCover !== '1' && !document.getElementById('foto_modul').files.length) {
+                    cover.src = `https://img.youtube.com/vi/${ytId}/hqdefault.jpg`;
+                    cover.classList.remove('hidden');
+                    document.getElementById('preview_cover_placeholder').classList.add('hidden');
+                }
             } else {
                 iframe.src = "";
                 container.classList.add('hidden');
+                previewIframe.src = "";
+                previewContainer.classList.add('hidden');
+                previewPdf.classList.add('hidden');
+                placeholder.classList.remove('hidden');
             }
+        }
+
+        function updatePreview() {
+            const judul = document.getElementById('judul_modul').value.trim();
+            const tipeSelect = document.getElementById('id_tipemodul');
+            const jenjangSelect = document.getElementById('id_jenjang');
+            const mapelSelect = document.getElementById('id_mapel');
+            const selectedTipe = tipeSelect.options[tipeSelect.selectedIndex];
+            const selectedJenjang = jenjangSelect.options[jenjangSelect.selectedIndex];
+            const selectedMapel = mapelSelect.options[mapelSelect.selectedIndex];
+            const fileInput = document.getElementById('file_upload');
+            const fileStatus = document.getElementById('preview_file_status');
+            const pdfPreview = document.getElementById('inline_pdf_iframe');
+            const placeholder = document.getElementById('inline_preview_placeholder');
+            const videoPreview = document.getElementById('inline_video_container');
+            const videoUrl = document.getElementById('file_link').value;
+
+            document.getElementById('preview_judul').textContent = judul || 'Judul modul akan muncul di sini...';
+            document.getElementById('preview_badge_tipe').textContent = selectedTipe ? selectedTipe.text : 'Modul';
+            document.getElementById('preview_jenjang_badge').textContent = selectedJenjang ? selectedJenjang.text : 'Jenjang';
+
+            const mapelLabel = selectedMapel ? (selectedMapel.getAttribute('data-label') || selectedMapel.text) : '';
+            const mapelBadge = document.getElementById('preview_mapel_badge');
+            mapelBadge.textContent = mapelLabel;
+            mapelBadge.classList.toggle('hidden', !mapelSelect.value || !mapelLabel);
+
+            if (tipeSelect.value == 1) {
+                fileStatus.textContent = videoUrl ? 'Tautan video tersedia' : 'Belum ada tautan video';
+                previewYoutubeEdit(videoUrl);
+            } else {
+                const file = fileInput.files && fileInput.files[0];
+                if (file) {
+                    fileStatus.textContent = `PDF baru: ${file.name}`;
+                    if (fileInput.dataset.previewName !== file.name) {
+                        if (fileInput.dataset.previewUrl) URL.revokeObjectURL(fileInput.dataset.previewUrl);
+                        fileInput.dataset.previewUrl = URL.createObjectURL(file);
+                        fileInput.dataset.previewName = file.name;
+                    }
+                    pdfPreview.src = fileInput.dataset.previewUrl;
+                    pdfPreview.classList.remove('hidden');
+                    placeholder.classList.add('hidden');
+                } else if (fileInput.dataset.existingPdf === '1') {
+                    fileStatus.textContent = 'PDF tersimpan';
+                    pdfPreview.classList.remove('hidden');
+                    placeholder.classList.add('hidden');
+                } else {
+                    fileStatus.textContent = 'Belum ada PDF';
+                    pdfPreview.src = '';
+                    pdfPreview.classList.add('hidden');
+                    placeholder.classList.remove('hidden');
+                }
+                videoPreview.classList.add('hidden');
+                document.getElementById('inline_youtube_iframe').src = '';
+            }
+        }
+
+        function previewCover(input) {
+            const cover = document.getElementById('preview_cover_img');
+            const placeholder = document.getElementById('preview_cover_placeholder');
+            if (!input.files || !input.files[0]) return;
+
+            const reader = new FileReader();
+            reader.onload = function(event) {
+                cover.src = event.target.result;
+                cover.dataset.customCover = '1';
+                cover.classList.remove('hidden');
+                placeholder.classList.add('hidden');
+            };
+            reader.readAsDataURL(input.files[0]);
         }
 
         function toggleInputType() {
@@ -756,6 +918,7 @@
 
         document.addEventListener('DOMContentLoaded', function() {
             toggleInputType();
+            updatePreview();
             initQuizOptions();
             filterAndSortQuizzes();
 
