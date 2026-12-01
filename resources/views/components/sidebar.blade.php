@@ -48,6 +48,7 @@
                     $actAdminAchieve = request()->is('admin/achievement*');
                     $actAdminGuru = request()->is('admin/guru*');
                     $actAdminOrangtua = request()->is('admin/orangtua*');
+                    $actAdminLogAktivitas = request()->is('admin/log-aktivitas*');
                     $actAdminProfil = request()->is('admin/profil*');
                 @endphp
 
@@ -121,6 +122,27 @@
                         <div class="sidebar-pop-wrap">
                             <div class="sidebar-pop-box">
                                 <img src="{{ asset('assets/sidebar/sidebarProfileIcon.webp') }}" alt="Orang Tua"
+                                    class="sidebar-pop-img" draggable="false">
+                            </div>
+                        </div>
+                    </a>
+                @endif
+
+                @if($idTipe == 1)
+                    <a href="{{ route('admin.log-aktivitas') }}"
+                        class="sidebar-menu-item group relative flex items-center justify-between px-3 py-2.5 rounded-xl text-sm transition {{ $actAdminLogAktivitas ? 'bg-[#DDF3FF] text-[#007FBE] font-black border border-[#B2E7FC] shadow-[0_2px_0_#B2E7FC] is-active' : 'text-[#465673] hover:bg-[#F0F6FF] hover:text-[#007FBE] font-bold' }}"
+                        data-active="{{ $actAdminLogAktivitas ? 'true' : 'false' }}">
+                        <div class="flex items-center gap-3 relative z-10 min-w-0 pr-12">
+                            <svg class="w-5 h-5 shrink-0 transition-transform duration-200 group-hover:scale-110" fill="none"
+                                stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                    d="M12 8v4l3 2m6-2a9 9 0 11-18 0 9 9 0 0118 0z"/>
+                            </svg>
+                            <span class="truncate">Log Aktivitas</span>
+                        </div>
+                        <div class="sidebar-pop-wrap">
+                            <div class="sidebar-pop-box">
+                                <img src="{{ asset('assets/sidebar/sidebarProfileIcon.webp') }}" alt="Log Aktivitas"
                                     class="sidebar-pop-img" draggable="false">
                             </div>
                         </div>

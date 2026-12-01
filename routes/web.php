@@ -10,6 +10,7 @@ use App\Http\Controllers\SiswaController;
 use App\Http\Controllers\GuruController;
 use App\Http\Controllers\AchievementController;
 use App\Http\Controllers\OrangtuaController;
+use App\Http\Controllers\AdminLogAktivitasController;
 use App\Models\Modul;
 use App\Models\Quiz;
 use App\Models\User;
@@ -448,10 +449,10 @@ Route::get('/admin', function (): \Illuminate\Contracts\View\View|\Illuminate\Ht
         'quizCount' => in_array($dashboardView, ['overview', 'guru'], true) ? (clone $quizQuery)->count() : 0,
         'achievementCount' => $dashboardView === 'overview' ? Achievement::count() : 0,
         'siswaTerbaru' => $dashboardView === 'siswa' ? User::where('id_tipeuser', 3)->latest()->take(5)->get() : collect(),
-        'modulTerbaru' => in_array($dashboardView, ['overview', 'guru'], true) ? (clone $modulQuery)->with(['jenjang'])->latest()->take(3)->get() : collect(),
+        'modulTerbaru' => in_array($dashboardView, ['overview', 'guru'], true) ? (clone $modulQuery)->with(['jenjang'])->latest()->take(2)->get() : collect(),
         'logAktivitasTersedia' => $logAktivitasTersedia,
         'logAktivitasTerbaru' => $dashboardView === 'overview' && $user?->isAdmin() && $logAktivitasTersedia
-            ? LogAktivitas::with('user')->orderByDesc('waktu_kegiataan')->take(20)->get()
+            ? LogAktivitas::with('user')->orderByDesc('waktu_kegiataan')->take(5)->get()
             : collect(),
         'grafikPenyelesaianMingguan' => $grafikPenyelesaianMingguan,
         'rentangMinggu' => $awalMinggu->locale('id')->translatedFormat('d M') . ' - ' . $akhirMinggu->locale('id')->translatedFormat('d M Y'),
@@ -547,6 +548,7 @@ Route::prefix('admin')->middleware(['auth', 'active.student', 'role:admin,guru']
 // ADMIN SAJA: manajemen user/data siswa, guru, penghargaan, kelas, penugasan, QR.
 // Guru TIDAK boleh mengakses grup ini.
 Route::prefix('admin')->middleware(['auth', 'active.student', 'role:admin'])->group(function () {
+    Route::get('/log-aktivitas', [AdminLogAktivitasController::class, 'index'])->name('admin.log-aktivitas');
     Route::get('/orangtua', [OrangtuaController::class, 'adminDaftar'])->name('admin.orangtua');
     Route::get('/orangtua/{id}/profil', [OrangtuaController::class, 'adminProfil'])->name('admin.orangtua.profil');
 

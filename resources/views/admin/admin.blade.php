@@ -569,7 +569,7 @@
                 <a href="{{ route('admin.modul') }}" class="text-xs font-black text-[#007FBE] hover:text-[#00679A] hover:underline">Kelola Modul →</a>
             </div>
 
-            <div class="max-h-64 space-y-2.5 overflow-y-auto pr-1">
+            <div class="max-h-48 space-y-2.5 overflow-y-auto pr-1" aria-label="Maksimal dua modul terbaru">
                 @forelse($modulTerbaru ?? [] as $modul)
                     @php /** @var \App\Models\Modul $modul */ @endphp
                     <div class="flex items-center gap-3 p-2.5 rounded-xl bg-[#F0F6FF]/60 border border-[#DCEFFF] hover:border-[#007FBE] hover:bg-[#F0F6FF] transition">
@@ -605,10 +605,13 @@
                     <h3 class="font-heading font-black text-[#082765] text-base flex items-center gap-2">
                         <span>🕘</span> Log Aktivitas Terbaru
                     </h3>
-                    <span class="text-[10px] font-black uppercase tracking-wide text-[#72839E] bg-[#F0F6FF] px-2.5 py-1 rounded-full">{{ ($logAktivitasTerbaru ?? collect())->count() }} Terbaru</span>
+                    <div class="flex items-center gap-3">
+                        <span class="text-[10px] font-black uppercase tracking-wide text-[#72839E] bg-[#F0F6FF] px-2.5 py-1 rounded-full">Maks. 5</span>
+                        <a href="{{ route('admin.log-aktivitas') }}" class="text-xs font-black text-[#007FBE] hover:text-[#00679A] hover:underline">Lihat Semua →</a>
+                    </div>
                 </div>
 
-                <div class="max-h-64 space-y-2.5 overflow-y-auto pr-1" aria-label="Daftar log aktivitas terbaru">
+                <div class="max-h-64 space-y-2.5 overflow-y-auto pr-1" aria-label="Maksimal lima log aktivitas terbaru">
                     @if(!($logAktivitasTersedia ?? false))
                         <div class="rounded-xl border border-amber-200 bg-amber-50 p-4 text-center">
                             <p class="text-xs font-bold text-amber-800">Penyimpanan log aktivitas belum tersedia.</p>
