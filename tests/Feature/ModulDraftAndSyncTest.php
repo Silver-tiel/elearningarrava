@@ -166,6 +166,179 @@ class ModulDraftAndSyncTest extends TestCase
         $this->assertDatabaseMissing('modul', ['judul_modul' => 'Modul Konsep Belum Matang']);
     }
 
+    public function test_module_titles_allow_only_unicode_letters_numbers_spaces_dots_and_hyphens(): void
+    {
+        Storage::fake('public');
+        $this->actingAs($this->makeAdmin());
+
+        $this->post(route('admin.modul.store'), [
+            'action_type' => 'publish',
+            'judul_modul' => 'Modul: Aljabar',
+            'id_jenjang' => 1,
+            'id_tipemodul' => 1,
+            'file_link' => 'https://example.test/video',
+        ])->assertSessionHasErrors('judul_modul');
+
+        $this->post(route('admin.modul.store'), [
+            'action_type' => 'publish',
+            'judul_modul' => 'Modul Aljabar-Élan 2.1',
+            'id_jenjang' => 1,
+            'id_tipemodul' => 1,
+            'file_link' => 'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
+        ])->assertRedirect(route('admin.modul'));
+
+        $module = Modul::create([
+            'judul_modul' => 'Modul Lama',
+            'id_jenjang' => 1,
+            'id_tipemodul' => 1,
+            'file_materi' => 'https://example.test/video',
+            'tipe_file' => 'link',
+            'progressModul' => 'Tersedia',
+        ]);
+
+        $this->put(route('admin.modul.update', $module->id_modul), [
+            'action_type' => 'publish',
+            'judul_modul' => 'Modul (Baru)',
+            'id_jenjang' => 1,
+            'id_tipemodul' => 1,
+            'file_link' => 'https://example.test/video',
+        ])->assertSessionHasErrors('judul_modul');
+
+        $this->postJson('/api/modules', [
+            'judul_modul' => 'API Modul #1',
+            'id_jenjang' => 1,
+            'id_tipemodul' => 1,
+            'file_link' => 'https://example.test/video',
+        ])->assertStatus(422)->assertJsonValidationErrors('judul_modul');
+    }
+
+    public function test_video_module_links_must_be_youtube_video_urls_on_create_update_and_api(): void
+    {
+        Storage::fake('public');
+        $this->actingAs($this->makeAdmin());
+
+        $this->post(route('admin.modul.store'), [
+            'action_type' => 'publish',
+            'judul_modul' => 'Video Modul Baru',
+            'id_jenjang' => 1,
+            'id_tipemodul' => 1,
+            'file_link' => 'https://vimeo.com/123456789',
+        ])->assertSessionHasErrors('file_link');
+
+        $this->post(route('admin.modul.store'), [
+            'action_type' => 'publish',
+            'judul_modul' => 'Video Modul Youtube',
+            'id_jenjang' => 1,
+            'id_tipemodul' => 1,
+            'file_link' => 'https://youtu.be/dQw4w9WgXcQ',
+        ])->assertRedirect(route('admin.modul'));
+
+        $module = Modul::create([
+            'judul_modul' => 'Video Modul Lama',
+            'id_jenjang' => 1,
+            'id_tipemodul' => 1,
+            'file_materi' => 'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
+            'tipe_file' => 'link',
+            'progressModul' => 'Tersedia',
+        ]);
+
+        $this->put(route('admin.modul.update', $module->id_modul), [
+            'action_type' => 'publish',
+            'judul_modul' => 'Video Modul Lama',
+            'id_jenjang' => 1,
+            'id_tipemodul' => 1,
+            'file_link' => 'https://example.test/not-youtube',
+        ])->assertSessionHasErrors('file_link');
+
+        $this->postJson('/api/modules', [
+            'judul_modul' => 'API Video Modul',
+            'id_jenjang' => 1,
+            'id_tipemodul' => 1,
+            'file_link' => 'https://example.test/video',
+        ])->assertStatus(422)->assertJsonValidationErrors('file_link');
+
+        $this->putJson('/api/modules/' . $module->id_modul, [
+            'judul_modul' => 'Video Modul Lama',
+            'id_jenjang' => 1,
+            'id_tipemodul' => 1,
+            'file_link' => 'https://example.test/video',
+        ])->assertStatus(422)->assertJsonValidationErrors('file_link');
+    }
+
+    public function test_module_quiz_is_optional_symbols_are_allowed_in_questions_and_choices_are_required(): void
+    {
+        Storage::fake('public');
+        $this->actingAs($this->makeAdmin());
+        $videoLink = 'https://youtu.be/dQw4w9WgXcQ';
+
+        $this->post(route('admin.modul.store'), [
+            'action_type' => 'draft',
+            'judul_modul' => 'Modul Tanpa Kuis',
+            'id_jenjang' => 1,
+            'id_tipemodul' => 1,
+            'file_link' => $videoLink,
+        ])->assertRedirect(route('admin.modul'));
+        $this->assertDatabaseHas('modul', ['judul_modul' => 'Modul Tanpa Kuis']);
+
+        $this->post(route('admin.modul.store'), [
+            'action_type' => 'draft',
+            'judul_modul' => 'Modul Pertanyaan Simbol',
+            'id_jenjang' => 1,
+            'id_tipemodul' => 1,
+            'file_link' => 'https://youtu.be/a1B2c3D4e5F',
+            'soal' => [
+                ['pertanyaan' => 'Apa itu aljabar?', 'pilihan' => [
+                    ['teks' => 'Konsep matematika'],
+                    ['teks' => 'Konsep bahasa'],
+                ]],
+            ],
+        ])->assertRedirect(route('admin.modul'));
+        $this->assertDatabaseHas('modul', ['judul_modul' => 'Modul Pertanyaan Simbol']);
+        $this->assertDatabaseHas('modul_soal', ['pertanyaan' => 'Apa itu aljabar?']);
+
+        $this->post(route('admin.modul.store'), [
+            'action_type' => 'draft',
+            'judul_modul' => 'Modul Pilihan Kurang',
+            'id_jenjang' => 1,
+            'id_tipemodul' => 1,
+            'file_link' => 'https://youtu.be/z9Y8x7W6v5U',
+            'soal' => [
+                ['pertanyaan' => 'Apa itu aljabar', 'pilihan' => [
+                    ['teks' => 'Konsep matematika'],
+                    ['teks' => ''],
+                    ['teks' => ''],
+                    ['teks' => ''],
+                ]],
+            ],
+        ])->assertSessionHasErrors('soal.0.pilihan');
+        $this->assertDatabaseMissing('modul', ['judul_modul' => 'Modul Pilihan Kurang']);
+
+        $module = Modul::create([
+            'judul_modul' => 'Modul Edit Kuis',
+            'id_jenjang' => 1,
+            'id_tipemodul' => 1,
+            'file_materi' => 'https://youtu.be/b2C3d4E5f6G',
+            'tipe_file' => 'link',
+            'progressModul' => 'Draft',
+        ]);
+
+        $this->put(route('admin.modul.update', $module->id_modul), [
+            'action_type' => 'draft',
+            'judul_modul' => 'Modul Edit Kuis',
+            'id_jenjang' => 1,
+            'id_tipemodul' => 1,
+            'file_link' => 'https://youtu.be/b2C3d4E5f6G',
+            'soal' => [
+                ['pertanyaan' => 'Pertanyaan valid?! (2 + 2)', 'pilihan' => [
+                    ['teks' => 'Jawaban satu'],
+                    ['teks' => ''],
+                    ['teks' => ''],
+                    ['teks' => ''],
+                ]],
+            ],
+        ])->assertSessionHasErrors('soal.0.pilihan');
+    }
+
     public function test_admin_must_upload_pdf_for_pdf_module(): void
     {
         Storage::fake('public');

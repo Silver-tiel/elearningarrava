@@ -17,6 +17,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
 
 class ModulController extends Controller
@@ -46,6 +47,65 @@ class ModulController extends Controller
         return (int) $user->id_user;
     }
 
+    private function isYoutubeVideoUrl(string $url): bool
+    {
+        $parts = parse_url($url);
+        if (!is_array($parts) || !in_array(strtolower($parts['scheme'] ?? ''), ['http', 'https'], true)) {
+            return false;
+        }
+
+        $host = strtolower(rtrim($parts['host'] ?? '', '.'));
+        $shortHosts = ['youtu.be', 'www.youtu.be'];
+        $youtubeHosts = ['youtube.com', 'www.youtube.com', 'm.youtube.com', 'music.youtube.com'];
+        $embedHosts = ['youtube-nocookie.com', 'www.youtube-nocookie.com'];
+        $videoId = null;
+
+        if (in_array($host, $shortHosts, true)) {
+            $videoId = trim($parts['path'] ?? '', '/');
+        } elseif (in_array($host, $youtubeHosts, true) && ($parts['path'] ?? '') === '/watch') {
+            parse_str($parts['query'] ?? '', $query);
+            $videoId = $query['v'] ?? null;
+        } elseif (in_array($host, [...$youtubeHosts, ...$embedHosts], true)
+            && preg_match('#^/(?:embed|v|shorts|live)/([A-Za-z0-9_-]{11})(?:/|$)#', $parts['path'] ?? '', $matches)) {
+            $videoId = $matches[1];
+        }
+
+        return is_string($videoId) && preg_match('/^[A-Za-z0-9_-]{11}$/', $videoId) === 1;
+    }
+
+    private function validateModuleQuestions(Request $request): void
+    {
+        $questions = $request->input('soal');
+        if ($questions === null || $questions === []) {
+            return;
+        }
+
+        $validator = Validator::make($request->all(), [
+            'soal' => ['array'],
+            'soal.*' => ['array'],
+            'soal.*.pertanyaan' => ['required', 'string'],
+            'soal.*.pilihan' => ['required', 'array'],
+            'soal.*.pilihan.*.teks' => ['nullable', 'string'],
+        ], [
+            'soal.*.pertanyaan.required' => 'Teks pertanyaan kuis wajib diisi.',
+            'soal.*.pilihan.required' => 'Setiap soal harus memiliki minimal 2 pilihan jawaban.',
+        ]);
+        $validator->validate();
+
+        foreach ($questions as $index => $question) {
+            $choices = collect($question['pilihan'] ?? [])
+                ->pluck('teks')
+                ->filter(fn ($text) => is_string($text) && trim($text) !== '')
+                ->count();
+
+            if ($choices < 2) {
+                throw ValidationException::withMessages([
+                    "soal.{$index}.pilihan" => 'Setiap soal kuis harus memiliki minimal 2 pilihan jawaban yang diisi.',
+                ]);
+            }
+        }
+    }
+
     private function validateModuleMedia(Request $request, ?int $idTipeModul, ?Modul $module = null): void
     {
         if (!in_array($idTipeModul, [1, 2], true)) {
@@ -63,7 +123,7 @@ class ModulController extends Controller
         $hasExistingVideoLink = $module
             && (int) $module->id_tipemodul === 1
             && $module->tipe_file === 'link'
-            && filter_var($module->file_materi, FILTER_VALIDATE_URL);
+            && $this->isYoutubeVideoUrl((string) $module->file_materi);
 
         if ($idTipeModul === 2) {
             if ($fileLink !== '') {
@@ -84,6 +144,12 @@ class ModulController extends Controller
         if ($request->hasFile('file_upload')) {
             throw ValidationException::withMessages([
                 'file_upload' => 'Modul Video harus menggunakan tautan video, bukan berkas PDF.',
+            ]);
+        }
+
+        if ($fileLink !== '' && !$this->isYoutubeVideoUrl($fileLink)) {
+            throw ValidationException::withMessages([
+                'file_link' => 'Tautan materi harus berupa URL video YouTube yang valid.',
             ]);
         }
 
@@ -261,7 +327,7 @@ class ModulController extends Controller
         $request->merge(['judul_modul' => $trimmedJudul]);
 
         $rules = [
-            'judul_modul' => 'required|string|max:255|unique:modul,judul_modul',
+            'judul_modul' => ['required', 'string', 'max:255', 'regex:/^[\pL\pN .-]+$/u', 'unique:modul,judul_modul'],
             'id_jenjang' => 'required|integer|exists:jenjang,id_jenjang',
             'id_tingkat_kelas' => 'nullable|integer',
             'id_mapel' => 'nullable|integer',
@@ -277,6 +343,7 @@ class ModulController extends Controller
 
         $messages = [
             'judul_modul.required' => 'Judul modul wajib diisi.',
+            'judul_modul.regex' => 'Judul modul hanya boleh berisi huruf, angka, spasi, titik, dan tanda hubung.',
             'judul_modul.unique' => 'Judul modul sudah digunakan, gunakan judul yang lain.',
             'id_jenjang.required' => 'Pilih jenjang pendidikan modul.',
             'id_jenjang.exists' => 'Jenjang pendidikan yang dipilih tidak valid.',
@@ -288,6 +355,7 @@ class ModulController extends Controller
         ];
 
         $validated = $request->validate($rules, $messages);
+        $this->validateModuleQuestions($request);
         $this->validateModuleMedia(
             $request,
             isset($validated['id_tipemodul']) ? (int) $validated['id_tipemodul'] : null
@@ -437,7 +505,7 @@ class ModulController extends Controller
         $request->merge(['judul_modul' => $trimmedJudul]);
 
         $rules = [
-            'judul_modul' => 'required|string|max:255|unique:modul,judul_modul,' . $module->id_modul . ',id_modul',
+            'judul_modul' => ['required', 'string', 'max:255', 'regex:/^[\pL\pN .-]+$/u', 'unique:modul,judul_modul,' . $module->id_modul . ',id_modul'],
             'id_jenjang' => 'required|integer|exists:jenjang,id_jenjang',
             'id_tingkat_kelas' => 'nullable|integer',
             'id_mapel' => 'nullable|integer',
@@ -453,6 +521,7 @@ class ModulController extends Controller
 
         $messages = [
             'judul_modul.required' => 'Judul modul wajib diisi.',
+            'judul_modul.regex' => 'Judul modul hanya boleh berisi huruf, angka, spasi, titik, dan tanda hubung.',
             'judul_modul.unique' => 'Judul modul sudah digunakan oleh modul lain.',
             'id_jenjang.required' => 'Pilih jenjang pendidikan modul.',
             'id_jenjang.exists' => 'Jenjang pendidikan yang dipilih tidak valid.',
@@ -464,6 +533,7 @@ class ModulController extends Controller
         ];
 
         $validated = $request->validate($rules, $messages);
+        $this->validateModuleQuestions($request);
         $this->validateModuleMedia(
             $request,
             isset($validated['id_tipemodul']) ? (int) $validated['id_tipemodul'] : null,
@@ -1004,7 +1074,7 @@ class ModulController extends Controller
         }
 
         $request->validate([
-            'judul_modul' => 'required|string|max:255',
+            'judul_modul' => ['required', 'string', 'max:255', 'regex:/^[\pL\pN .-]+$/u'],
             'id_tipemodul' => 'required|integer',
             'id_jenjang' => 'required|integer',
             'id_tingkat_kelas' => 'nullable|integer',
@@ -1092,7 +1162,7 @@ class ModulController extends Controller
         }
 
         $request->validate([
-            'judul_modul' => 'required|string|max:255',
+            'judul_modul' => ['required', 'string', 'max:255', 'regex:/^[\pL\pN .-]+$/u'],
             'id_tipemodul' => 'required|integer',
             'id_jenjang' => 'required|integer',
             'id_tingkat_kelas' => 'nullable|integer',

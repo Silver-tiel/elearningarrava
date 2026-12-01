@@ -60,9 +60,10 @@
                         <label for="judul_modul" class="block text-sm font-medium text-slate-700 mb-1">
                             Judul Modul Pembelajaran <span class="text-red-500">*</span>
                         </label>
-                        <input type="text" id="judul_modul" name="judul_modul" value="{{ old('judul_modul') }}" required oninput="updatePreview()"
+                        <input type="text" id="judul_modul" name="judul_modul" value="{{ old('judul_modul') }}" required pattern="[\p{L}\p{N} .-]+" title="Gunakan hanya huruf, angka, spasi, titik, dan tanda hubung." oninput="updatePreview()"
                             class="w-full px-4 py-2.5 rounded-lg border @error('judul_modul') border-rose-500 ring-1 ring-rose-500 @else border-slate-300 @enderror focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent text-sm transition"
                             placeholder="Masukkan judul modul...">
+                        <p class="mt-1 text-xs text-slate-500">Gunakan huruf, angka, spasi, titik, dan tanda hubung saja.</p>
                         @error('judul_modul')
                             <p class="mt-1 text-xs text-rose-600 font-semibold flex items-center gap-1">
                                 <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>
@@ -211,11 +212,11 @@
                             </div>
 
                             <!-- Empty state notice jika belum ada soal -->
-                            <div id="soal_empty_state" class="p-6 text-center rounded-xl border-2 border-dashed border-slate-200 bg-white/70 text-slate-500 space-y-1">
-                                <span class="text-2xl">📝</span>
-                                <p class="text-xs font-semibold text-slate-700">Belum ada butir soal kuis modul.</p>
-                                <p class="text-[11px] text-slate-400">Klik tombol <strong>"+ Tambah Soal"</strong> di atas untuk membuat pertanyaan kuis evaluasi. Jika dikosongkan, modul dapat dituntaskan hanya dengan mempelajari materi.</p>
+                            <div id="soal_empty_state" role="status" class="p-4 rounded-xl border border-blue-200 bg-blue-50 text-blue-800 space-y-1.5">
+                                <p class="text-xs font-bold flex items-center gap-1.5"><span aria-hidden="true">ℹ️</span> Kuis singkat bersifat opsional.</p>
+                                <p class="text-[11px] text-blue-700">Modul tetap dapat disimpan tanpa kuis. Jika menambahkan soal, isi pertanyaan dan minimal 2 pilihan jawaban. Simbol dapat digunakan dalam pertanyaan.</p>
                             </div>
+                            <div id="soal_validation_warning" role="alert" aria-live="assertive" class="hidden rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-xs font-semibold text-amber-800"></div>
 
                             <!-- Container Kartu Soal Dinamis -->
                             <div id="soal_container" class="space-y-4"></div>
@@ -333,6 +334,7 @@
                         </label>
                         <input type="url" id="file_link" name="file_link" value="{{ old('file_link') }}" placeholder="https://www.youtube.com/watch?v=..." oninput="updatePreview(); previewYoutubeLive(this.value);"
                             class="w-full px-4 py-2.5 rounded-lg border @error('file_link') border-rose-500 ring-1 ring-rose-500 @else border-slate-300 @enderror focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent text-sm transition">
+                        <p class="mt-1 text-xs text-slate-500">Masukkan tautan video YouTube, seperti youtube.com/watch atau youtu.be.</p>
                         @error('file_link')
                             <p class="mt-1 text-xs text-rose-600 font-semibold flex items-center gap-1">
                                 <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>
@@ -891,7 +893,7 @@
                                 class="w-4 h-4 text-emerald-600 focus:ring-emerald-500 border-slate-300 transition">
                             <span class="w-6 h-6 rounded bg-slate-100 text-slate-700 font-bold text-xs flex items-center justify-center border border-slate-200">${letter}</span>
                         </label>
-                        <input type="text" name="soal[${idx}][pilihan][${pIdx}][teks]" value="${escapeHtml(teksPilihan)}" required
+                        <input type="text" name="soal[${idx}][pilihan][${pIdx}][teks]" value="${escapeHtml(teksPilihan)}"
                             placeholder="Jawaban opsi ${letter}..."
                             class="w-full px-2 py-1 text-xs border border-transparent hover:border-slate-300 focus:border-indigo-500 rounded bg-transparent focus:bg-white focus:outline-none transition">
                     </div>
@@ -922,8 +924,8 @@
                 </div>
 
                 <div>
-                    <div class="flex items-center justify-between mb-1.5">
-                        <label class="block text-xs font-semibold text-slate-700">Pilihan Jawaban</label>
+                    <div class="flex items-center justify-between mb-1.5 gap-2">
+                        <label class="block text-xs font-semibold text-slate-700">Pilihan Jawaban <span class="text-rose-600">(minimal 2)</span></label>
                         <span class="text-[11px] text-emerald-700 font-medium bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
                             Pilih radio hijau untuk menentukan kunci jawaban yang benar
                         </span>
@@ -931,11 +933,32 @@
                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                         ${pilihanHtml}
                     </div>
+                    <p class="pilihan-count mt-2 text-[11px] font-medium text-slate-500" aria-live="polite"></p>
+                    <p class="soal-card-warning hidden mt-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-[11px] font-semibold text-amber-800" role="alert"></p>
                 </div>
             `;
 
             container.appendChild(card);
+            card.querySelectorAll('input[type="text"][name*="[pilihan]"]').forEach(input => {
+                input.addEventListener('input', () => {
+                    updatePilihanCount(card);
+                    clearQuestionWarning(card);
+                });
+            });
+            card.querySelector('textarea[name^="soal["]').addEventListener('input', () => clearQuestionWarning(card));
+            updatePilihanCount(card);
             renumberSoal();
+        }
+
+        function updatePilihanCount(card) {
+            const pilihanInputs = card.querySelectorAll('input[type="text"][name*="[pilihan]"]');
+            const filledCount = Array.from(pilihanInputs).filter(input => input.value.trim() !== '').length;
+            const countLabel = card.querySelector('.pilihan-count');
+            const ready = filledCount >= 2;
+
+            countLabel.textContent = `${filledCount} pilihan terisi${ready ? ' — jumlah minimum terpenuhi.' : '.'}`;
+            countLabel.classList.toggle('text-emerald-700', ready);
+            countLabel.classList.toggle('text-slate-500', !ready);
         }
 
         function hapusSoal(btn) {
@@ -979,17 +1002,75 @@
                 .replace(/'/g, '&#039;');
         }
 
+        function showSoalWarning(message, focusTarget = null) {
+            const warning = document.getElementById('soal_validation_warning');
+            warning.textContent = message;
+            warning.classList.remove('hidden');
+            warning.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            if (focusTarget) focusTarget.focus();
+        }
+
+        function clearSoalWarning() {
+            const warning = document.getElementById('soal_validation_warning');
+            warning.textContent = '';
+            warning.classList.add('hidden');
+        }
+
+        function clearQuestionWarning(card) {
+            const warning = card.querySelector('.soal-card-warning');
+            warning.textContent = '';
+            warning.classList.add('hidden');
+        }
+
+        function showQuestionWarning(card, message, focusTarget = null) {
+            const warning = card.querySelector('.soal-card-warning');
+            warning.textContent = message;
+            warning.classList.remove('hidden');
+            if (focusTarget) focusTarget.focus();
+        }
+
         // ---- SUBMIT DRAF VS PUBLIKASI ----
         function submitModul(actionType) {
             const inputAction = document.getElementById('input-action-type');
             const form = document.getElementById('formModul');
             inputAction.value = actionType;
+            clearSoalWarning();
+
+            const cards = document.querySelectorAll('#soal_container .soal-card');
+            cards.forEach(clearQuestionWarning);
+            let firstInvalidField = null;
+            for (let i = 0; i < cards.length; i++) {
+                const card = cards[i];
+                const noSoal = i + 1;
+                const textarea = card.querySelector('textarea[name^="soal["]');
+                const pertanyaan = textarea ? textarea.value.trim() : '';
+                const errors = [];
+                if (!pertanyaan) {
+                    errors.push('teks pertanyaan wajib diisi.');
+                    firstInvalidField = firstInvalidField || textarea;
+                }
+
+                const pilihanInputs = card.querySelectorAll('input[type="text"][name*="[pilihan]"]');
+                const filledPilihan = Array.from(pilihanInputs).filter(p => p.value.trim() !== '');
+                if (filledPilihan.length < 2) {
+                    errors.push('isi minimal 2 pilihan jawaban sebelum menyimpan modul.');
+                    firstInvalidField = firstInvalidField || pilihanInputs[0];
+                }
+                if (errors.length) {
+                    showQuestionWarning(card, `Soal Modul #${noSoal}: ${errors.join(' ')}`);
+                }
+            }
+
+            if (firstInvalidField) {
+                firstInvalidField.closest('.soal-card').scrollIntoView({ behavior: 'smooth', block: 'center' });
+                firstInvalidField.focus();
+                return;
+            }
 
             if (actionType === 'draft') {
                 const judul = document.getElementById('judul_modul');
                 if (!judul.value.trim()) {
-                    alert('Judul modul wajib diisi sebelum menyimpan draf.');
-                    judul.focus();
+                    showSoalWarning('Judul modul wajib diisi sebelum menyimpan draf.', judul);
                     return;
                 }
                 // Hapus required attribute browser untuk simpan draf
@@ -1001,25 +1082,6 @@
                 });
                 form.submit();
             } else {
-                const cards = document.querySelectorAll('#soal_container .soal-card');
-                for (let i = 0; i < cards.length; i++) {
-                    const card = cards[i];
-                    const noSoal = i + 1;
-                    const textarea = card.querySelector('textarea[name^="soal["]');
-                    if (textarea && !textarea.value.trim()) {
-                        alert(`⚠️ Soal Modul #${noSoal}:\nTeks pertanyaan kuis modul belum diisi!`);
-                        textarea.focus();
-                        return;
-                    }
-                    const pilihanInputs = card.querySelectorAll('input[type="text"][name*="[pilihan]"]');
-                    const filledPilihan = Array.from(pilihanInputs).filter(p => p.value.trim() !== '');
-                    if (filledPilihan.length < 2) {
-                        alert(`⚠️ Soal Modul #${noSoal}:\nHarap isi minimal 2 pilihan jawaban untuk soal ini!`);
-                        if (pilihanInputs[0]) pilihanInputs[0].focus();
-                        return;
-                    }
-                }
-
                 if (form.reportValidity()) {
                     form.submit();
                 }
@@ -1029,6 +1091,7 @@
         document.addEventListener('DOMContentLoaded', function() {
             initQuizOptions();
             filterAndSortQuizzes();
+            document.getElementById('soal_container').addEventListener('input', clearSoalWarning);
 
             // Inisialisasi data soal lama jika ada
             if (Array.isArray(initialSoalData) && initialSoalData.length > 0) {
