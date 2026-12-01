@@ -9,36 +9,13 @@
 
 @php $isAdminPresensi = auth()->user()->isAdmin(); @endphp
 @if($isAdminPresensi)
-    @include('admin.attendance._tabs', ['activeTab' => $adminPresensiTab])
+    @include('admin.attendance._tabs', [
+        'activeTab' => $adminPresensiTab,
+        'tabTitles' => ['siswa' => 'Presensi', 'guru' => 'Pelaporan Harian'],
+    ])
 
-    @if($adminPresensiTab === 'overview')
-        <div class="p-4 sm:p-8 max-w-7xl">
-            <div class="mb-6">
-                <h2 class="text-2xl font-heading font-black text-[#082765]">Ringkasan Presensi</h2>
-                <p class="mt-1 text-sm font-medium text-[#72839E]">Pantau kehadiran siswa dan kelola sesi presensi guru dari satu halaman.</p>
-            </div>
-            <div class="grid gap-4 sm:grid-cols-3">
-                <a href="{{ route('guru.presensi.index', ['tab' => 'siswa']) }}" class="rounded-2xl border-2 border-[#DCEFFF] bg-white p-5 shadow-[0_3px_0_#B2E7FC] transition hover:border-[#007FBE]">
-                    <span class="text-sm font-bold text-[#72839E]">Kelas presensi siswa</span>
-                    <span class="mt-2 block text-3xl font-black text-[#082765]">{{ $totalKelas }}</span>
-                    <span class="mt-1 block text-xs font-medium text-[#72839E]">{{ $sesiHariIni->count() }} sesi hari ini</span>
-                    <span class="mt-4 inline-flex text-sm font-black text-[#007FBE]">Lihat presensi siswa →</span>
-                </a>
-                <a href="{{ route('guru.presensi.index', ['tab' => 'guru']) }}" class="rounded-2xl border-2 border-[#DCEFFF] bg-white p-5 shadow-[0_3px_0_#B2E7FC] transition hover:border-[#007FBE]">
-                    <span class="text-sm font-bold text-[#72839E]">Sesi presensi guru</span>
-                    <span class="mt-2 block text-3xl font-black text-[#082765]">{{ $totalMentorSessions }}</span>
-                    <span class="mt-1 block text-xs font-medium text-[#72839E]">{{ $activeMentorSessions }} sesi sedang aktif</span>
-                    <span class="mt-4 inline-flex text-sm font-black text-[#007FBE]">Kelola presensi guru →</span>
-                </a>
-                <div class="rounded-2xl border-2 border-[#DCEFFF] bg-white p-5 shadow-[0_3px_0_#B2E7FC]">
-                    <span class="text-sm font-bold text-[#72839E]">Sistem presensi siswa</span>
-                    <span class="mt-2 block text-lg font-black text-[#082765]">Otomatis per kelas</span>
-                    <span class="mt-1 block text-xs font-medium leading-relaxed text-[#72839E]">Jadwal kelas dan riwayat kehadiran tersedia pada tab Siswa.</span>
-                </div>
-            </div>
-        </div>
-    @elseif($adminPresensiTab === 'guru')
-        <div class="p-4 sm:p-8 max-w-7xl">
+    @if($adminPresensiTab === 'guru')
+        <div class="mx-auto w-full max-w-7xl px-4 pb-24 sm:px-8">
             @include('admin.attendance._sessions', ['sessions' => $attendanceSessions])
         </div>
     @endif
@@ -73,27 +50,32 @@
         'kelas' => $sesiHariIni->map(fn($s) => $s->kelas?->nama_tampilan ?? '-')->values()->all(),
     ];
 @endphp
-<div class="mx-auto w-full max-w-7xl p-4 pb-24 sm:p-8">
+<div class="mx-auto w-full max-w-7xl [overflow-anchor:none] {{ $isAdminPresensi ? 'px-4 pb-24 sm:px-8' : 'p-4 pb-24 sm:p-8' }}">
     @include('guru.presensi._flash')
 
     @if(auth()->user()->isGuru())
-        <nav aria-label="Tampilan presensi" class="mb-6 flex flex-wrap gap-2 rounded-2xl border-2 border-[#DCEFFF] bg-white p-2 shadow-[0_4px_0_#B2E7FC]">
-            @foreach([
-                ['key' => 'presensi', 'label' => 'Presensi'],
-                ['key' => 'pelaporan', 'label' => 'Pelaporan Harian'],
-                ['key' => 'mentor', 'label' => 'Absen Mentor'],
-            ] as $menu)
-                <a
-                    href="{{ route('guru.presensi.index', ['tab' => $menu['key']]) }}"
-                    data-presensi-tab="{{ $menu['key'] }}"
-                    data-no-page-loader
-                    aria-current="{{ $activeTab === $menu['key'] ? 'page' : 'false' }}"
-                    class="flex-1 rounded-xl border px-4 py-3 transition sm:flex-none {{ $activeTab === $menu['key'] ? 'border-[#007FBE] bg-[#DDF3FF] text-[#007FBE] shadow-[0_2px_0_#B2E7FC]' : 'border-transparent text-[#465673] hover:border-[#DCEFFF] hover:bg-[#F0F6FF]' }}"
-                >
-                    <span class="block text-sm font-black">{{ $menu['label'] }}</span>
-                </a>
-            @endforeach
-        </nav>
+        <div aria-hidden="true" class="mb-6 h-[68px]"></div>
+        <div class="fixed inset-x-0 top-20 z-20 px-4 sm:top-24 sm:px-8 lg:left-64">
+            <div class="mx-auto w-full max-w-7xl">
+                <nav aria-label="Tampilan presensi" class="flex w-full flex-nowrap gap-2 overflow-x-auto rounded-2xl border-2 border-[#DCEFFF] bg-white p-2 shadow-[0_4px_0_#B2E7FC] scrollbar-none">
+                    @foreach([
+                        ['key' => 'presensi', 'label' => 'Presensi'],
+                        ['key' => 'pelaporan', 'label' => 'Pelaporan Harian'],
+                        ['key' => 'mentor', 'label' => 'Absen Mentor'],
+                    ] as $menu)
+                        <a
+                            href="{{ route('guru.presensi.index', ['tab' => $menu['key']]) }}"
+                            data-presensi-tab="{{ $menu['key'] }}"
+                            data-no-page-loader
+                            aria-current="{{ $activeTab === $menu['key'] ? 'page' : 'false' }}"
+                            class="min-w-[160px] shrink-0 rounded-xl border px-4 py-3 text-center transition {{ $activeTab === $menu['key'] ? 'border-[#007FBE] bg-[#DDF3FF] text-[#007FBE] shadow-[0_2px_0_#B2E7FC]' : 'border-transparent text-[#465673] hover:border-[#DCEFFF] hover:bg-[#F0F6FF]' }}"
+                        >
+                            <span class="block text-sm font-black">{{ $menu['label'] }}</span>
+                        </a>
+                    @endforeach
+                </nav>
+            </div>
+        </div>
 
         <section
             data-presensi-panel="pelaporan"
@@ -791,15 +773,18 @@
 
         const activeTabClasses = 'border-[#007FBE] bg-[#DDF3FF] text-[#007FBE] shadow-[0_2px_0_#B2E7FC]';
         const inactiveTabClasses = 'border-transparent text-[#465673] hover:border-[#DCEFFF] hover:bg-[#F0F6FF]';
+        const tabBaseClasses = 'min-w-[160px] shrink-0 rounded-xl border px-4 py-3 text-center transition';
 
         const showTab = (tabName, updateHistory = true) => {
             const selectedTab = tabs.find((tab) => tab.dataset.presensiTab === tabName);
             if (!selectedTab) return;
 
+            const scrollPosition = window.scrollY;
+
             tabs.forEach((tab) => {
                 const isActive = tab === selectedTab;
                 tab.setAttribute('aria-current', isActive ? 'page' : 'false');
-                tab.className = `flex-1 rounded-xl border px-4 py-3 transition sm:flex-none ${isActive ? activeTabClasses : inactiveTabClasses}`;
+                tab.className = `${tabBaseClasses} ${isActive ? activeTabClasses : inactiveTabClasses}`;
             });
 
             panels.forEach((panel) => {
@@ -808,6 +793,7 @@
                 panel.style.display = isActive ? '' : 'none';
             });
             window.dispatchEvent(new CustomEvent('presensi-tab-change', { detail: tabName }));
+            window.scrollTo(0, scrollPosition);
 
             if (updateHistory) {
                 const url = new URL(selectedTab.href, window.location.href);

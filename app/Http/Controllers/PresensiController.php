@@ -114,14 +114,9 @@ class PresensiController extends Controller
 
         $adminPresensiTab = null;
         $attendanceSessions = null;
-        $totalMentorSessions = 0;
-        $activeMentorSessions = 0;
 
         if ($user->isAdmin()) {
-            $adminPresensiTab = $request->query('tab');
-            if (!in_array($adminPresensiTab, ['overview', 'siswa', 'guru'], true)) {
-                $adminPresensiTab = 'overview';
-            }
+            $adminPresensiTab = $request->query('tab') === 'guru' ? 'guru' : 'siswa';
 
             if ($adminPresensiTab === 'siswa') {
                 $tingkatKelasList = TingkatKelas::with('jenjang')
@@ -135,12 +130,6 @@ class PresensiController extends Controller
             $attendanceService->markExpired();
 
             $mentorSessionsQuery = AttendanceSession::query();
-            $totalMentorSessions = (clone $mentorSessionsQuery)->count();
-            $activeMentorSessions = (clone $mentorSessionsQuery)
-                ->where('status', AttendanceSession::STATUS_ACTIVE)
-                ->where('starts_at', '<=', now())
-                ->where('expires_at', '>', now())
-                ->count();
 
             if ($adminPresensiTab === 'guru') {
                 $attendanceSessions = $mentorSessionsQuery
@@ -168,8 +157,6 @@ class PresensiController extends Controller
             'laporanSesi' => $laporanSesi,
             'adminPresensiTab' => $adminPresensiTab,
             'attendanceSessions' => $attendanceSessions,
-            'totalMentorSessions' => $totalMentorSessions,
-            'activeMentorSessions' => $activeMentorSessions,
         ]);
     }
 

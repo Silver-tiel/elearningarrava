@@ -1,21 +1,20 @@
 @php
     $tabs = [
-        ['key' => 'overview', 'title' => 'Overview', 'description' => 'Ringkasan presensi'],
-        ['key' => 'siswa', 'title' => 'Siswa', 'description' => 'Presensi kelas dan siswa'],
-        ['key' => 'guru', 'title' => 'Guru', 'description' => 'Presensi mentor dan guru'],
+        ['key' => 'siswa', 'title' => $tabTitles['siswa'] ?? 'Siswa'],
+        ['key' => 'guru', 'title' => $tabTitles['guru'] ?? 'Guru'],
     ];
 @endphp
 
-<nav aria-label="Kategori presensi" class="mb-6 overflow-x-auto rounded-2xl border border-[#DCEFFF] bg-white p-1.5 shadow-sm">
-    <div class="flex min-w-max gap-1">
+<div class="mx-auto w-full max-w-7xl px-4 pt-4 sm:px-8 sm:pt-8">
+    <nav aria-label="Tampilan presensi" class="mb-6 flex w-full flex-wrap gap-2 rounded-2xl border-2 border-[#DCEFFF] bg-white p-2 shadow-[0_4px_0_#B2E7FC]">
         @foreach($tabs as $tab)
             @php $active = $activeTab === $tab['key']; @endphp
             <a href="{{ route('guru.presensi.index', ['tab' => $tab['key']]) }}"
-               @if($active) aria-current="page" @endif
-               class="min-w-[160px] rounded-2xl border px-5 py-3 transition {{ $active ? 'border-[#007FBE] bg-[#DDF3FF] text-[#007FBE] shadow-[0_2px_0_#B2E7FC]' : 'border-transparent text-[#465673] hover:bg-[#F0F6FF] hover:text-[#007FBE]' }}">
-                <span class="block text-base font-black">{{ $tab['title'] }}</span>
-                <span class="mt-0.5 block text-xs font-medium {{ $active ? 'text-[#007FBE]' : 'text-[#72839E]' }}">{{ $tab['description'] }}</span>
+               data-presensi-admin-tab="{{ $tab['key'] }}"
+               aria-current="{{ $active ? 'page' : 'false' }}"
+               class="min-w-[160px] rounded-xl border px-4 py-3 text-center transition {{ $active ? 'border-[#007FBE] bg-[#DDF3FF] text-[#007FBE] shadow-[0_2px_0_#B2E7FC]' : 'border-transparent text-[#465673] hover:border-[#DCEFFF] hover:bg-[#F0F6FF]' }}">
+                <span class="block text-sm font-black">{{ $tab['title'] }}</span>
             </a>
         @endforeach
-    </div>
-</nav>
+    </nav>
+</div>
