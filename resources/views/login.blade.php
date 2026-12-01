@@ -314,8 +314,8 @@
     </label>
 
     <label class="mb-2 flex items-center gap-2 text-sm text-[#082765]">
-      <input type="checkbox" name="remember" value="1" @checked(old('remember'))>
-      Ingat saya di perangkat ini
+      <input type="checkbox" name="remember" value="1" @checked(old('remember', !session()->hasOldInput()))>
+      Ingat saya selama 30 hari di perangkat ini
     </label>
 
     <p class="err" id="err">
@@ -511,6 +511,11 @@
           login.classList.add('shake');
           go.disabled = false;
           if (btnText) btnText.textContent = 'Masuk Sekarang';
+          return;
+        }
+
+        if (result.data.otp_required) {
+          window.location.assign(result.data.redirect);
           return;
         }
 
