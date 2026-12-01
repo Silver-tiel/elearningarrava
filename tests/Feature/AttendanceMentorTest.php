@@ -431,8 +431,10 @@ class AttendanceMentorTest extends TestCase
         $this->withSession(['url.intended' => $url])
             ->postJson('/login', ['email' => $guru->email, 'password' => 'password123'])
             ->assertOk()
-            ->assertJsonPath('success', true)
-            ->assertJsonPath('redirect', $url);
+            ->assertJsonPath('otp_required', true)
+            ->assertJsonPath('redirect', route('login.otp'));
+        $this->assertGuest();
+        $this->post(route('login.otp.verify'), ['code' => $this->latestEmailOtp()])->assertRedirect($url);
     }
 
     public function test_login_ajax_tidak_mengikuti_tujuan_lain_selain_check_in(): void
@@ -442,7 +444,8 @@ class AttendanceMentorTest extends TestCase
         $this->withSession(['url.intended' => url('/admin/data')])
             ->postJson('/login', ['email' => $guru->email, 'password' => 'password123'])
             ->assertOk()
-            ->assertJsonPath('redirect', url('/admin'));
+            ->assertJsonPath('redirect', route('login.otp'));
+        $this->post(route('login.otp.verify'), ['code' => $this->latestEmailOtp()])->assertRedirect('/admin');
     }
 
     // ---------- Rekap ----------

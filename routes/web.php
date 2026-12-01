@@ -51,7 +51,12 @@ Route::get('/home', function () {
 
 // Login.
 Route::get('/login', [LoginController::class, 'showLoginForm'])->name('login');
-Route::post('/login', [LoginController::class, 'login'])->middleware('throttle:10,1,web-login')->name('login.submit');
+Route::post('/login', [LoginController::class, 'login'])->middleware('throttle:10,1,web-login')->block(60, 10)->name('login.submit');
+Route::get('/login/otp', [LoginController::class, 'showOtp'])->block(60, 10)->name('login.otp');
+Route::post('/login/otp', [LoginController::class, 'verifyOtp'])
+    ->middleware('throttle:10,1,web-login-otp')->block(60, 10)->name('login.otp.verify');
+Route::post('/login/otp/kirim-ulang', [LoginController::class, 'resendOtp'])
+    ->middleware('throttle:10,1,web-login-resend')->block(60, 10)->name('login.otp.resend');
 
 // Logout (mendukung POST dari modal logout dan GET jika diakses langsung/refresh)
 Route::match(['get', 'post'], '/logout', [LogoutController::class, 'logout'])->name('logout');
