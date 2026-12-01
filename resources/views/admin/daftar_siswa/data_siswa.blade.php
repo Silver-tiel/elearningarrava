@@ -1861,13 +1861,14 @@
             selectElement: selectElement
         };
 
-        let message = `Apakah Anda yakin ingin mengubah status <strong>${name}</strong> dari <span class="font-semibold text-slate-700">${oldStatus}</span> menjadi <span class="font-semibold text-blue-600">${newStatus}</span>?`;
-
         if (newStatus === 'Nonaktif') {
-            message += `<br><span class="text-xs text-rose-500 mt-2 block">⚠️ Siswa ini tidak akan bisa login ke platform e-learning selama statusnya nonaktif.</span>`;
+            document.getElementById('modalDescription').textContent =
+                `Apakah Anda yakin ingin menonaktifkan akun siswa ${name}? Siswa ini tidak akan bisa login ke platform e-learning selama statusnya nonaktif.`;
+        } else {
+            document.getElementById('modalDescription').textContent =
+                `Apakah Anda yakin ingin mengubah status akun siswa ${name} dari ${oldStatus} menjadi ${newStatus}?`;
         }
 
-        document.getElementById('modalDescription').innerHTML = message;
         document.getElementById('statusModal').classList.remove('hidden');
     }
 
@@ -2015,11 +2016,7 @@
 
         const applyToAll = allFilteredCheckbox.checked;
 
-        const count = applyToAll ? {
-                {
-                    (int) $filteredStudentCount
-                }
-            } :
+        const count = applyToAll ? {{ (int) $filteredStudentCount }} :
             studentCheckboxes.filter(checkbox => checkbox.checked).length;
 
         const destination = bulkJenjangSelect.selectedOptions[0].text;

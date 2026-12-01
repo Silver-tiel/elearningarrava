@@ -591,7 +591,7 @@
         </form>
 
         <!-- Form Ubah Status Akun -->
-        <form action="{{ route('admin.siswa.status', $siswa->id_user) }}" method="POST" class="space-y-3 pt-3 border-t border-slate-100">
+        <form action="{{ route('admin.siswa.status', $siswa->id_user) }}" method="POST" class="space-y-3 pt-3 border-t border-slate-100" data-student-name="{{ $siswa->nama }}" onsubmit="return confirmStudentStatusChange(this)">
             @csrf
             @method('PATCH')
             <div>
@@ -617,6 +617,16 @@
     }
     function closeStatusModal() {
         document.getElementById('statusModal').classList.add('hidden');
+    }
+
+    function confirmStudentStatusChange(form) {
+        const status = form.querySelector('[name="status_akun"]').value;
+        if (status !== 'Nonaktif') return true;
+
+        const name = form.getAttribute('data-student-name');
+        return window.confirm(
+            `Apakah Anda yakin ingin menonaktifkan akun siswa ${name}? Siswa ini tidak akan bisa login ke platform e-learning selama statusnya nonaktif.`
+        );
     }
 
     function filterModalTingkatKelas() {
