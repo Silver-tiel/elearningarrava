@@ -23,8 +23,41 @@
             </button>
         </form>
 
-        <a class="mt-4 inline-block text-sm font-semibold text-blue-700 underline" href="{{ route('login') }}">
-            Kembali ke login untuk meminta kode baru
-        </a>
+        <form class="mt-4" method="POST" action="{{ route('login.otp.resend') }}">
+            @csrf
+            @if (session('status'))
+                <p class="mb-2 text-sm text-green-700" role="status">{{ session('status') }}</p>
+            @endif
+            @error('resend')
+                <p class="mb-2 text-sm text-red-700" role="alert">{{ $message }}</p>
+            @enderror
+            <button id="resend-otp" type="submit" data-wait="{{ $resendIn }}" aria-describedby="resend-countdown"
+                class="rounded-lg border border-[#082765] px-3 py-2 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-60"
+                @disabled($resendIn > 0)>
+                Kirim ulang kode
+            </button>
+            <p id="resend-countdown" class="mt-2 text-sm text-[#536DA1]">
+                @if ($resendIn > 0)
+                    Kirim ulang tersedia dalam {{ $resendIn }} detik.
+                @endif
+            </p>
+        </form>
     </section>
+@endsection
+
+@section('scripts')
+    <script>
+        const resendButton = document.getElementById('resend-otp');
+        const resendCountdown = document.getElementById('resend-countdown');
+        const resendReadyAt = Date.now() + Number(resendButton.dataset.wait) * 1000;
+
+        function updateResendCountdown() {
+            const remaining = Math.max(0, Math.ceil((resendReadyAt - Date.now()) / 1000));
+            resendButton.disabled = remaining > 0;
+            resendCountdown.textContent = remaining > 0 ? `Kirim ulang tersedia dalam ${remaining} detik.` : '';
+            if (remaining > 0) window.setTimeout(updateResendCountdown, 250);
+        }
+
+        updateResendCountdown();
+    </script>
 @endsection

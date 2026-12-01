@@ -6,9 +6,12 @@ use App\Models\User;
 use App\Services\RegistrationOtp;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Validation\ValidationException;
 
 class LoginController extends Controller
 {
+    private const OTP_LOGIN_WINDOW = 15 * 60;
+
     public function showLoginForm()
     {
         return Auth::check() ? redirect('/dashboard') : view('login');
@@ -48,6 +51,7 @@ class LoginController extends Controller
             'password_fingerprint' => hash('sha256', $user->getAuthPassword()),
             'remember' => $request->boolean('remember'),
             'started_with_json' => $request->expectsJson() || $request->ajax(),
+            'expires_at' => now()->timestamp + self::OTP_LOGIN_WINDOW,
             'challenge' => $challenge,
         ]);
 
@@ -64,13 +68,49 @@ class LoginController extends Controller
             return redirect('/dashboard');
         }
 
-        $pending = $request->session()->get('login_otp');
+        $pending = $this->pendingOtp($request);
         if (!$pending) {
             return redirect()->route('login');
         }
 
-        return response()->view('login-otp', ['email' => $pending['email']])
+        return response()->view('login-otp', [
+            'email' => $pending['email'],
+            'resendIn' => max(0, $pending['challenge']['resend_at'] - now()->timestamp),
+        ])
             ->header('Cache-Control', 'no-store');
+    }
+
+    public function resendOtp(Request $request, RegistrationOtp $otp)
+    {
+        if (Auth::check()) {
+            return redirect('/dashboard');
+        }
+
+        $pending = $this->pendingOtp($request);
+        if (!$pending) {
+            return redirect()->route('login');
+        }
+
+        $challenge = $pending['challenge'];
+        if ($challenge['resend_at'] > now()->timestamp) {
+            return redirect()->route('login.otp')->withErrors(['resend' => 'Tunggu hingga hitung mundur selesai.']);
+        }
+
+        $user = $this->otpUser($pending);
+        if (!$user) {
+            return $this->invalidOtpAccount($request);
+        }
+
+        $request->session()->put('login_otp.challenge.resend_at', now()->timestamp + RegistrationOtp::COOLDOWN);
+        try {
+            $newChallenge = $otp->send($user->email, 'resend', $challenge, forLogin: true);
+        } catch (ValidationException $exception) {
+            return redirect()->route('login.otp')->withErrors($exception->errors());
+        }
+
+        $request->session()->put('login_otp.challenge', $newChallenge);
+
+        return redirect()->route('login.otp')->with('status', 'Kode baru sudah dikirim.');
     }
 
     public function verifyOtp(Request $request, RegistrationOtp $otp)
@@ -79,16 +119,18 @@ class LoginController extends Controller
             return redirect('/dashboard');
         }
 
-        $pending = $request->session()->get('login_otp');
+        $pending = $this->pendingOtp($request);
         if (!$pending) {
             return redirect()->route('login');
         }
 
         $challenge = $pending['challenge'];
         if ($challenge['expires_at'] <= now()->timestamp) {
-            $request->session()->forget('login_otp');
+            return redirect()->route('login.otp')->withErrors(['code' => 'Kode OTP kedaluwarsa. Gunakan tombol Kirim ulang kode.']);
+        }
 
-            return redirect()->route('login')->withErrors(['email' => 'Kode OTP kedaluwarsa. Masuk kembali untuk meminta kode baru.']);
+        if ($challenge['attempts'] >= 5) {
+            return redirect()->route('login.otp')->withErrors(['code' => 'Batas percobaan OTP tercapai. Gunakan tombol Kirim ulang kode.']);
         }
 
         $validated = $request->validate(['code' => ['required', 'digits:6']], [
@@ -97,25 +139,20 @@ class LoginController extends Controller
         ]);
 
         if (!$otp->matches($challenge, $validated['code'])) {
-            if (++$challenge['attempts'] >= 5) {
-                $request->session()->forget('login_otp');
-
-                return redirect()->route('login')->withErrors(['email' => 'Batas percobaan OTP tercapai. Masuk kembali untuk meminta kode baru.']);
-            }
-
+            $challenge['attempts']++;
             $request->session()->put('login_otp.challenge', $challenge);
 
-            return redirect()->route('login.otp')->withErrors(['code' => 'Kode OTP salah. Periksa email lalu coba lagi.']);
+            return redirect()->route('login.otp')->withErrors(['code' => $challenge['attempts'] >= 5
+                ? 'Batas percobaan OTP tercapai. Gunakan tombol Kirim ulang kode.'
+                : 'Kode OTP salah. Periksa email lalu coba lagi.']);
+        }
+
+        $user = $this->otpUser($pending);
+        if (!$user) {
+            return $this->invalidOtpAccount($request);
         }
 
         $request->session()->forget('login_otp');
-        $user = User::find($pending['user_id']);
-        if (!$user || $user->email !== $pending['email']
-            || !hash_equals($pending['password_fingerprint'], hash('sha256', $user->getAuthPassword()))
-            || ((int) $user->id_tipeuser === 3 && $user->status_akun === 'Nonaktif')) {
-            return redirect()->route('login')->withErrors(['email' => 'Login tidak dapat dilanjutkan. Silakan masuk kembali.']);
-        }
-
         Auth::guard('web')->setRememberDuration(30 * 24 * 60)->login($user, $pending['remember']);
         $request->session()->regenerate();
 
@@ -130,6 +167,37 @@ class LoginController extends Controller
         }
 
         return redirect()->intended($dashboard);
+    }
+
+    private function pendingOtp(Request $request): ?array
+    {
+        $pending = $request->session()->get('login_otp');
+        if (($pending['expires_at'] ?? 0) <= now()->timestamp) {
+            $request->session()->forget('login_otp');
+
+            return null;
+        }
+
+        return $pending;
+    }
+
+    private function otpUser(array $pending): ?User
+    {
+        $user = User::find($pending['user_id']);
+        if (!$user || $user->email !== $pending['email']
+            || !hash_equals($pending['password_fingerprint'], hash('sha256', $user->getAuthPassword()))
+            || ((int) $user->id_tipeuser === 3 && $user->status_akun === 'Nonaktif')) {
+            return null;
+        }
+
+        return $user;
+    }
+
+    private function invalidOtpAccount(Request $request)
+    {
+        $request->session()->forget('login_otp');
+
+        return redirect()->route('login')->withErrors(['email' => 'Login tidak dapat dilanjutkan. Silakan masuk kembali.']);
     }
 
     private function dashboard(User $user): string

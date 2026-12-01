@@ -84,18 +84,41 @@ class InactiveStudentAccessTest extends TestCase
         $this->assertAuthenticatedAs($student);
     }
 
-    public function test_expired_login_otp_cannot_authenticate(): void
+    public function test_login_otp_can_be_resent_after_cooldown_and_expiration(): void
     {
+        $this->freezeSecond();
         $student = $this->createStudent('Aktif');
         $this->post(route('login.submit'), [
             'email' => $student->email,
             'password' => 'password123',
         ])->assertRedirect(route('login.otp'));
 
-        $this->travel(5)->minutes();
-        $this->post(route('login.otp.verify'), ['code' => $this->latestEmailOtp()])
-            ->assertRedirect(route('login'))->assertSessionMissing('login_otp');
+        $originalCode = $this->latestEmailOtp();
+        $this->get(route('login.otp'))->assertOk()->assertSee('Kirim ulang tersedia dalam 60 detik.');
+        $this->travel(59)->seconds();
+        $this->post(route('login.otp.resend'))
+            ->assertRedirect(route('login.otp'))->assertSessionHasErrors('resend');
+        $this->assertSame($originalCode, $this->latestEmailOtp());
+
+        $this->travel(1)->seconds();
+        $this->post(route('login.otp.resend'))
+            ->assertRedirect(route('login.otp'))->assertSessionHas('status');
+        $secondCode = $this->latestEmailOtp();
+        $this->assertNotSame($originalCode, $secondCode);
+        $this->post(route('login.otp.verify'), ['code' => $originalCode])
+            ->assertRedirect(route('login.otp'))->assertSessionHasErrors('code');
         $this->assertGuest();
+
+        $this->travel(5)->minutes();
+        $this->post(route('login.otp.verify'), ['code' => $secondCode])
+            ->assertRedirect(route('login.otp'))->assertSessionHasErrors('code');
+        $this->assertGuest();
+
+        $this->post(route('login.otp.resend'))
+            ->assertRedirect(route('login.otp'))->assertSessionHas('status');
+        $this->post(route('login.otp.verify'), ['code' => $this->latestEmailOtp()])
+            ->assertRedirect('/siswa/dashboard')->assertSessionMissing('login_otp');
+        $this->assertAuthenticatedAs($student);
     }
 
     public function test_api_login_returns_token_without_otp(): void
