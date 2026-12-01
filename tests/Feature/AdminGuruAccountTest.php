@@ -141,13 +141,18 @@ class AdminGuruAccountTest extends TestCase
         $this->post(route('logout'));
 
         // Coba login sebagai guru baru via endpoint login
-        $verified = $this->post(route('login.submit'), [
+        $started = $this->post(route('login.submit'), [
             'email' => $email,
             'password' => 'guruhebat123',
             'remember' => true,
-        ])->assertRedirect('/admin');
+        ])->assertRedirect(route('login.otp'));
 
         $recaller = auth()->guard('web')->getRecallerName();
+        $started->assertCookieMissing($recaller);
+        $this->assertGuest();
+
+        $verified = $this->post(route('login.otp.verify'), ['code' => $this->latestEmailOtp()])
+            ->assertRedirect('/admin');
         $verified->assertCookie($recaller);
         $this->assertAuthenticated();
         $this->assertTrue(auth()->user()->isGuru());

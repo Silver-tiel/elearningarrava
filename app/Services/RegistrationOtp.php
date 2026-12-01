@@ -13,13 +13,15 @@ class RegistrationOtp
     public const COOLDOWN = 60;
     public const LIFETIME = 300;
 
-    public function send(string $email, string $errorField, ?array $previous = null): array
+    public function send(string $email, string $errorField, ?array $previous = null, bool $forLogin = false): array
     {
         if (app()->isProduction() && in_array(config('mail.default'), ['log', 'array', 'failover'], true)) {
             throw ValidationException::withMessages([$errorField => 'Pengiriman kode belum tersedia. Hubungi administrator.']);
         }
 
-        $key = 'registration-otp:'.hash('sha256', strtolower($email));
+        $purpose = $forLogin ? 'login' : 'pendaftaran';
+        $subject = "Kode {$purpose} Arrava";
+        $key = ($forLogin ? 'login-otp:' : 'registration-otp:').hash('sha256', strtolower($email));
         $allowed = Cache::lock($key.':lock', 10)->block(5, function () use ($key) {
             return RateLimiter::attempt($key, 1, fn () => true, self::COOLDOWN);
         });
@@ -38,7 +40,7 @@ class RegistrationOtp
                 "
                 <div style='font-family: Arial, sans-serif; text-align: center;'>
                     <p style='font-size: 16px;'>
-                        Kode pendaftaran Arrava Anda:
+                        {$subject} Anda:
                     </p>
 
                     <h1 style='font-size: 40px; letter-spacing: 8px; color: #2563eb; margin: 20px 0;'>
@@ -50,7 +52,7 @@ class RegistrationOtp
                     </p>
                 </div>
                 ",
-                fn ($message) => $message->to($email)->subject('Kode pendaftaran Arrava'),
+                fn ($message) => $message->to($email)->subject($subject),
             );
         } catch (Throwable $exception) {
             report($exception);

@@ -68,9 +68,34 @@ class InactiveStudentAccessTest extends TestCase
         $this->post(route('login.submit'), [
             'email' => $student->email,
             'password' => 'password123',
-        ])->assertRedirect('/siswa/dashboard');
+        ])->assertRedirect(route('login.otp'));
+        $this->assertGuest();
+
+        $this->get(route('login.otp'))->assertOk()->assertSee('Verifikasi login')->assertSee($student->email);
+
+        $code = $this->latestEmailOtp();
+        $this->post(route('login.otp.verify'), ['code' => $code === '000000' ? '000001' : '000000'])
+            ->assertRedirect(route('login.otp'))->assertSessionHasErrors('code');
+        $this->assertGuest();
+
+        $this->post(route('login.otp.verify'), ['code' => $code])
+            ->assertRedirect('/siswa/dashboard')->assertSessionMissing('login_otp');
 
         $this->assertAuthenticatedAs($student);
+    }
+
+    public function test_expired_login_otp_cannot_authenticate(): void
+    {
+        $student = $this->createStudent('Aktif');
+        $this->post(route('login.submit'), [
+            'email' => $student->email,
+            'password' => 'password123',
+        ])->assertRedirect(route('login.otp'));
+
+        $this->travel(5)->minutes();
+        $this->post(route('login.otp.verify'), ['code' => $this->latestEmailOtp()])
+            ->assertRedirect(route('login'))->assertSessionMissing('login_otp');
+        $this->assertGuest();
     }
 
     public function test_api_login_returns_token_without_otp(): void
