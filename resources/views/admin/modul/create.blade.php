@@ -101,12 +101,11 @@
                     <!-- 3.1 Pilihan Tingkat Kelas -->
                     <div>
                         <label for="id_tingkat_kelas" class="block text-sm font-medium text-slate-700 mb-1 flex items-center justify-between">
-                            <span>Tingkat Kelas</span>
-                            <span class="text-xs text-slate-400 font-normal">Opsional (Semua Kelas)</span>
+                            <span>Tingkat Kelas <span class="text-red-500">*</span></span>
                         </label>
-                        <select id="id_tingkat_kelas" name="id_tingkat_kelas"
+                        <select id="id_tingkat_kelas" name="id_tingkat_kelas" required
                             class="w-full px-4 py-2.5 rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent text-sm transition">
-                            <option value="">-- Semua Kelas (Umum Sejenjang) --</option>
+                            <option value="" disabled {{ old('id_tingkat_kelas') ? '' : 'selected' }}>-- Pilih Tingkat Kelas --</option>
                             @if(isset($tingkatKelasList))
                                 @foreach ($tingkatKelasList as $tk)
                                     <option value="{{ $tk->id_tingkat }}" data-jenjang="{{ $tk->id_jenjang }}" {{ old('id_tingkat_kelas') == $tk->id_tingkat ? 'selected' : '' }}>

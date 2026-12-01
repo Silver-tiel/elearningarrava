@@ -118,7 +118,7 @@
             <p class="text-xs font-bold text-emerald-600/70">Hadir</p>
         </div>
 
-        {{-- Terlambat --}}
+        {{-- Izin --}}
         <div class="stat-card rounded-2xl border-2 border-[#DCEFFF] bg-white p-4 shadow-[0_4px_0_#B2E7FC] hover:shadow-[0_6px_0_#007FBE] hover:border-[#007FBE] hover:-translate-y-1 transition-all duration-200">
             <div class="flex h-10 w-10 items-center justify-center rounded-xl bg-amber-50 text-amber-600">
                 <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -126,8 +126,8 @@
                         d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
                 </svg>
             </div>
-            <p class="mt-3 text-2xl font-black text-amber-700">{{ $stats['total_terlambat'] }}</p>
-            <p class="text-xs font-bold text-amber-600/70">Terlambat</p>
+            <p class="mt-3 text-2xl font-black text-amber-700">{{ $stats['total_izin'] }}</p>
+            <p class="text-xs font-bold text-amber-600/70">Izin</p>
         </div>
 
         {{-- Absensi Harian
@@ -151,7 +151,7 @@
                 </svg>
             </div>
             <p class="mt-3 text-2xl font-black text-[#007FBE]">{{ $stats['persen_hadir'] }}%</p>
-            <p class="text-xs font-bold text-[#72839E]">% Tepat Waktu</p>
+            <p class="text-xs font-bold text-[#72839E]">% Kehadiran</p>
         </div>
 
         {{-- Streak Kehadiran --}}
@@ -181,21 +181,32 @@
                         @endif
                     </div>
                     @endif
-                    @if ($stats['total_terlambat'] > 0)
-                    <div class="flex items-center justify-center bg-amber-400 text-white text-xs font-bold transition-all duration-500"
-                        style="width: {{ ($stats['total_terlambat'] / $stats['total_presensi']) * 100 }}%">
-                        @if (($stats['total_terlambat'] / $stats['total_presensi']) * 100 > 10)
-                        {{ round(($stats['total_terlambat'] / $stats['total_presensi']) * 100, 1) }}%
+                    @foreach([
+                        ['value' => $stats['total_izin'], 'color' => 'bg-amber-400'],
+                        ['value' => $stats['total_sakit'], 'color' => 'bg-blue-400'],
+                        ['value' => $stats['total_alpa'], 'color' => 'bg-rose-400'],
+                        ['value' => max(0, $stats['total_presensi'] - $stats['total_hadir'] - $stats['total_izin'] - $stats['total_sakit'] - $stats['total_alpa']), 'color' => 'bg-slate-300'],
+                    ] as $segment)
+                        @if($segment['value'] > 0)
+                            <div class="{{ $segment['color'] }}" style="width: {{ ($segment['value'] / $stats['total_presensi']) * 100 }}%"></div>
                         @endif
-                    </div>
-                    @endif
+                    @endforeach
                 </div>
                 <div class="flex gap-4 mt-3">
                     <div class="flex items-center gap-1.5 text-xs text-slate-600">
                         <span class="h-2.5 w-2.5 rounded-full bg-emerald-500"></span> Hadir
                     </div>
                     <div class="flex items-center gap-1.5 text-xs text-slate-600">
-                        <span class="h-2.5 w-2.5 rounded-full bg-amber-400"></span> Terlambat
+                        <span class="h-2.5 w-2.5 rounded-full bg-amber-400"></span> Izin
+                    </div>
+                    <div class="flex items-center gap-1.5 text-xs text-slate-600">
+                        <span class="h-2.5 w-2.5 rounded-full bg-blue-400"></span> Sakit
+                    </div>
+                    <div class="flex items-center gap-1.5 text-xs text-slate-600">
+                        <span class="h-2.5 w-2.5 rounded-full bg-rose-400"></span> Alpa
+                    </div>
+                    <div class="flex items-center gap-1.5 text-xs text-slate-600">
+                        <span class="h-2.5 w-2.5 rounded-full bg-slate-300"></span> Belum absen
                     </div>
                 </div>
             </div>
@@ -207,8 +218,8 @@
                     <p class="text-xs text-slate-500">Hadir</p>
                 </div>
                 <div class="text-center">
-                    <p class="text-2xl font-black text-amber-500">{{ $stats['total_terlambat'] }}</p>
-                    <p class="text-xs text-slate-500">Terlambat</p>
+                    <p class="text-2xl font-black text-amber-500">{{ $stats['total_izin'] }}</p>
+                    <p class="text-xs text-slate-500">Izin</p>
                 </div>
                 <div class="text-center">
                     <p class="text-2xl font-black text-[#007FBE]">{{ $stats['total_presensi'] }}</p>
@@ -254,18 +265,21 @@
                 <tbody class="divide-y divide-slate-100">
                     @foreach ($presensiPaginated as $item)
                     @php
+                        [$statusLabel, $statusClass] = match ($item->status) {
+                            'hadir' => ['Hadir', 'bg-emerald-50 text-emerald-700 ring-emerald-600/20'],
+                            'izin' => ['Izin', 'bg-amber-50 text-amber-700 ring-amber-600/20'],
+                            'sakit' => ['Sakit', 'bg-blue-50 text-blue-700 ring-blue-600/20'],
+                            'alpa' => ['Alpa', 'bg-rose-50 text-rose-700 ring-rose-600/20'],
+                            default => ['Belum absen', 'bg-slate-100 text-slate-700 ring-slate-600/20'],
+                        };
                         $isHadir = $item->status === 'hadir';
-                        $statusClass = $isHadir
-                            ? 'bg-emerald-50 text-emerald-700 ring-emerald-600/20'
-                            : 'bg-amber-50 text-amber-700 ring-amber-600/20';
-                        $statusLabel = $isHadir ? 'Hadir' : 'Terlambat';
                     @endphp
                     <tr class="hover:bg-slate-50/60 transition">
                         <td class="px-5 py-4 font-medium text-slate-800">
                             {{ $item->sesi?->tanggal ? $item->sesi->tanggal->locale('id')->translatedFormat('l, d M Y') : '-' }}
                         </td>
                         <td class="px-5 py-4 text-slate-600">
-                            {{ $item->sesi?->kelas?->nama ?? '-' }}
+                            {{ $item->sesi?->jenjang?->nama_tipe ?? '-' }} • Kelas {{ $item->sesi?->tingkatKelas?->nama ?? '-' }}
                         </td>
                         <td class="px-5 py-4 text-slate-600">
                             {{ $item->sesi?->judul ?? '-' }}
@@ -296,12 +310,13 @@
         <div class="sm:hidden divide-y divide-slate-100">
             @foreach ($presensiPaginated as $item)
             @php
-                $isHadir = $item->status === 'hadir';
-                $statusClass = $isHadir
-                    ? 'bg-emerald-50 text-emerald-700'
-                    : 'bg-amber-50 text-amber-700';
-                $statusLabel = $isHadir ? 'Hadir' : 'Terlambat';
-                $borderClass = $isHadir ? 'border-l-emerald-500' : 'border-l-amber-400';
+                [$statusLabel, $statusClass, $borderClass] = match ($item->status) {
+                    'hadir' => ['Hadir', 'bg-emerald-50 text-emerald-700', 'border-l-emerald-500'],
+                    'izin' => ['Izin', 'bg-amber-50 text-amber-700', 'border-l-amber-400'],
+                    'sakit' => ['Sakit', 'bg-blue-50 text-blue-700', 'border-l-blue-400'],
+                    'alpa' => ['Alpa', 'bg-rose-50 text-rose-700', 'border-l-rose-400'],
+                    default => ['Belum absen', 'bg-slate-100 text-slate-700', 'border-l-slate-400'],
+                };
             @endphp
             <div class="px-4 py-4 border-l-4 {{ $borderClass }}">
                 <div class="flex items-start justify-between">
@@ -310,8 +325,8 @@
                             {{ $item->sesi?->tanggal ? $item->sesi->tanggal->locale('id')->translatedFormat('l, d M Y') : '-' }}
                         </p>
                         <p class="text-xs text-slate-500 mt-0.5">
-                            {{ $item->sesi?->kelas?->nama ?? '-' }}
-                            · {{ $item->sesi?->judul ?? '-' }}
+                            {{ $item->sesi?->jenjang?->nama_tipe ?? '-' }} • Kelas {{ $item->sesi?->tingkatKelas?->nama ?? '-' }}
+                            · {{ $item->sesi?->mapel?->nama_mapel ?? $item->sesi?->judul ?? '-' }}
                         </p>
                         <p class="text-xs text-slate-400 mt-1">
                             Scan: {{ $item->waktu_scan ? $item->waktu_scan->format('H:i') : '-' }}
@@ -428,4 +443,3 @@
 
 </div>
 @endsection
-

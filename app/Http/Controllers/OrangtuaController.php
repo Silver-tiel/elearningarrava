@@ -3,20 +3,20 @@
 namespace App\Http\Controllers;
 
 use App\Models\Absensi;
-use App\Models\Achievement;
 use App\Models\HasilQuizModul;
 use App\Models\Modul;
 use App\Models\OrangtuaSiswa;
 use App\Models\PencapaianUser;
-use App\Models\Presensi;
+use App\Models\PresensiSiswa;
 use App\Models\Quiz;
-use App\Models\SesiPresensi;
 use App\Models\User;
+use App\Services\NotifikasiPresensiService;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 
 /**
@@ -38,14 +38,14 @@ class OrangtuaController extends Controller
 
         if ($search !== '') {
             $query->where(function ($users) use ($search) {
-                $users->where('nama', 'like', '%' . $search . '%')
-                    ->orWhere('username', 'like', '%' . $search . '%')
-                    ->orWhere('email', 'like', '%' . $search . '%')
-                    ->orWhere('nomor_hp', 'like', '%' . $search . '%')
+                $users->where('nama', 'like', '%'.$search.'%')
+                    ->orWhere('username', 'like', '%'.$search.'%')
+                    ->orWhere('email', 'like', '%'.$search.'%')
+                    ->orWhere('nomor_hp', 'like', '%'.$search.'%')
                     ->orWhereHas('siswaList.siswa', function ($siswa) use ($search) {
-                        $siswa->where('nama', 'like', '%' . $search . '%')
-                            ->orWhere('nisn', 'like', '%' . $search . '%')
-                            ->orWhere('kelas', 'like', '%' . $search . '%');
+                        $siswa->where('nama', 'like', '%'.$search.'%')
+                            ->orWhere('nisn', 'like', '%'.$search.'%')
+                            ->orWhere('kelas', 'like', '%'.$search.'%');
                     });
             });
         }
@@ -88,7 +88,7 @@ class OrangtuaController extends Controller
     {
         $siswaIds = $this->getSiswaIds();
 
-        abort_if(!in_array($idSiswa, $siswaIds), 403, 'Anda tidak memiliki akses ke data siswa ini.');
+        abort_if(! in_array($idSiswa, $siswaIds), 403, 'Anda tidak memiliki akses ke data siswa ini.');
 
         return User::with(['jenjang', 'tipeUser'])->findOrFail($idSiswa);
     }
@@ -98,29 +98,30 @@ class OrangtuaController extends Controller
      * --------------------------------------------------------------- */
     public function dashboard(Request $request)
     {
-        $orangtua  = Auth::user();
-        $siswaIds  = $this->getSiswaIds();
+        $orangtua = Auth::user();
+        $siswaIds = $this->getSiswaIds();
 
         // Jika belum ada siswa yang dihubungkan tampilkan empty state.
         if (empty($siswaIds)) {
-            $notifikasiPresensi = \App\Services\NotifikasiPresensiService::untukOrangtua($orangtua, null);
+            $notifikasiPresensi = NotifikasiPresensiService::untukOrangtua($orangtua, null);
+
             return view('orangtua.dashboard', [
-                'orangtua'       => $orangtua,
-                'siswa'          => null,
-                'siswaList'      => collect(),
-                'stats'          => null,
-                'quizTrend'      => collect(),
-                'modulProgress'  => collect(),
-                'aktivitas'      => collect(),
-                'pencapaian'     => collect(),
-                'totalJamBelajar'=> 0,
+                'orangtua' => $orangtua,
+                'siswa' => null,
+                'siswaList' => collect(),
+                'stats' => null,
+                'quizTrend' => collect(),
+                'modulProgress' => collect(),
+                'aktivitas' => collect(),
+                'pencapaian' => collect(),
+                'totalJamBelajar' => 0,
                 'notifikasiPresensi' => $notifikasiPresensi,
             ]);
         }
 
         // Pilih siswa aktif: dari query string atau default siswa pertama.
         $activeSiswaId = (int) $request->input('siswa_id', $siswaIds[0]);
-        if (!in_array($activeSiswaId, $siswaIds)) {
+        if (! in_array($activeSiswaId, $siswaIds)) {
             $activeSiswaId = $siswaIds[0];
         }
 
@@ -140,7 +141,7 @@ class OrangtuaController extends Controller
             ->get();
 
         $totalQuizDikerjakan = $hasilList->count();
-        $totalQuizTersedia   = Quiz::bukanDungeon()->count();
+        $totalQuizTersedia = Quiz::bukanDungeon()->count();
 
         // Nilai rata-rata (persentase benar)
         $avgNilai = 0;
@@ -171,7 +172,7 @@ class OrangtuaController extends Controller
             ->count() + 1;
 
         // Evaluasi status lulus: rata-rata nilai vs KKM 75
-        $kkm       = 75;
+        $kkm = 75;
         $statusEval = $avgNilai >= $kkm ? 'Tuntas Mandiri' : 'Perlu Bimbingan';
 
         // Partisipasi quiz (persen)
@@ -185,17 +186,17 @@ class OrangtuaController extends Controller
             : 0;
 
         $stats = [
-            'avg_nilai'               => round($avgNilai, 1),
-            'kkm'                     => $kkm,
-            'status_eval'             => $statusEval,
-            'total_quiz_dikerjakan'   => $totalQuizDikerjakan,
-            'total_quiz_tersedia'     => $totalQuizTersedia,
-            'partisipasi_persen'      => $partisipasiPersen,
-            'modul_selesai'           => $modulSelesai,
-            'total_modul'             => $totalModul,
+            'avg_nilai' => round($avgNilai, 1),
+            'kkm' => $kkm,
+            'status_eval' => $statusEval,
+            'total_quiz_dikerjakan' => $totalQuizDikerjakan,
+            'total_quiz_tersedia' => $totalQuizTersedia,
+            'partisipasi_persen' => $partisipasiPersen,
+            'modul_selesai' => $modulSelesai,
+            'total_modul' => $totalModul,
             'target_kurikulum_persen' => $targetKurikulumPersen,
-            'total_poin'              => $totalPoin,
-            'rank_kelas'              => $rankKelas,
+            'total_poin' => $totalPoin,
+            'rank_kelas' => $rankKelas,
         ];
 
         /* ---- Tren Nilai Quiz (7 quiz terakhir per mata pelajaran / per quiz) ---- */
@@ -211,8 +212,9 @@ class OrangtuaController extends Controller
                 $nilai = $h->total_poin > 0
                     ? round(($h->poin_didapat / $h->total_poin) * 100, 1)
                     : 0;
+
                 return [
-                    'label' => \Illuminate\Support\Str::limit($h->quiz->judul ?? 'Quiz', 15),
+                    'label' => Str::limit($h->quiz->judul ?? 'Quiz', 15),
                     'nilai' => $nilai,
                     'tanggal' => $h->waktu_dapat,
                 ];
@@ -230,21 +232,21 @@ class OrangtuaController extends Controller
             ->toArray();
 
         // Kelompokkan modul berdasarkan tipe modul.
-        $modulGrouped = $allModuls->groupBy(fn($m) => $m->tipeModul->nama_tipe ?? 'Lainnya');
+        $modulGrouped = $allModuls->groupBy(fn ($m) => $m->tipeModul->nama_tipe ?? 'Lainnya');
 
         $modulProgress = $modulGrouped->map(function ($group, $tipeName) use ($lulusQuizIds) {
-            $total   = $group->count();
-            $selesai = $group->filter(fn($m) => $m->id_quiz && in_array($m->id_quiz, $lulusQuizIds))->count();
+            $total = $group->count();
+            $selesai = $group->filter(fn ($m) => $m->id_quiz && in_array($m->id_quiz, $lulusQuizIds))->count();
 
             // Rata-rata nilai untuk modul yang punya quiz di grup ini
             $avgNilaiGroup = 0;
-            $quizModulIds  = $group->filter(fn($m) => $m->id_quiz)->pluck('id_quiz')->toArray();
-            if (!empty($quizModulIds)) {
+            $quizModulIds = $group->filter(fn ($m) => $m->id_quiz)->pluck('id_quiz')->toArray();
+            if (! empty($quizModulIds)) {
                 $hasilGroup = HasilQuizModul::whereIn('id_quiz', $quizModulIds)
                     ->where('is_lulus', true)
                     ->get();
                 if ($hasilGroup->isNotEmpty()) {
-                    $avgNilaiGroup = $hasilGroup->avg(fn($h) => $h->total_poin > 0
+                    $avgNilaiGroup = $hasilGroup->avg(fn ($h) => $h->total_poin > 0
                         ? round(($h->poin_didapat / $h->total_poin) * 100, 1) : 0);
                 }
             }
@@ -252,10 +254,10 @@ class OrangtuaController extends Controller
             $persen = $total > 0 ? round(($selesai / $total) * 100, 1) : 0;
 
             return [
-                'nama'      => $tipeName,
-                'selesai'   => $selesai,
-                'total'     => $total,
-                'persen'    => $persen,
+                'nama' => $tipeName,
+                'selesai' => $selesai,
+                'total' => $total,
+                'persen' => $persen,
                 'avg_nilai' => round($avgNilaiGroup, 1),
             ];
         })->values();
@@ -267,21 +269,21 @@ class OrangtuaController extends Controller
             ->take(8)
             ->get()
             ->map(function ($h) {
-                $nilai   = $h->total_poin > 0
+                $nilai = $h->total_poin > 0
                     ? round(($h->poin_didapat / $h->total_poin) * 100, 1)
                     : 0;
-                $status  = $h->is_lulus ? 'Tuntas' : ($nilai < 50 ? 'Remedial' : 'Selesai');
-                $tipe    = $h->quiz?->tipeQuiz?->nama_tipe ?? 'Quiz';
+                $status = $h->is_lulus ? 'Tuntas' : ($nilai < 50 ? 'Remedial' : 'Selesai');
+                $tipe = $h->quiz?->tipeQuiz?->nama_tipe ?? 'Quiz';
 
                 return [
-                    'waktu'        => $h->waktu_dapat,
-                    'judul_quiz'   => $h->quiz?->judul ?? 'Quiz',
-                    'tipe'         => $tipe,
-                    'nilai'        => $nilai,
+                    'waktu' => $h->waktu_dapat,
+                    'judul_quiz' => $h->quiz?->judul ?? 'Quiz',
+                    'tipe' => $tipe,
+                    'nilai' => $nilai,
                     'poin_didapat' => $h->poin_didapat,
-                    'total_poin'   => $h->total_poin,
-                    'status'       => $status,
-                    'is_lulus'     => (bool) $h->is_lulus,
+                    'total_poin' => $h->total_poin,
+                    'status' => $status,
+                    'is_lulus' => (bool) $h->is_lulus,
                 ];
             });
 
@@ -296,7 +298,7 @@ class OrangtuaController extends Controller
         // Karena tidak ada kolom durasi di hasilquizmodul, estimasi 15 menit per kuis
         $totalJamBelajar = $totalQuizDikerjakan * 15; // menit
 
-        $notifikasiPresensi = \App\Services\NotifikasiPresensiService::untukOrangtua($orangtua, $siswa ? $siswa->id_user : null);
+        $notifikasiPresensi = NotifikasiPresensiService::untukOrangtua($orangtua, $siswa ? $siswa->id_user : null);
 
         return view('orangtua.dashboard', compact(
             'orangtua',
@@ -318,6 +320,7 @@ class OrangtuaController extends Controller
     public function pengaturan()
     {
         $user = Auth::user();
+
         return view('orangtua.pengaturan', compact('user'));
     }
 
@@ -349,16 +352,16 @@ class OrangtuaController extends Controller
         $isApi = $request->routeIs('api.parent.profile.update');
 
         $request->validate([
-            'nama'       => ['required', 'string', 'max:100'],
-            'email'      => ['required', 'email', Rule::unique('user', 'email')->ignore($user->id_user, 'id_user')],
-            'nomor_hp'   => ['nullable', 'string', 'max:20'],
-            'foto_profil'=> ['nullable', 'image', 'max:2048'],
-            'password'   => $isApi ? ['prohibited'] : ['nullable', 'string', 'min:8', 'confirmed'],
+            'nama' => ['required', 'string', 'max:100'],
+            'email' => ['required', 'email', Rule::unique('user', 'email')->ignore($user->id_user, 'id_user')],
+            'nomor_hp' => ['nullable', 'string', 'max:20'],
+            'foto_profil' => ['nullable', 'image', 'max:2048'],
+            'password' => $isApi ? ['prohibited'] : ['nullable', 'string', 'min:8', 'confirmed'],
         ]);
 
         $data = [
-            'nama'     => $request->nama,
-            'email'    => $request->email,
+            'nama' => $request->nama,
+            'email' => $request->email,
             'nomor_hp' => $request->nomor_hp,
         ];
 
@@ -375,6 +378,7 @@ class OrangtuaController extends Controller
 
         if ($isApi) {
             $user->refresh();
+
             return $this->profilApi($request);
         }
 
@@ -407,7 +411,7 @@ class OrangtuaController extends Controller
 
         $activeSiswaId = (int) $request->input('siswa_id', $siswaIds[0]);
 
-        if (!in_array($activeSiswaId, $siswaIds)) {
+        if (! in_array($activeSiswaId, $siswaIds)) {
             $activeSiswaId = $siswaIds[0];
         }
 
@@ -472,7 +476,7 @@ class OrangtuaController extends Controller
                     ? (($hasil->poin_didapat / $totalPoin) * 100)
                     : 0;
 
-                return !$hasil->is_lulus || $nilai < 70;
+                return ! $hasil->is_lulus || $nilai < 70;
             })
             ->sortBy(function ($hasil) {
                 $totalPoin = (float) ($hasil->total_poin ?? 0);
@@ -498,6 +502,7 @@ class OrangtuaController extends Controller
             'kuisPerluPerhatian'
         ));
     }
+
     /* -----------------------------------------------------------------
      |  Halaman Absensi – memantau riwayat kehadiran anak.
      |  Data diambil dari tabel presensi (scan QR) & absensi (login harian).
@@ -508,11 +513,11 @@ class OrangtuaController extends Controller
 
         if (empty($siswaIds)) {
             return view('orangtua.absensi', [
-                'siswa'     => null,
+                'siswa' => null,
                 'siswaList' => collect(),
-                'presensi'  => collect(),
-                'absensi'   => collect(),
-                'stats'     => null,
+                'presensi' => collect(),
+                'absensi' => collect(),
+                'stats' => null,
                 'bulanList' => collect(),
                 'filterBulan' => null,
             ]);
@@ -520,7 +525,7 @@ class OrangtuaController extends Controller
 
         // Pilih siswa aktif
         $activeSiswaId = (int) $request->input('siswa_id', $siswaIds[0]);
-        if (!in_array($activeSiswaId, $siswaIds)) {
+        if (! in_array($activeSiswaId, $siswaIds)) {
             $activeSiswaId = $siswaIds[0];
         }
 
@@ -535,8 +540,8 @@ class OrangtuaController extends Controller
         $filterBulan = $request->input('bulan');
 
         // ---- Data Presensi (dari scan QR kelas) ----
-        $presensiQuery = Presensi::where('id_siswa', $activeSiswaId)
-            ->with(['sesi.kelas']);
+        $presensiQuery = PresensiSiswa::where('id_siswa', $activeSiswaId)
+            ->with(['sesi.jenjang', 'sesi.tingkatKelas', 'sesi.mapel']);
 
         if ($filterBulan && preg_match('/^\d{4}-\d{2}$/', $filterBulan)) {
             $presensiQuery->whereHas('sesi', function ($q) use ($filterBulan) {
@@ -547,9 +552,9 @@ class OrangtuaController extends Controller
         $presensiAll = (clone $presensiQuery)->get();
 
         $presensiPaginated = $presensiQuery
-            ->join('sesi_presensi', 'presensi.id_sesi', '=', 'sesi_presensi.id_sesi')
+            ->join('sesi_presensi', 'presensi_siswa.id_sesi_presensi', '=', 'sesi_presensi.id_sesi')
             ->orderByDesc('sesi_presensi.tanggal')
-            ->select('presensi.*')
+            ->select('presensi_siswa.*')
             ->paginate(15)
             ->withQueryString();
 
@@ -567,12 +572,12 @@ class OrangtuaController extends Controller
             ->get();
 
         // ---- Statistik Kehadiran ----
-        $totalHadir     = $presensiAll->where('status', 'hadir')->count();
-        $totalTerlambat = $presensiAll->where('status', 'terlambat')->count();
-        $totalPresensi  = $presensiAll->count();
-        $totalAbsensi   = $absensiAll->count();
+        $totalHadir = $presensiAll->where('status', 'hadir')->count();
+        $totalIzin = $presensiAll->where('status', 'izin')->count();
+        $totalPresensi = $presensiAll->count();
+        $totalAbsensi = $absensiAll->count();
 
-        // Persentase kehadiran tepat waktu
+        // Persentase kehadiran
         $persenHadir = $totalPresensi > 0
             ? round(($totalHadir / $totalPresensi) * 100, 1)
             : 0;
@@ -584,7 +589,7 @@ class OrangtuaController extends Controller
         })->values();
 
         foreach ($presensiSorted as $p) {
-            if (in_array($p->status, ['hadir', 'terlambat'])) {
+            if ($p->status === 'hadir') {
                 $streak++;
             } else {
                 break;
@@ -592,9 +597,9 @@ class OrangtuaController extends Controller
         }
 
         // Daftar bulan yang ada data presensi (untuk filter dropdown)
-        $bulanPresensi = DB::table('presensi')
-            ->join('sesi_presensi', 'presensi.id_sesi', '=', 'sesi_presensi.id_sesi')
-            ->where('presensi.id_siswa', $activeSiswaId)
+        $bulanPresensi = DB::table('presensi_siswa')
+            ->join('sesi_presensi', 'presensi_siswa.id_sesi_presensi', '=', 'sesi_presensi.id_sesi')
+            ->where('presensi_siswa.id_siswa', $activeSiswaId)
             ->selectRaw("DISTINCT DATE_FORMAT(sesi_presensi.tanggal, '%Y-%m') as bulan")
             ->orderByDesc('bulan')
             ->pluck('bulan');
@@ -608,12 +613,14 @@ class OrangtuaController extends Controller
         $bulanList = $bulanPresensi->merge($bulanAbsensi)->unique()->sortDesc()->values();
 
         $stats = [
-            'total_presensi'  => $totalPresensi,
-            'total_hadir'     => $totalHadir,
-            'total_terlambat' => $totalTerlambat,
-            'total_absensi'   => $totalAbsensi,
-            'persen_hadir'    => $persenHadir,
-            'streak'          => $streak,
+            'total_presensi' => $totalPresensi,
+            'total_hadir' => $totalHadir,
+            'total_izin' => $totalIzin,
+            'total_sakit' => $presensiAll->where('status', 'sakit')->count(),
+            'total_alpa' => $presensiAll->where('status', 'alpa')->count(),
+            'total_absensi' => $totalAbsensi,
+            'persen_hadir' => $persenHadir,
+            'streak' => $streak,
         ];
 
         return view('orangtua.absensi', compact(
@@ -642,7 +649,7 @@ class OrangtuaController extends Controller
         // Menentukan siswa yang sedang dipilih
         $activeSiswaId = (int) $request->input('siswa_id', $siswaIds[0]);
 
-        if (!in_array($activeSiswaId, $siswaIds)) {
+        if (! in_array($activeSiswaId, $siswaIds)) {
             $activeSiswaId = $siswaIds[0];
         }
 

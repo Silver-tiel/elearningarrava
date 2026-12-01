@@ -121,6 +121,7 @@
             $hasServerQuizFilter = request()->filled('status')
                 || request()->filled('mode')
                 || request()->filled('jenjang')
+                || request()->filled('tingkat_kelas')
                 || request()->filled('tingkat')
                 || request()->filled('mapel');
         @endphp
@@ -138,6 +139,27 @@
                 :showReset="$hasServerQuizFilter || $initialSort !== 'terbaru'">
 
                 <x-slot:headerActions>
+                    <form method="GET" action="{{ route('admin.quiz') }}" id="quiz-academic-filter" class="flex items-center gap-1">
+                        @foreach(['q', 'status', 'mode', 'tingkat', 'mapel', 'sort'] as $preserved)
+                            @if(request()->filled($preserved))
+                                <input type="hidden" name="{{ $preserved }}" value="{{ request($preserved) }}">
+                            @endif
+                        @endforeach
+                        <select name="jenjang" id="quiz-filter-jenjang" aria-label="Filter jenjang"
+                            class="h-7 rounded-full border border-[#DCEFFF] bg-white px-2 text-[11px] font-bold text-[#465673]">
+                            <option value="all">Semua Jenjang</option>
+                            @foreach($jenjangList as $item)
+                                <option value="{{ $item->id_jenjang }}" @selected((string) request('jenjang') === (string) $item->id_jenjang)>{{ $item->nama_tipe }}</option>
+                            @endforeach
+                        </select>
+                        <select name="tingkat_kelas" id="quiz-filter-tingkat" aria-label="Filter tingkat kelas"
+                            class="h-7 rounded-full border border-[#DCEFFF] bg-white px-2 text-[11px] font-bold text-[#465673]">
+                            <option value="">Semua Kelas</option>
+                            @foreach($tingkatKelasList as $item)
+                                <option value="{{ $item->id_tingkat }}" data-jenjang="{{ $item->id_jenjang }}" @selected((string) request('tingkat_kelas') === (string) $item->id_tingkat)>{{ $item->nama }}</option>
+                            @endforeach
+                        </select>
+                    </form>
                     <button type="button" id="quizSortToggleBtn"
                         data-sort="{{ $initialSort }}"
                         class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white border border-[#DCEFFF] hover:border-[#007FBE] hover:bg-[#F0F6FF] text-[11px] font-extrabold text-[#007FBE] transition shadow-xs cursor-pointer">
@@ -267,12 +289,16 @@
                         $quizModeKey = strtolower((string) ($quiz->mode_pengerjaan ?? 'wayground')) === 'biasa' ? 'klasik' : 'wayground';
                         $isExamMode = $quiz->isModeUjian();
                         $quizJenjangLabel = $quiz->jenjang->nama_tipe ?? 'Umum';
+                        $quizKelasLabel = $quiz->tingkatKelas
+                            ? $quizJenjangLabel . ' • ' . $quiz->tingkatKelas->nama
+                            : 'Semua kelas / belum diatur';
                         $quizTingkatLabel = ($quiz->tingkatQuiz ?? $quiz->tingkat)?->nama_tingkat ?? '';
                         $quizPembuatNama = $quiz->pembuat?->nama ?? 'Admin';
                     @endphp
                     <div class="quiz-card bg-white rounded-2xl border border-gray-100 shadow-xs hover:shadow-md transition-all duration-200 overflow-hidden flex flex-col group"
                         data-judul="{{ strtolower($quiz->judul) }}" data-token="{{ strtolower($quiz->token ?? '') }}"
                         data-jenjang="{{ strtolower($quizJenjangLabel) }}"
+                        data-kelas="{{ strtolower($quizKelasLabel) }}"
                         data-mapel="{{ strtolower($quiz->mapel->nama_mapel ?? '') }}"
                         data-pembuat="{{ strtolower($quizPembuatNama) }}"
                         data-status="{{ $quizStatusKey }}"
@@ -330,6 +356,9 @@
                                     {{ $quiz->judul }}
                                 </h3>
                                 <div class="flex flex-wrap items-center justify-center gap-1.5 mt-1">
+                                    <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-100">
+                                        {{ $quizKelasLabel }}
+                                    </span>
                                     <span
                                         class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold bg-blue-50 text-blue-700">
                                         <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -460,6 +489,32 @@
             </div>
         @endif
     </main>
+
+    <script>
+        (() => {
+            const form = document.getElementById('quiz-academic-filter');
+            const jenjang = document.getElementById('quiz-filter-jenjang');
+            const tingkat = document.getElementById('quiz-filter-tingkat');
+            if (!form || !jenjang || !tingkat) return;
+            const filterGrades = (resetInvalid) => {
+                let selectedVisible = false;
+                Array.from(tingkat.options).forEach((option) => {
+                    if (!option.value) return;
+                    const visible = jenjang.value === 'all' || option.dataset.jenjang === jenjang.value;
+                    option.hidden = !visible;
+                    option.disabled = !visible;
+                    if (visible && option.selected) selectedVisible = true;
+                });
+                if (resetInvalid && !selectedVisible) tingkat.value = '';
+            };
+            jenjang.addEventListener('change', () => {
+                filterGrades(true);
+                form.submit();
+            });
+            tingkat.addEventListener('change', () => form.submit());
+            filterGrades(false);
+        })();
+    </script>
 
     <script>
         let activeStatusMode = @json($initialStatusMode);

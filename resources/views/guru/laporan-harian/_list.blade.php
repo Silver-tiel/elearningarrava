@@ -13,7 +13,7 @@
             <tbody class="divide-y divide-slate-100">
                 @forelse($laporanSesi as $item)
                     @php
-                        $jumlahHadir = $item->presensi->whereIn('status', ['hadir', 'terlambat'])->count();
+                        $jumlahHadir = $item->presensiSiswa->where('status', 'hadir')->count();
                         $laporan = $item->laporanHarian;
                     @endphp
                     <tr>
@@ -22,8 +22,8 @@
                             <span class="text-xs font-medium text-slate-500">{{ $item->tanggal?->format('d M Y') ?? '—' }}</span>
                         </td>
                         <td class="px-4 py-4 font-semibold text-slate-800">
-                            {{ $item->kelas?->nama ?? '—' }}<br>
-                            <span class="text-xs font-medium text-slate-500">{{ $item->kelas?->jenjang?->nama_tipe ?? 'Jenjang tidak tersedia' }}</span>
+                            {{ $item->jenjang?->nama_tipe ?? 'Jenjang tidak tersedia' }} • Kelas {{ $item->tingkatKelas?->nama ?? '—' }}<br>
+                            <span class="text-xs font-medium text-slate-500">{{ $item->mapel?->nama_mapel ?? 'Mata pelajaran tidak tersedia' }}</span>
                         </td>
                         <td class="px-4 py-4 text-slate-600">{{ $jumlahHadir }} siswa</td>
                         <td class="px-4 py-4">
@@ -41,7 +41,7 @@
                         </td>
                     </tr>
                 @empty
-                    <tr><td colspan="5" class="px-4 py-10 text-center font-semibold text-slate-500">Belum ada sesi presensi pada kelas yang Anda ampu.</td></tr>
+                    <tr><td colspan="5" class="px-4 py-10 text-center font-semibold text-slate-500">Belum ada sesi presensi milik Anda.</td></tr>
                 @endforelse
             </tbody>
         </table>

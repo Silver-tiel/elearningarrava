@@ -5,10 +5,12 @@ namespace Tests\Feature;
 use App\Models\Guru;
 use App\Models\Modul;
 use App\Models\Quiz;
+use App\Models\TingkatKelas;
 use App\Models\User;
 use Database\Seeders\MasterDataSeeder;
 use Database\Seeders\ModulSeeder;
 use Database\Seeders\QuizSeeder;
+use Database\Seeders\TingkatKelasSeeder;
 use Database\Seeders\UserAwalSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
@@ -22,6 +24,15 @@ class GuruModulQuizOwnershipAndMapelTest extends TestCase
     {
         parent::setUp();
         $this->seed(MasterDataSeeder::class);
+        $this->seed(TingkatKelasSeeder::class);
+    }
+
+    private function gradeId(int $jenjangId): int
+    {
+        return (int) TingkatKelas::where('id_jenjang', $jenjangId)
+            ->orderBy('urutan')
+            ->firstOrFail()
+            ->id_tingkat;
     }
 
     private function createUserWithRole(int $tipeUser, string $nama, string $email, string $nisn, ?int $jenjang = 1): User
@@ -62,6 +73,18 @@ class GuruModulQuizOwnershipAndMapelTest extends TestCase
         $this->assertSame(1, (int) $modulSd->id_mapel);
         $this->assertSame(4, (int) $modulSmp->id_mapel);
         $this->assertSame(11, (int) $modulSma->id_mapel);
+        $this->assertSame(
+            (int) TingkatKelas::where('id_jenjang', 1)->where('urutan', 4)->value('id_tingkat'),
+            (int) $modulSd->id_tingkat_kelas
+        );
+        $this->assertSame($this->gradeId(2), (int) $modulSmp->id_tingkat_kelas);
+        $this->assertSame($this->gradeId(3), (int) $modulSma->id_tingkat_kelas);
+        foreach ([$modulSd, $modulSmp, $modulSma] as $modul) {
+            $quizTerkait = Quiz::findOrFail($modul->id_quiz);
+            $this->assertSame((int) $modul->id_jenjang, (int) $quizTerkait->id_jenjang);
+            $this->assertSame((int) $modul->id_tingkat_kelas, (int) $quizTerkait->id_tingkat_kelas);
+            $this->assertSame((int) $modul->id_mapel, (int) $quizTerkait->id_mapel);
+        }
 
         $this->assertSame((int) $guruUser->id_user, (int) $modulSd->id_pembuat);
         $this->assertSame((int) $guruUser->id_user, (int) $modulSmp->id_pembuat);
@@ -71,7 +94,16 @@ class GuruModulQuizOwnershipAndMapelTest extends TestCase
         $this->assertSame(3, $guruUser->modulsDibuat()->count());
         $this->assertSame(3, $guruUser->guru->moduls()->count());
 
+        $modulSd->update(['id_tingkat_kelas' => $this->gradeId(1)]);
+        $this->seed(ModulSeeder::class);
+        $this->assertSame(
+            (int) TingkatKelas::where('id_jenjang', 1)->where('urutan', 4)->value('id_tingkat'),
+            (int) $modulSd->fresh()->id_tingkat_kelas,
+            'Seeder harus menerapkan ulang cakupan kelas yang ditetapkan untuk modul contoh'
+        );
+
         $siswaSd = User::where('id_tipeuser', 3)->where('id_jenjang', 1)->firstOrFail();
+        $siswaSd->update(['id_tingkat_kelas' => $modulSd->fresh()->id_tingkat_kelas]);
         $siswaPage = $this->actingAs($siswaSd)->get(route('siswa.modul'));
         $siswaPage->assertOk();
         $siswaPage->assertSee('Matematika');
@@ -87,6 +119,7 @@ class GuruModulQuizOwnershipAndMapelTest extends TestCase
             'judul_modul' => 'Modul Milik Alpha',
             'id_tipemodul' => 1,
             'id_jenjang' => 1,
+            'id_tingkat_kelas' => $this->gradeId(1),
             'id_mapel' => 1,
             'file_link' => 'https://youtu.be/dQw4w9WgXcQ',
             'action_type' => 'publish',
@@ -95,6 +128,7 @@ class GuruModulQuizOwnershipAndMapelTest extends TestCase
         $this->actingAs($guruA)->post(route('admin.quiz.store'), [
             'judul' => 'Quiz Milik Alpha',
             'id_jenjang' => 1,
+            'id_tingkat_kelas' => $this->gradeId(1),
             'id_mapel' => 1,
             'id_tingkatquiz' => 1,
             'mode_pengerjaan' => 'wayground',
@@ -112,6 +146,7 @@ class GuruModulQuizOwnershipAndMapelTest extends TestCase
             'judul_modul' => 'Modul Milik Beta',
             'id_tipemodul' => 1,
             'id_jenjang' => 1,
+            'id_tingkat_kelas' => $this->gradeId(1),
             'id_mapel' => 1,
             'id_pembuat' => $guruB->id_user,
             'progressModul' => 'Tersedia',
@@ -148,6 +183,7 @@ class GuruModulQuizOwnershipAndMapelTest extends TestCase
             'judul_modul' => 'Modul Penugasan Admin',
             'id_tipemodul' => 1,
             'id_jenjang' => 1,
+            'id_tingkat_kelas' => $this->gradeId(1),
             'id_mapel' => 1,
             'id_pembuat' => $guru->id_user,
             'file_link' => 'https://youtu.be/9bZkp7q19f0',
@@ -157,6 +193,7 @@ class GuruModulQuizOwnershipAndMapelTest extends TestCase
         $this->actingAs($admin)->post(route('admin.quiz.store'), [
             'judul' => 'Quiz Penugasan Admin',
             'id_jenjang' => 1,
+            'id_tingkat_kelas' => $this->gradeId(1),
             'id_mapel' => 1,
             'id_tingkatquiz' => 1,
             'id_pembuat' => $guru->id_user,

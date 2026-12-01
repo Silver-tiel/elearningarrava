@@ -27,6 +27,7 @@ class ModulQuizIntegrationTest extends TestCase
             $table->string('password');
             $table->unsignedInteger('id_tipeuser')->nullable();
             $table->unsignedInteger('id_jenjang')->nullable();
+            $table->unsignedInteger('id_tingkat_kelas')->nullable();
             $table->integer('total_poin')->default(0);
             $table->timestamps();
         });
@@ -34,6 +35,14 @@ class ModulQuizIntegrationTest extends TestCase
         Schema::create('jenjang', function (Blueprint $table) {
             $table->increments('id_jenjang');
             $table->string('nama_tipe');
+        });
+        Schema::create('tingkat_kelas', function (Blueprint $table) {
+            $table->increments('id_tingkat');
+            $table->unsignedInteger('id_jenjang');
+            $table->string('nama');
+            $table->integer('urutan')->default(1);
+            $table->boolean('aktif')->default(true);
+            $table->timestamps();
         });
 
         Schema::create('tipemodul', function (Blueprint $table) {
@@ -48,6 +57,7 @@ class ModulQuizIntegrationTest extends TestCase
             $table->string('tipe_file', 50)->nullable();
             $table->unsignedInteger('id_tipemodul')->default(1);
             $table->unsignedInteger('id_jenjang');
+            $table->unsignedInteger('id_tingkat_kelas')->nullable();
             $table->unsignedInteger('id_quiz')->nullable();
             $table->string('progressModul')->nullable();
             $table->integer('kkm_quiz')->default(70);
@@ -74,6 +84,15 @@ class ModulQuizIntegrationTest extends TestCase
             $table->timestamps();
         });
 
+        Schema::create('catatan_modul', function (Blueprint $table) {
+            $table->increments('id_catatan');
+            $table->unsignedInteger('id_modul');
+            $table->string('judul');
+            $table->text('isi');
+            $table->integer('urutan')->default(0);
+            $table->timestamps();
+        });
+
         Schema::create('progres_modul_siswa', function (Blueprint $table) {
             $table->increments('id_progres');
             $table->unsignedInteger('id_user');
@@ -96,6 +115,12 @@ class ModulQuizIntegrationTest extends TestCase
             ['id_jenjang' => 2, 'nama_tipe' => 'SMP'],
             ['id_jenjang' => 3, 'nama_tipe' => 'SMA'],
         ]);
+        \Illuminate\Support\Facades\DB::table('tingkat_kelas')->insert([
+            ['id_tingkat' => 1, 'id_jenjang' => 1, 'nama' => 'Kelas 1', 'urutan' => 1, 'aktif' => true],
+            ['id_tingkat' => 4, 'id_jenjang' => 1, 'nama' => 'Kelas 2', 'urutan' => 2, 'aktif' => true],
+            ['id_tingkat' => 2, 'id_jenjang' => 2, 'nama' => 'Kelas 7', 'urutan' => 7, 'aktif' => true],
+            ['id_tingkat' => 3, 'id_jenjang' => 3, 'nama' => 'Kelas 10', 'urutan' => 10, 'aktif' => true],
+        ]);
 
         \Illuminate\Support\Facades\DB::table('tipemodul')->insert([
             ['id_tipemodul' => 1, 'nama_tipe' => 'Video'],
@@ -108,7 +133,9 @@ class ModulQuizIntegrationTest extends TestCase
         Schema::dropIfExists('progres_modul_siswa');
         Schema::dropIfExists('modul_soal_pilihan');
         Schema::dropIfExists('modul_soal');
+        Schema::dropIfExists('catatan_modul');
         Schema::dropIfExists('modul');
+        Schema::dropIfExists('tingkat_kelas');
         Schema::dropIfExists('tipemodul');
         Schema::dropIfExists('jenjang');
         Schema::dropIfExists('user');
@@ -125,6 +152,7 @@ class ModulQuizIntegrationTest extends TestCase
             'action_type' => 'publish',
             'judul_modul' => 'Matematika Aljabar Dasar',
             'id_jenjang' => 2,
+            'id_tingkat_kelas' => 2,
             'id_tipemodul' => 1,
             'file_link' => 'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
             'poin_modul' => 80,
@@ -176,6 +204,42 @@ class ModulQuizIntegrationTest extends TestCase
         $this->assertSame('3', $kunci1->teks_pilihan);
     }
 
+    public function test_module_rejects_a_grade_from_another_jenjang(): void
+    {
+        $this->actingAs($this->makeAdmin());
+
+        $this->from(route('admin.modul.create'))
+            ->post(route('admin.modul.store'), [
+                'action_type' => 'draft',
+                'judul_modul' => 'Modul Dengan Kelas Tidak Cocok',
+                'id_jenjang' => 1,
+                'id_tingkat_kelas' => 2,
+                'id_tipemodul' => 1,
+                'file_link' => 'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
+            ])
+            ->assertRedirect(route('admin.modul.create'))
+            ->assertSessionHasErrors('id_tingkat_kelas');
+    }
+
+    public function test_student_cannot_open_or_submit_a_module_for_another_class(): void
+    {
+        $student = $this->makeSiswa(1, 0);
+        $this->actingAs($student);
+        $module = Modul::create([
+            'judul_modul' => 'Modul Kelas 2',
+            'id_jenjang' => 1,
+            'id_tingkat_kelas' => 4,
+            'id_tipemodul' => 1,
+            'progressModul' => 'Tersedia',
+        ]);
+
+        $this->get(route('siswa.modul.materi', $module->id_modul))
+            ->assertRedirect(route('siswa.modul'))
+            ->assertSessionHasErrors('modul');
+        $this->post(route('siswa.modul.kuis_submit', $module->id_modul))
+            ->assertForbidden();
+    }
+
     public function test_admin_dapat_memperbarui_soal_kuis_modul(): void
     {
         $admin = $this->makeAdmin();
@@ -184,6 +248,7 @@ class ModulQuizIntegrationTest extends TestCase
         $modul = Modul::create([
             'judul_modul' => 'IPA Tata Surya',
             'id_jenjang' => 1,
+            'id_tingkat_kelas' => 1,
             'id_tipemodul' => 1,
             'progressModul' => 'Tersedia',
             'poin_modul' => 50,
@@ -194,6 +259,7 @@ class ModulQuizIntegrationTest extends TestCase
             'action_type' => 'publish',
             'judul_modul' => 'IPA Tata Surya Revisi',
             'id_jenjang' => 1,
+            'id_tingkat_kelas' => 1,
             'id_tipemodul' => 1,
             'file_link' => 'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
             'poin_modul' => 100,
@@ -418,6 +484,7 @@ class ModulQuizIntegrationTest extends TestCase
             'password' => bcrypt('password123'),
             'id_tipeuser' => 3,
             'id_jenjang' => $jenjang,
+            'id_tingkat_kelas' => $jenjang === 1 ? 1 : 2,
             'total_poin' => $initialPoin,
         ]);
     }

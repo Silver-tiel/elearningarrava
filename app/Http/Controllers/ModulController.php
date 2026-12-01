@@ -18,6 +18,7 @@ use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
 class ModulController extends Controller
@@ -29,6 +30,17 @@ class ModulController extends Controller
         }
 
         return User::where('id_tipeuser', 2)->orderBy('nama')->get();
+    }
+
+    private function studentCanAccessModule(User $student, Modul $module): bool
+    {
+        if ($module->id_jenjang !== null
+            && (int) $module->id_jenjang !== (int) $student->id_jenjang) {
+            return false;
+        }
+
+        return $module->id_tingkat_kelas === null
+            || (int) $module->id_tingkat_kelas === (int) $student->id_tingkat_kelas;
     }
 
     private function resolvePembuatIdForStore(Request $request): ?int
@@ -160,6 +172,35 @@ class ModulController extends Controller
         }
     }
 
+    private function validateLinkedQuizScope(?int $quizId, int $idJenjang, int $idTingkatKelas): void
+    {
+        if (!$quizId) {
+            return;
+        }
+
+        $quiz = Quiz::find($quizId);
+        if (!$quiz) {
+            throw ValidationException::withMessages([
+                'id_quiz' => 'Kuis yang dipilih tidak ditemukan.',
+            ]);
+        }
+        if ($quiz->isDungeon()) {
+            throw ValidationException::withMessages([
+                'id_quiz' => 'Kuis bertipe Dungeon tidak dapat dikaitkan dengan modul pembelajaran.',
+            ]);
+        }
+        if ($quiz->id_jenjang !== null && (int) $quiz->id_jenjang !== $idJenjang) {
+            throw ValidationException::withMessages([
+                'id_quiz' => 'Jenjang kuis harus sama dengan jenjang modul.',
+            ]);
+        }
+        if ($quiz->id_tingkat_kelas !== null && (int) $quiz->id_tingkat_kelas !== $idTingkatKelas) {
+            throw ValidationException::withMessages([
+                'id_quiz' => 'Tingkat kelas kuis harus sama dengan tingkat kelas modul.',
+            ]);
+        }
+    }
+
     // Menampilkan daftar seluruh modul dengan relasinya, filter, dan sortir
     public function index(Request $request)
     {
@@ -172,6 +213,9 @@ class ModulController extends Controller
         $hasPembuat = Schema::hasColumn('modul', 'id_pembuat');
 
         $relations = ['tipeModul', 'jenjang', 'quiz'];
+        if (Schema::hasTable('tingkat_kelas')) {
+            $relations[] = 'tingkatKelas';
+        }
         if ($hasMapel) {
             $relations[] = 'mapel';
         }
@@ -211,6 +255,11 @@ class ModulController extends Controller
         $jenjangFilter = $request->query('jenjang', 'all');
         if ($jenjangFilter !== 'all' && is_numeric($jenjangFilter)) {
             $query->where('id_jenjang', (int) $jenjangFilter);
+        }
+
+        $tingkatKelasFilter = $request->query('tingkat_kelas', 'all');
+        if ($tingkatKelasFilter !== 'all' && is_numeric($tingkatKelasFilter)) {
+            $query->where('id_tingkat_kelas', (int) $tingkatKelasFilter);
         }
 
         // Filter Tipe Modul
@@ -277,6 +326,9 @@ class ModulController extends Controller
         $masterMapel = Schema::hasTable('mapel')
             ? \App\Models\Mapel::orderBy('nama_mapel')->get()
             : collect();
+        $masterTingkatKelas = Schema::hasTable('tingkat_kelas')
+            ? \App\Models\TingkatKelas::with('jenjang')->where('aktif', true)->orderBy('urutan')->get()
+            : collect();
 
         return view('admin.modul.index', compact(
             'moduls',
@@ -285,13 +337,15 @@ class ModulController extends Controller
             'totalDraft',
             'statusFilter',
             'jenjangFilter',
+            'tingkatKelasFilter',
             'tipeFilter',
             'mapelFilter',
             'search',
             'sort',
             'masterJenjang',
             'masterTipe',
-            'masterMapel'
+            'masterMapel',
+            'masterTingkatKelas'
         ));
     }
 
@@ -329,7 +383,11 @@ class ModulController extends Controller
         $rules = [
             'judul_modul' => ['required', 'string', 'max:255', 'regex:/^[\pL\pN .-]+$/u', 'unique:modul,judul_modul'],
             'id_jenjang' => 'required|integer|exists:jenjang,id_jenjang',
-            'id_tingkat_kelas' => 'nullable|integer',
+            'id_tingkat_kelas' => [
+                'required',
+                'integer',
+                Rule::exists('tingkat_kelas', 'id_tingkat')->where('id_jenjang', $request->input('id_jenjang')),
+            ],
             'id_mapel' => 'nullable|integer',
             'id_pembuat' => Schema::hasTable('user') ? 'nullable|integer|exists:user,id_user' : 'nullable|integer',
             'id_tipemodul' => $isDraft ? 'nullable|integer' : 'required|integer|exists:tipemodul,id_tipemodul',
@@ -388,6 +446,11 @@ class ModulController extends Controller
                 ]);
             }
         }
+        $this->validateLinkedQuizScope(
+            !empty($validated['id_quiz']) ? (int) $validated['id_quiz'] : null,
+            (int) $validated['id_jenjang'],
+            (int) $validated['id_tingkat_kelas']
+        );
 
         $pathFile = null;
         $tipeFile = null;
@@ -453,7 +516,14 @@ class ModulController extends Controller
             $siswa = User::where('id_tipeuser', 3)
                 ->whereIn('id_user', \App\Models\OrangtuaSiswa::where('id_orangtua', $request->user()->id_user)->select('id_siswa'))
                 ->when($request->filled('siswa_id'), fn ($query) => $query->where('id_user', $request->input('siswa_id')))
-                ->where('id_jenjang', $modul->id_jenjang)
+                ->where(function ($query) use ($modul) {
+                    if ($modul->id_jenjang === null) {
+                        $query->whereNull('id_jenjang');
+                    } else {
+                        $query->where('id_jenjang', $modul->id_jenjang);
+                    }
+                })
+                ->when($modul->id_tingkat_kelas !== null, fn ($query) => $query->where('id_tingkat_kelas', $modul->id_tingkat_kelas))
                 ->first();
 
             abort_unless($siswa && $modul->isPublished(), 403, 'Modul ini tidak tersedia untuk anak Anda.');
@@ -466,6 +536,10 @@ class ModulController extends Controller
             return redirect()->route('siswa.modul')->withErrors([
                 'modul' => 'Modul ini masih dalam bentuk draf dan belum tersedia untuk dipelajari.',
             ]);
+        }
+
+        if ($request->user()->isSiswa() && !$this->studentCanAccessModule($request->user(), $modul)) {
+            abort(403, 'Modul ini tidak tersedia untuk jenjang atau tingkat kelas Anda.');
         }
 
         if (in_array((int) $request->user()->id_tipeuser, [1, 2], true)) {
@@ -507,7 +581,11 @@ class ModulController extends Controller
         $rules = [
             'judul_modul' => ['required', 'string', 'max:255', 'regex:/^[\pL\pN .-]+$/u', 'unique:modul,judul_modul,' . $module->id_modul . ',id_modul'],
             'id_jenjang' => 'required|integer|exists:jenjang,id_jenjang',
-            'id_tingkat_kelas' => 'nullable|integer',
+            'id_tingkat_kelas' => [
+                'required',
+                'integer',
+                Rule::exists('tingkat_kelas', 'id_tingkat')->where('id_jenjang', $request->input('id_jenjang')),
+            ],
             'id_mapel' => 'nullable|integer',
             'id_pembuat' => Schema::hasTable('user') ? 'nullable|integer|exists:user,id_user' : 'nullable|integer',
             'id_tipemodul' => $isDraft ? 'nullable|integer' : 'required|integer|exists:tipemodul,id_tipemodul',
@@ -570,6 +648,11 @@ class ModulController extends Controller
                 ]);
             }
         }
+        $this->validateLinkedQuizScope(
+            !empty($validated['id_quiz']) ? (int) $validated['id_quiz'] : null,
+            (int) $validated['id_jenjang'],
+            (int) $validated['id_tingkat_kelas']
+        );
 
         $pathFile = $module->file_materi;
         $tipeFile = $module->tipe_file;
@@ -840,17 +923,27 @@ class ModulController extends Controller
         // Filter jenjang: utamakan request jika ada, jika siswa default ke jenjangnya sendiri
         if ($request->filled('jenjang') && $request->jenjang !== 'all' && $request->jenjang !== '0') {
             $query->where('id_jenjang', $request->jenjang);
-        } elseif ($user && $user->isSiswa() && $user->id_jenjang && !$request->has('jenjang')) {
-            $query->where('id_jenjang', $user->id_jenjang);
+        }
+
+        if ($user && $user->isSiswa()) {
+            $query->where(function ($sub) use ($user) {
+                if ($user->id_jenjang) {
+                    $sub->whereNull('id_jenjang')->orWhere('id_jenjang', $user->id_jenjang);
+                } else {
+                    $sub->whereNull('id_jenjang');
+                }
+            });
         }
 
         // Filter tingkat kelas: utamakan request jika ada, jika siswa default ke kelasnya atau konten umum sejenjang
         if ($request->filled('tingkat_kelas') && $request->tingkat_kelas !== 'all' && $request->tingkat_kelas !== '0') {
             $query->where('id_tingkat_kelas', $request->tingkat_kelas);
-        } elseif ($user && $user->isSiswa() && $user->id_tingkat_kelas && !$request->has('tingkat_kelas')) {
+        }
+
+        if ($user && $user->isSiswa()) {
             $query->where(function ($sub) use ($user) {
                 $sub->whereNull('id_tingkat_kelas')
-                    ->orWhere('id_tingkat_kelas', $user->id_tingkat_kelas);
+                    ->when($user->id_tingkat_kelas, fn ($grade) => $grade->orWhere('id_tingkat_kelas', $user->id_tingkat_kelas));
             });
         }
 
@@ -908,16 +1001,16 @@ class ModulController extends Controller
         }
 
         $user = $request->user();
-        if ($user && $user->isSiswa() && $user->id_jenjang && $modul->id_jenjang && (int)$modul->id_jenjang !== (int)$user->id_jenjang) {
+        if ($user && $user->isSiswa() && !$this->studentCanAccessModule($user, $modul)) {
             return response()->json([
                 'success' => false,
-                'message' => 'Materi modul ini tidak tersedia untuk jenjang Anda.',
+                'message' => 'Materi modul ini tidak tersedia untuk jenjang atau tingkat kelas Anda.',
             ], 403);
         }
-        if ($user && $user->isSiswa() && $user->id_tingkat_kelas && $modul->id_tingkat_kelas && (int)$modul->id_tingkat_kelas !== (int)$user->id_tingkat_kelas) {
+        if ($user && $user->isSiswa() && $modul->isDraft()) {
             return response()->json([
                 'success' => false,
-                'message' => 'Materi modul ini tidak tersedia untuk tingkat kelas Anda.',
+                'message' => 'Modul ini masih dalam bentuk draf dan belum tersedia.',
             ], 403);
         }
 
@@ -1077,7 +1170,12 @@ class ModulController extends Controller
             'judul_modul' => ['required', 'string', 'max:255', 'regex:/^[\pL\pN .-]+$/u'],
             'id_tipemodul' => 'required|integer',
             'id_jenjang' => 'required|integer',
-            'id_tingkat_kelas' => 'nullable|integer',
+            'id_tingkat_kelas' => [
+                'required',
+                'integer',
+                Rule::exists('tingkat_kelas', 'id_tingkat')->where('id_jenjang', $request->input('id_jenjang')),
+            ],
+            'id_quiz' => 'nullable|integer|exists:quiz,id_quiz',
             'id_mapel' => 'nullable|integer',
             'file_upload' => 'nullable|file|mimes:pdf|max:2048',
             'file_link' => 'nullable|url',
@@ -1096,6 +1194,11 @@ class ModulController extends Controller
                 ], 422);
             }
         }
+        $this->validateLinkedQuizScope(
+            $request->filled('id_quiz') ? (int) $request->input('id_quiz') : null,
+            (int) $request->input('id_jenjang'),
+            (int) $request->input('id_tingkat_kelas')
+        );
 
         $pathFile = null;
         $tipeFile = null;
@@ -1167,7 +1270,12 @@ class ModulController extends Controller
             'judul_modul' => ['required', 'string', 'max:255', 'regex:/^[\pL\pN .-]+$/u'],
             'id_tipemodul' => 'required|integer',
             'id_jenjang' => 'required|integer',
-            'id_tingkat_kelas' => 'nullable|integer',
+            'id_tingkat_kelas' => [
+                'required',
+                'integer',
+                Rule::exists('tingkat_kelas', 'id_tingkat')->where('id_jenjang', $request->input('id_jenjang')),
+            ],
+            'id_quiz' => 'nullable|integer|exists:quiz,id_quiz',
             'id_mapel' => 'nullable|integer',
             'file_upload' => 'nullable|file|mimes:pdf|max:2048',
             'file_link' => 'nullable|url',
@@ -1186,6 +1294,11 @@ class ModulController extends Controller
                 ], 422);
             }
         }
+        $this->validateLinkedQuizScope(
+            $request->filled('id_quiz') ? (int) $request->input('id_quiz') : null,
+            (int) $request->input('id_jenjang'),
+            (int) $request->input('id_tingkat_kelas')
+        );
 
         $pathFile = $module->file_materi;
         $tipeFile = $module->tipe_file;

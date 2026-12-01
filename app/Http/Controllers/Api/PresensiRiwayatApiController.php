@@ -3,7 +3,6 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
-use App\Models\Kelas;
 use App\Models\SesiPresensi;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -15,7 +14,7 @@ use Illuminate\Support\Facades\Gate;
  *
  * Query: rentang = minggu (default; Senin s.d. kemarin) | bulan (30 hari terakhir)
  *        hari    = 1..7 (Senin..Minggu), kosong = semua hari
- * Guru hanya melihat sesi kelas yang ia ampu; admin melihat semua.
+ * Guru hanya melihat sesi miliknya; admin melihat semua.
  */
 class PresensiRiwayatApiController extends Controller
 {
@@ -24,12 +23,6 @@ class PresensiRiwayatApiController extends Controller
         Gate::authorize('viewAny', SesiPresensi::class);
 
         $user = $request->user();
-
-        $kelasQuery = Kelas::query();
-        if ($user->isGuru()) {
-            $kelasQuery->whereIn('id_kelas', $user->kelasDiampu()->pluck('kelas.id_kelas'));
-        }
-        $idKelas = $kelasQuery->pluck('id_kelas');
 
         $rentang = $request->query('rentang') === 'bulan' ? 'bulan' : 'minggu';
         $hari = (int) $request->query('hari');
@@ -40,11 +33,22 @@ class PresensiRiwayatApiController extends Controller
             ? now()->subDays(30)->toDateString()
             : now()->startOfWeek(Carbon::MONDAY)->toDateString();
 
-        $sesi = SesiPresensi::with('kelas.jenjang')
-            ->withCount('presensi')
-            ->whereIn('id_kelas', $idKelas)
+        $sesiQuery = SesiPresensi::with(['jenjang', 'tingkatKelas', 'mapel'])
+            ->withCount([
+                'presensiSiswa as total_siswa',
+                'presensiSiswa as hadir_count' => fn ($query) => $query->where('status', 'hadir'),
+            ])
             ->whereDate('tanggal', '>=', $mulai)
             ->whereDate('tanggal', '<', $hariIni)
+            ->whereNotNull('id_jenjang')
+            ->whereNotNull('id_tingkat_kelas')
+            ->whereNotNull('id_mapel');
+
+        if ($user->isGuru()) {
+            $sesiQuery->where('id_guru', $user->id_user);
+        }
+
+        $sesi = $sesiQuery
             ->orderByDesc('tanggal')
             ->orderByDesc('id_sesi')
             ->limit(300)
@@ -63,10 +67,12 @@ class PresensiRiwayatApiController extends Controller
                     'id_sesi' => (int) $s->id_sesi,
                     'judul' => $s->judul,
                     'status' => $s->statusTampil(),
-                    'presensi_count' => (int) $s->presensi_count,
+                    'presensi_count' => (int) $s->hadir_count,
+                    'total_siswa' => (int) $s->total_siswa,
+                    'mapel' => $s->mapel?->nama_mapel,
                     'kelas' => [
-                        'nama' => $s->kelas->nama,
-                        'jenjang' => $s->kelas->jenjang?->nama_jenjang,
+                        'nama' => $s->tingkatKelas?->nama,
+                        'jenjang' => $s->jenjang?->nama_tipe,
                     ],
                 ])->values(),
             ])

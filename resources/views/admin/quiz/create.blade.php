@@ -487,13 +487,12 @@
                                     <svg class="w-3.5 h-3.5 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4"/>
                                     </svg>
-                                    Tingkat Kelas
+                                    Tingkat Kelas <span class="text-red-500 font-extrabold">*</span>
                                 </span>
-                                <span class="text-[10px] text-blue-500 font-normal">Opsional (Semua Kelas)</span>
                             </label>
-                            <select name="id_tingkat_kelas" id="select-tingkat-kelas"
+                            <select name="id_tingkat_kelas" id="select-tingkat-kelas" required
                                 class="w-full bg-white border border-blue-200 rounded-lg px-3 py-2 text-xs font-bold text-blue-950 focus:ring-2 focus:ring-blue-500">
-                                <option value="">-- Semua Kelas (Umum Sejenjang) --</option>
+                                <option value="" disabled @selected(!old('id_tingkat_kelas', $quiz->id_tingkat_kelas ?? null))>-- Pilih Tingkat Kelas --</option>
                                 @if(isset($tingkatKelasList) && count($tingkatKelasList) > 0)
                                     @foreach($tingkatKelasList as $tk)
                                         <option value="{{ $tk->id_tingkat }}"
@@ -504,6 +503,9 @@
                                     @endforeach
                                 @endif
                             </select>
+                            @if(isset($quiz) && !$quiz->id_tingkat_kelas)
+                                <p class="mt-1 text-[10px] font-semibold text-amber-700">Kuis lama ini belum memiliki tingkat kelas. Pilih kelas yang sesuai sebelum menyimpan.</p>
+                            @endif
                         </div>
 
                         {{-- 1.2 MATA PELAJARAN (MAPEL) --}}

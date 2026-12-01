@@ -40,6 +40,11 @@
                     ?
                 </div>
                 <h2 class="mt-4 text-[16px] font-bold text-[#172033]">{{ $quiz->judul }}</h2>
+                <span class="mt-2 inline-flex rounded-full border border-indigo-100 bg-indigo-50 px-2.5 py-1 text-[10px] font-bold text-indigo-700">
+                    {{ $quiz->id_tingkat_kelas && $quiz->tingkatKelas
+                        ? ($quiz->jenjang->nama_tipe ?? $quiz->jenjang->nama_jenjang ?? 'Jenjang') . ' • ' . $quiz->tingkatKelas->nama
+                        : 'Semua kelas / belum diatur' }}
+                </span>
                 <p class="mt-2 text-[13px] text-[#718098]">
                     {{ $quiz->tingkatQuiz->nama_tingkat ?? 'Tingkat umum' }}
                 </p>

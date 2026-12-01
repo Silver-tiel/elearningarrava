@@ -193,6 +193,33 @@
                 </div>
             </div>
 
+            <div>
+                <label for="id_tingkat_kelas" class="auth-label">
+                    Tingkat Kelas <span class="text-red-500">*</span>
+                </label>
+                <select
+                    id="id_tingkat_kelas"
+                    name="id_tingkat_kelas"
+                    required
+                    class="auth-field">
+                    <option value="">Pilih tingkat kelas</option>
+                    @foreach ($jenjang as $tipe_jenjang)
+                        @foreach ($tipe_jenjang->tingkatKelas as $tingkat_kelas)
+                            <option
+                                value="{{ $tingkat_kelas->id_tingkat }}"
+                                data-jenjang="{{ $tipe_jenjang->id_jenjang }}"
+                                {{ old('id_tingkat_kelas') == $tingkat_kelas->id_tingkat ? 'selected' : '' }}>
+                                {{ $tingkat_kelas->nama }}
+                            </option>
+                        @endforeach
+                    @endforeach
+                </select>
+                <p id="err_id_tingkat_kelas" class="client-err mt-1 text-[10px] font-semibold text-[#C52D2D] hidden"></p>
+                @error('id_tingkat_kelas')
+                <p class="server-err mt-1 text-[10px] font-semibold text-[#C52D2D]">{{ $message }}</p>
+                @enderror
+            </div>
+
             {{-- Nomor Handphone Siswa --}}
             <div>
                 <label for="nomor_handphone" class="auth-label">
@@ -516,13 +543,30 @@
         }
 
         // Hapus highlight error saat input diisi
-        ['nama', 'email', 'nisn', 'id_jenjang', 'nomor_handphone', 'password', 'password_confirmation', 'nama_orangtua', 'email_orangtua', 'nomor_hp_orangtua', 'password_orangtua'].forEach(id => {
+        ['nama', 'email', 'nisn', 'id_jenjang', 'id_tingkat_kelas', 'nomor_handphone', 'password', 'password_confirmation', 'nama_orangtua', 'email_orangtua', 'nomor_hp_orangtua', 'password_orangtua'].forEach(id => {
             const el = document.getElementById(id);
             if (el) {
                 el.addEventListener('input', () => clearClientError(id));
                 el.addEventListener('change', () => clearClientError(id));
             }
         });
+
+        const jenjangSelect = document.getElementById('id_jenjang');
+        const tingkatKelasSelect = document.getElementById('id_tingkat_kelas');
+
+        function filterTingkatKelas(reset = false) {
+            if (!jenjangSelect || !tingkatKelasSelect) return;
+            if (reset) tingkatKelasSelect.value = '';
+            Array.from(tingkatKelasSelect.options).forEach(option => {
+                if (!option.value) return;
+                const visible = option.dataset.jenjang === jenjangSelect.value;
+                option.hidden = !visible;
+                option.disabled = !visible;
+            });
+        }
+
+        jenjangSelect?.addEventListener('change', () => filterTingkatKelas(true));
+        filterTingkatKelas();
 
         // Validasi client-side untuk Langkah 1
         function validateStep1() {
@@ -586,7 +630,17 @@
                 clearClientError('id_jenjang');
             }
 
-            // 5. Nomor HP Siswa
+            // 5. Tingkat Kelas
+            const idTingkatKelas = tingkatKelasSelect?.value || '';
+            if (!idTingkatKelas) {
+                setClientError('id_tingkat_kelas', 'Pilih tingkat kelas sesuai jenjang.');
+                isValid = false;
+                if (!firstInvalidEl) firstInvalidEl = tingkatKelasSelect;
+            } else {
+                clearClientError('id_tingkat_kelas');
+            }
+
+            // 6. Nomor HP Siswa
             const noHp = (document.getElementById('nomor_handphone')?.value || '').trim();
             if (!noHp) {
                 setClientError('nomor_handphone', 'Nomor handphone siswa wajib diisi.');
@@ -600,7 +654,7 @@
                 clearClientError('nomor_handphone');
             }
 
-            // 6. Password Siswa
+            // 7. Password Siswa
             const password = document.getElementById('password')?.value || '';
             const passwordConfirmation = document.getElementById('password_confirmation')?.value || '';
             if (!password) {

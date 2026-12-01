@@ -877,7 +877,7 @@
         <div class="mb-4 flex flex-col gap-4 rounded-2xl border border-blue-100 bg-blue-50/60 p-4 md:flex-row md:items-end md:justify-between">
             <div class="space-y-3">
                 <div>
-                    <h2 class="text-sm font-bold text-slate-800">Ubah jenjang siswa secara massal</h2>
+                    <h2 class="text-sm font-bold text-slate-800">Ubah jenjang dan tingkat kelas siswa secara massal</h2>
                     <p class="mt-1 text-xs text-slate-500">
                         Pilih siswa pada halaman ini, atau terapkan ke semua {{ $filteredStudentCount }} siswa yang cocok dengan filter.
                     </p>
@@ -899,11 +899,23 @@
                         @endforeach
                     </select>
                 </label>
+                <label class="text-xs font-medium text-slate-600">
+                    Tingkat kelas tujuan
+                    <select id="bulk-tingkat-select" name="id_tingkat_kelas" required disabled
+                        class="mt-1 block w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500">
+                        <option value="">Pilih tingkat kelas</option>
+                        @foreach ($tingkatKelasList as $tingkatKelas)
+                        <option value="{{ $tingkatKelas->id_tingkat }}" data-jenjang="{{ $tingkatKelas->id_jenjang }}">
+                            {{ $tingkatKelas->nama }}
+                        </option>
+                        @endforeach
+                    </select>
+                </label>
                 <div>
                     <p id="bulk-selection-count" class="mb-1 text-xs text-slate-500">Pilih siswa terlebih dahulu</p>
                     <button id="bulk-jenjang-submit" type="submit" disabled
                         class="rounded-xl bg-blue-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50">
-                        Ubah jenjang
+                        Ubah kelas
                     </button>
                 </div>
             </div>
@@ -1971,6 +1983,7 @@
     const allFilteredCheckbox = document.getElementById('all-filtered-checkbox');
     const allFilteredInput = document.getElementById('all-filtered-input');
     const bulkJenjangSelect = document.getElementById('bulk-jenjang-select');
+    const bulkTingkatSelect = document.getElementById('bulk-tingkat-select');
     const bulkJenjangSubmit = document.getElementById('bulk-jenjang-submit');
     const bulkSelectionCount = document.getElementById('bulk-selection-count');
     const studentCheckboxes = Array.from(document.querySelectorAll('[data-student-checkbox]'));
@@ -1980,6 +1993,17 @@
     const confirmBulkJenjang = document.getElementById('confirmBulkJenjang');
     const cancelBulkJenjang = document.getElementById('cancelBulkJenjang');
 
+    function filterBulkTingkatKelas(resetSelection = false) {
+        const jenjangId = bulkJenjangSelect.value;
+        if (resetSelection) bulkTingkatSelect.value = '';
+        Array.from(bulkTingkatSelect.options).forEach(option => {
+            if (!option.value) return;
+            const matchesJenjang = option.dataset.jenjang === jenjangId;
+            option.hidden = !matchesJenjang;
+            option.disabled = !matchesJenjang;
+        });
+    }
+
     function updateBulkJenjangButton() {
         const hasSelection = allFilteredCheckbox.checked || studentCheckboxes.some(checkbox => checkbox.checked);
         const selectedCount = studentCheckboxes.filter(checkbox => checkbox.checked).length;
@@ -1988,9 +2012,11 @@
             `${selectedCount} siswa dipilih`;
 
         bulkJenjangSelect.disabled = !hasSelection;
-        bulkJenjangSubmit.disabled = !hasSelection || !bulkJenjangSelect.value;
+        bulkTingkatSelect.disabled = !hasSelection || !bulkJenjangSelect.value;
+        bulkJenjangSubmit.disabled = !hasSelection || !bulkJenjangSelect.value || !bulkTingkatSelect.value;
         allFilteredInput.value = allFilteredCheckbox.checked ? '1' : '0';
         bulkSelectionCount.textContent = hasSelection ? countLabel : 'Pilih siswa terlebih dahulu';
+        filterBulkTingkatKelas();
     }
 
     studentCheckboxes.forEach(checkbox => {
@@ -2009,7 +2035,12 @@
     });
 
     allFilteredCheckbox.addEventListener('change', updateBulkJenjangButton);
-    bulkJenjangSelect.addEventListener('change', updateBulkJenjangButton);
+    bulkJenjangSelect.addEventListener('change', () => {
+        filterBulkTingkatKelas(true);
+        updateBulkJenjangButton();
+    });
+    bulkTingkatSelect.addEventListener('change', updateBulkJenjangButton);
+    filterBulkTingkatKelas();
 
     bulkForm.addEventListener('submit', event => {
         event.preventDefault();
@@ -2019,13 +2050,13 @@
         const count = applyToAll ? {{ (int) $filteredStudentCount }} :
             studentCheckboxes.filter(checkbox => checkbox.checked).length;
 
-        const destination = bulkJenjangSelect.selectedOptions[0].text;
+        const destination = `${bulkJenjangSelect.selectedOptions[0].text} ${bulkTingkatSelect.selectedOptions[0].text}`;
         const scope = applyToAll ?
             'semua siswa yang sesuai dengan filter' :
             `${count} siswa terpilih`;
 
         bulkJenjangModalDescription.textContent =
-            `Anda akan mengubah jenjang ${scope} menjadi ${destination}. Perubahan ini tidak dapat dibatalkan dari halaman ini.`;
+            `Anda akan mengubah kelas ${scope} menjadi ${destination}. Perubahan ini tidak dapat dibatalkan dari halaman ini.`;
 
         bulkJenjangModal.classList.remove('hidden');
     });

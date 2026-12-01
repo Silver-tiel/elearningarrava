@@ -2,9 +2,8 @@
 
 namespace App\Services;
 
-use App\Models\Kelas;
 use App\Models\OrangtuaSiswa;
-use App\Models\Presensi;
+use App\Models\PresensiSiswa;
 use App\Models\SesiPresensi;
 use App\Models\User;
 use Illuminate\Support\Facades\Schema;
@@ -12,131 +11,110 @@ use Illuminate\Support\Facades\Schema;
 class NotifikasiPresensiService
 {
     /**
-     * Mengambil daftar notifikasi presensi untuk Siswa.
-     * 1. Menandakan absen: Kelas aktif hari ini dan siswa belum absen.
-     * 2. Melewatkan absensi: Sesi presensi dalam 7 hari terakhir yang tidak dihadiri siswa.
+     * Mengambil notifikasi presensi hari ini dan presensi terlewat untuk Siswa.
      *
-     * @param User $siswa
      * @return array<int, array<string, mixed>>
      */
     public static function untukSiswa(User $siswa): array
     {
-        if (!Schema::hasTable('kelas') || !Schema::hasTable('sesi_presensi') || !Schema::hasTable('presensi')) {
+        if (! Schema::hasTable('sesi_presensi') || ! Schema::hasTable('presensi_siswa')) {
             return [];
         }
 
         $idJenjang = (int) ($siswa->id_jenjang ?? 0);
-        if ($idJenjang <= 0) {
+        $idTingkatKelas = (int) ($siswa->id_tingkat_kelas ?? 0);
+        if ($idJenjang <= 0 || $idTingkatKelas <= 0) {
             return [];
         }
 
-        $notifikasi = [];
         $today = now();
         $todayStr = $today->toDateString();
+        $relations = ['sesi.jenjang', 'sesi.tingkatKelas', 'sesi.mapel'];
+        $notifications = [];
 
-        // 1. KELAS AKTIF HARI INI (MENANDAKAN ABSEN) - Strict Jenjang Filter
-        $kelasQuery = Kelas::where('aktif', true)
-            ->where('id_jenjang', $idJenjang);
-
-        if ($siswa->id_tingkat_kelas) {
-            $kelasQuery->whereIn('id_kelas', $siswa->kelasDiikuti()->select('kelas.id_kelas'));
-        } elseif (Schema::hasTable('kelas_siswa') && $siswa->kelasDiikuti()->exists()) {
-            $kelasQuery->whereIn('id_kelas', $siswa->kelasDiikuti()->pluck('kelas.id_kelas'));
-        }
-
-        $semuaKelas = $kelasQuery->get();
-        $kelasHariIni = $semuaKelas->filter(fn (Kelas $k) => $k->aktifPadaTanggal($today));
-
-        foreach ($kelasHariIni as $kelas) {
-            $sesiHariIni = SesiPresensi::where('id_kelas', $kelas->id_kelas)
-                ->whereDate('tanggal', $todayStr)
-                ->first();
-
-            $sudahAbsen = false;
-            if ($sesiHariIni) {
-                $presensi = Presensi::where('id_sesi', $sesiHariIni->id_sesi)
-                    ->where('id_siswa', $siswa->id_user)
-                    ->first();
-
-                if ($presensi && in_array($presensi->status, ['hadir', 'terlambat'], true)) {
-                    $sudahAbsen = true;
-                }
-            }
-
-            if (!$sudahAbsen) {
-                $jamBatasInfo = $kelas->jam_batas ? " sebelum jam {$kelas->jam_batas}" : "";
-                $jenjangLabel = $kelas->jenjang->nama_tipe ?? ($idJenjang == 1 ? 'SD' : ($idJenjang == 2 ? 'SMP' : 'SMA'));
-                $notifikasi[] = [
-                    'id' => 'absen-today-' . $kelas->id_kelas . '-' . $todayStr,
-                    'kategori' => 'hari_ini',
-                    'tipe' => 'info',
-                    'badge' => $jenjangLabel . ' · Hari Ini',
-                    'badge_color' => 'bg-blue-100 text-blue-700 border-blue-200',
-                    'icon' => 'calendar',
-                    'judul' => 'Presensi Kelas Hari Ini',
-                    'pesan' => "Kelas {$kelas->nama} aktif hari ini. Jangan lupa lakukan presensi kehadiran{$jamBatasInfo}!",
-                    'waktu' => 'Hari ini, ' . $today->locale('id')->translatedFormat('d F Y'),
-                    'action_url' => route('siswa.profil'),
-                    'action_label' => 'Buka QR Presensi',
-                ];
-            }
-        }
-
-        // 2. MELEWATKAN ABSENSI (SESI KELAS DALAM 7 HARI TERAKHIR YANG TIDAK DIHADIRI) - Strict Jenjang Filter
-        $tujuhHariLalu = now()->subDays(7)->toDateString();
-
-        $sesiLewat = SesiPresensi::whereHas('kelas', function ($q) use ($idJenjang) {
-                $q->where('id_jenjang', $idJenjang)->where('aktif', true);
+        $todayRows = PresensiSiswa::with($relations)
+            ->where('id_siswa', $siswa->id_user)
+            ->whereIn('status', ['belum_absen', 'alpa'])
+            ->whereHas('sesi', function ($query) use ($idJenjang, $idTingkatKelas, $todayStr) {
+                $query->where('id_jenjang', $idJenjang)
+                    ->where('id_tingkat_kelas', $idTingkatKelas)
+                    ->whereDate('tanggal', $todayStr);
             })
-            ->whereDate('tanggal', '>=', $tujuhHariLalu)
-            ->whereDate('tanggal', '<', $todayStr)
-            ->with(['kelas', 'kelas.jenjang'])
-            ->orderByDesc('tanggal')
             ->get();
 
-        foreach ($sesiLewat as $sesi) {
-            if ($siswa->id_tingkat_kelas || (Schema::hasTable('kelas_siswa') && $siswa->kelasDiikuti()->exists())) {
-                if (!$siswa->kelasDiikuti()->where('kelas.id_kelas', $sesi->id_kelas)->exists()) {
-                    continue;
-                }
+        foreach ($todayRows as $attendance) {
+            $session = $attendance->sesi;
+            if (! $session) {
+                continue;
             }
 
-            $presensi = Presensi::where('id_sesi', $sesi->id_sesi)
-                ->where('id_siswa', $siswa->id_user)
-                ->first();
-
-            if (!$presensi || in_array($presensi->status, ['alpa', 'tidak_hadir'], true)) {
-                $tglFormatted = $sesi->tanggal ? $sesi->tanggal->locale('id')->translatedFormat('l, d F Y') : '-';
-                $jenjangLabel = $sesi->kelas->jenjang->nama_tipe ?? ($idJenjang == 1 ? 'SD' : ($idJenjang == 2 ? 'SMP' : 'SMA'));
-                $notifikasi[] = [
-                    'id' => 'absen-missed-' . $sesi->id_sesi . '-' . $siswa->id_user,
-                    'kategori' => 'terlewat',
-                    'tipe' => 'danger',
-                    'badge' => $jenjangLabel . ' · Terlewat',
-                    'badge_color' => 'bg-rose-100 text-rose-700 border-rose-200',
-                    'icon' => 'alert',
-                    'judul' => 'Melewatkan Presensi',
-                    'pesan' => "Kamu melewatkan presensi kelas {$sesi->kelas->nama} pada {$tglFormatted}.",
-                    'waktu' => $tglFormatted,
-                    'action_url' => route('siswa.profil'),
-                    'action_label' => 'Cek Profil Siswa',
-                ];
-            }
+            $label = static::academicLabel($session);
+            $notYetMarked = $attendance->status === 'belum_absen';
+            $notifications[] = [
+                'id' => 'absen-today-'.$session->id_sesi.'-'.$siswa->id_user,
+                'kategori' => 'hari_ini',
+                'tipe' => $notYetMarked ? 'info' : 'danger',
+                'badge' => $label.($notYetMarked ? ' · Hari Ini' : ' · Belum Hadir'),
+                'badge_color' => $notYetMarked
+                    ? 'bg-blue-100 text-blue-700 border-blue-200'
+                    : 'bg-rose-100 text-rose-700 border-rose-200',
+                'icon' => $notYetMarked ? 'calendar' : 'alert',
+                'judul' => $notYetMarked ? 'Presensi Hari Ini' : 'Presensi Belum Tercatat',
+                'pesan' => $notYetMarked
+                    ? "Jangan lupa melakukan presensi {$label} hari ini."
+                    : "Status presensi {$label} hari ini tercatat alpa.",
+                'waktu' => 'Hari ini, '.$today->locale('id')->translatedFormat('d F Y'),
+                'action_url' => route('siswa.profil'),
+                'action_label' => $notYetMarked ? 'Buka QR Presensi' : 'Cek Presensi',
+            ];
         }
 
-        return $notifikasi;
+        $sevenDaysAgo = $today->copy()->subDays(7)->toDateString();
+        $missedRows = PresensiSiswa::with($relations)
+            ->where('id_siswa', $siswa->id_user)
+            ->whereIn('status', ['alpa', 'belum_absen'])
+            ->whereHas('sesi', function ($query) use ($sevenDaysAgo, $todayStr) {
+                $query->whereDate('tanggal', '>=', $sevenDaysAgo)
+                    ->whereDate('tanggal', '<', $todayStr);
+            })
+            ->get();
+
+        foreach ($missedRows as $attendance) {
+            $session = $attendance->sesi;
+            if (! $session) {
+                continue;
+            }
+
+            $dateLabel = $session->tanggal
+                ? $session->tanggal->locale('id')->translatedFormat('l, d F Y')
+                : '-';
+            $label = static::academicLabel($session);
+            $notifications[] = [
+                'id' => 'absen-missed-'.$session->id_sesi.'-'.$siswa->id_user,
+                'kategori' => 'terlewat',
+                'tipe' => 'danger',
+                'badge' => $label.' · Terlewat',
+                'badge_color' => 'bg-rose-100 text-rose-700 border-rose-200',
+                'icon' => 'alert',
+                'judul' => 'Melewatkan Presensi',
+                'pesan' => "Kamu melewatkan presensi {$label} pada {$dateLabel}.",
+                'waktu' => $dateLabel,
+                'action_url' => route('siswa.profil'),
+                'action_label' => 'Cek Profil Siswa',
+            ];
+        }
+
+        return $notifications;
     }
 
     /**
      * Mengambil daftar notifikasi presensi untuk Orang Tua (memantau semua ananda atau anak spesifik).
      *
-     * @param User $orangtua
-     * @param int|null $targetSiswaId
      * @return array<int, array<string, mixed>>
      */
     public static function untukOrangtua(User $orangtua, ?int $targetSiswaId = null): array
     {
-        if (!Schema::hasTable('kelas') || !Schema::hasTable('sesi_presensi') || !Schema::hasTable('presensi') || !Schema::hasTable('orangtua_siswa')) {
+        if (! Schema::hasTable('orangtua_siswa')) {
             return [];
         }
 
@@ -150,27 +128,26 @@ class NotifikasiPresensiService
         }
 
         $anakList = User::whereIn('id_user', $siswaIds)->get();
-        $semuaNotif = [];
+        $notifications = [];
 
         foreach ($anakList as $anak) {
-            $notifAnak = static::untukSiswa($anak);
-            foreach ($notifAnak as $item) {
-                $namaAnak = $anak->nama;
-                $isHariIni = $item['kategori'] === 'hari_ini';
-
-                $semuaNotif[] = [
-                    'id' => 'ot-' . $anak->id_user . '-' . $item['id'],
+            foreach (static::untukSiswa($anak) as $item) {
+                $isToday = $item['kategori'] === 'hari_ini';
+                $notifications[] = [
+                    'id' => 'ot-'.$anak->id_user.'-'.$item['id'],
                     'anak_id' => $anak->id_user,
-                    'nama_anak' => $namaAnak,
+                    'nama_anak' => $anak->nama,
                     'kategori' => $item['kategori'],
                     'tipe' => $item['tipe'],
-                    'badge' => $namaAnak . ' · ' . $item['badge'],
+                    'badge' => $anak->nama.' · '.$item['badge'],
                     'badge_color' => $item['badge_color'],
                     'icon' => $item['icon'],
-                    'judul' => $isHariIni ? "Jadwal Presensi: {$namaAnak}" : "Presensi Terlewat: {$namaAnak}",
-                    'pesan' => $isHariIni
-                        ? "Hari ini ananda {$namaAnak} memiliki jadwal kelas presensi aktif. Pastikan ananda melakukan presensi kehadiran."
-                        : "Ananda {$namaAnak} melewatkan presensi kelas " . ($item['pesan'] ? preg_replace('/^Kamu melewatkan presensi kelas /', '', $item['pesan']) : '.'),
+                    'judul' => $isToday
+                        ? "Presensi Hari Ini: {$anak->nama}"
+                        : "Presensi Terlewat: {$anak->nama}",
+                    'pesan' => $isToday
+                        ? "Periksa status presensi ananda {$anak->nama} untuk hari ini."
+                        : "Ananda {$anak->nama} melewatkan ".strtolower($item['pesan']),
                     'waktu' => $item['waktu'],
                     'action_url' => route('orangtua.dashboard', ['siswa_id' => $anak->id_user]),
                     'action_label' => 'Pantau Ananda',
@@ -178,6 +155,15 @@ class NotifikasiPresensiService
             }
         }
 
-        return $semuaNotif;
+        return $notifications;
+    }
+
+    private static function academicLabel(SesiPresensi $session): string
+    {
+        return collect([
+            $session->jenjang?->nama_tipe,
+            $session->tingkatKelas?->nama,
+            $session->mapel?->nama_mapel,
+        ])->filter()->implode(' · ') ?: 'Presensi';
     }
 }

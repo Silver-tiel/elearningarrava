@@ -2,14 +2,13 @@
 
 namespace Tests\Feature;
 
-use Tests\TestCase;
 use App\Models\Quiz;
 use App\Models\Soal;
-use App\Models\PilihanSoal;
 use Database\Seeders\MasterDataSeeder;
 use Database\Seeders\QuizSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Tests\TestCase;
 
 class QuizKomprehensifSeederTest extends TestCase
 {
@@ -27,7 +26,7 @@ class QuizKomprehensifSeederTest extends TestCase
             $availableJenjangIds = $mapel->id_jenjang === null
                 ? array_values(array_filter(
                     $jenjangIds,
-                    fn (int $id) => !($id === 3 && in_array((int) $mapel->id_mapel, [4, 5], true))
+                    fn (int $id) => ! ($id === 3 && in_array((int) $mapel->id_mapel, [4, 5], true))
                 ))
                 : [(int) $mapel->id_jenjang];
 
@@ -36,6 +35,14 @@ class QuizKomprehensifSeederTest extends TestCase
 
         // Jumlah kuis mengikuti mapel dan jenjang yang tersedia di MasterDataSeeder.
         $this->assertSame($expectedQuizCount, Quiz::count(), 'Setiap kombinasi mapel dan jenjang harus memiliki 10 kuis');
+        $this->assertSame(0, Quiz::whereNull('id_tingkat_kelas')->count(), 'Semua kuis contoh harus terhubung ke tingkat kelas');
+
+        $invalidGradeScopes = DB::table('quiz')
+            ->leftJoin('tingkat_kelas', 'tingkat_kelas.id_tingkat', '=', 'quiz.id_tingkat_kelas')
+            ->whereNull('tingkat_kelas.id_tingkat')
+            ->orWhereColumn('quiz.id_jenjang', '!=', 'tingkat_kelas.id_jenjang')
+            ->count();
+        $this->assertSame(0, $invalidGradeScopes, 'Tingkat kelas setiap kuis harus sesuai dengan jenjangnya');
 
         foreach ($mapels as $mapel) {
             if ($mapel->id_jenjang === null) {
@@ -57,6 +64,13 @@ class QuizKomprehensifSeederTest extends TestCase
                     );
                 }
             }
+        }
+        foreach ($jenjangIds as $jenjangId) {
+            $this->assertGreaterThan(
+                1,
+                Quiz::where('id_jenjang', $jenjangId)->distinct()->count('id_tingkat_kelas'),
+                "Kuis jenjang {$jenjangId} harus tersebar ke beberapa tingkat kelas"
+            );
         }
 
         // 2. Verifikasi cakupan Jenjang: SD (1), SMP (2), SMA (3)
@@ -104,7 +118,7 @@ class QuizKomprehensifSeederTest extends TestCase
             $pilihan = $sbs->pilihanSoal;
             $this->assertCount(2, $pilihan, "Soal Benar/Salah ID {$sbs->id_soal} harus punya 2 pilihan jawaban");
             $this->assertSame(1, $pilihan->where('is_correct', true)->count(), "Soal Benar/Salah ID {$sbs->id_soal} harus punya tepat 1 pilihan benar");
-            $this->assertContains($sbs->jawaban_benar, ['A', 'B'], "Kunci Benar/Salah harus A atau B");
+            $this->assertContains($sbs->jawaban_benar, ['A', 'B'], 'Kunci Benar/Salah harus A atau B');
         }
 
         // Verifikasi Isian Singkat: TIDAK memiliki pilihan_soal, kunci ada di jawaban_benar
@@ -120,4 +134,3 @@ class QuizKomprehensifSeederTest extends TestCase
         $this->assertSame($soalCountBefore, Soal::count(), 'Jumlah soal harus tetap sama (idempotent)');
     }
 }
-

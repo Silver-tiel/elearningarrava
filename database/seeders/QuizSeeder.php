@@ -5,10 +5,12 @@ namespace Database\Seeders;
 use App\Models\PilihanSoal;
 use App\Models\Quiz;
 use App\Models\Soal;
+use App\Models\TingkatKelas;
 use App\Models\User;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use RuntimeException;
 
 class QuizSeeder extends Seeder
 {
@@ -16,6 +18,12 @@ class QuizSeeder extends Seeder
     {
         if (Schema::hasTable('mapel') && DB::table('mapel')->count() === 0) {
             $this->call(MapelSeeder::class);
+        }
+        if (! Schema::hasTable('tingkat_kelas')) {
+            throw new RuntimeException('Tabel tingkat_kelas harus tersedia sebelum menjalankan QuizSeeder.');
+        }
+        if (TingkatKelas::where('aktif', true)->whereIn('id_jenjang', [1, 2, 3])->distinct()->count('id_jenjang') < 3) {
+            $this->call(TingkatKelasSeeder::class);
         }
 
         $activeMapelIds = [1, 2, 3, 4, 5, 11, 12, 13];
@@ -35,16 +43,18 @@ class QuizSeeder extends Seeder
             function (array $q) use ($activeMapelIds): bool {
                 $mapelId = (int) ($q['id_mapel'] ?? 0);
                 $jenjangId = (int) ($q['id_jenjang'] ?? 0);
-                if (!in_array($mapelId, $activeMapelIds, true)) {
+                if (! in_array($mapelId, $activeMapelIds, true)) {
                     return false;
                 }
                 // SMA (3) memakai Fisika, Kimia, Biologi — bukan IPA/IPS umum
                 if ($jenjangId === 3 && in_array($mapelId, [4, 5], true)) {
                     return false;
                 }
+
                 return true;
             }
         ));
+        $quizList = $this->assignClassLevels($quizList);
 
         DB::transaction(function () use ($quizList) {
             $hasMapelTable = Schema::hasTable('mapel');
@@ -55,7 +65,7 @@ class QuizSeeder extends Seeder
 
             foreach ($quizList as $qData) {
                 $idMapel = null;
-                if (!empty($qData['id_mapel']) && $hasMapelTable) {
+                if (! empty($qData['id_mapel']) && $hasMapelTable) {
                     if (DB::table('mapel')->where('id_mapel', $qData['id_mapel'])->exists()) {
                         $idMapel = $qData['id_mapel'];
                     }
@@ -64,6 +74,7 @@ class QuizSeeder extends Seeder
                 $quizAttributes = [
                     'deskripsi' => $qData['deskripsi'],
                     'id_jenjang' => $qData['id_jenjang'],
+                    'id_tingkat_kelas' => $qData['id_tingkat_kelas'],
                     'id_mapel' => $idMapel,
                     'id_tipequiz' => $qData['id_tipequiz'],
                     'id_tingkatquiz' => $qData['id_tingkatquiz'],
@@ -98,7 +109,7 @@ class QuizSeeder extends Seeder
                     } else {
                         $idJenisSoal = 1;
                         foreach ($sData['pilihan'] as $p) {
-                            if (!empty($p['is_correct'])) {
+                            if (! empty($p['is_correct'])) {
                                 $jawabanBenar = strtoupper(trim($p['label']));
                                 break;
                             }
@@ -156,6 +167,40 @@ class QuizSeeder extends Seeder
                 }
             }
         });
+    }
+
+    private function assignClassLevels(array $quizList): array
+    {
+        $gradesByJenjang = TingkatKelas::where('aktif', true)
+            ->orderBy('urutan')
+            ->get()
+            ->groupBy('id_jenjang');
+        $quizIndexes = [];
+
+        foreach ($quizList as $index => $quiz) {
+            $quizIndexes[(int) $quiz['id_jenjang']][(int) $quiz['id_mapel']][] = $index;
+        }
+
+        foreach ($quizIndexes as $jenjangId => $mapelGroups) {
+            $gradeIds = $gradesByJenjang->get($jenjangId, collect())->pluck('id_tingkat')->all();
+            if ($gradeIds === []) {
+                throw new RuntimeException("Tidak ada tingkat kelas aktif untuk jenjang {$jenjangId}.");
+            }
+
+            foreach ($mapelGroups as $indexes) {
+                $quizCount = count($indexes);
+                foreach ($indexes as $position => $quizIndex) {
+                    // Sebarkan kuis berurutan pada kelas jenjang; id_tingkatquiz tetap hanya tingkat kesulitan.
+                    $gradeIndex = min(
+                        count($gradeIds) - 1,
+                        (int) floor($position * count($gradeIds) / $quizCount)
+                    );
+                    $quizList[$quizIndex]['id_tingkat_kelas'] = $gradeIds[$gradeIndex];
+                }
+            }
+        }
+
+        return $quizList;
     }
 
     private function quiz(

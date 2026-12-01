@@ -36,7 +36,11 @@
                         {{ $modul->tipeModul->nama_tipe ?? 'Video' }}
                     </span>
                     <h2 class="mt-3 text-[16px] font-bold leading-snug text-[#172033]">{{ $modul->judul_modul }}</h2>
-                    <p class="mt-1.5 text-[13px] text-[#687892]">{{ $modul->jenjang->nama_jenjang ?? 'Semua jenjang' }}</p>
+                    <p class="mt-1.5 text-[13px] font-semibold text-[#687892]">
+                        {{ $modul->id_tingkat_kelas && $modul->tingkatKelas
+                            ? ($modul->jenjang->nama_tipe ?? $modul->jenjang->nama_jenjang ?? 'Jenjang') . ' • ' . $modul->tingkatKelas->nama
+                            : 'Semua kelas / belum diatur' }}
+                    </p>
                 </div>
             </a>
         @empty

@@ -205,7 +205,10 @@
                                     @endif
                                 </div>
                                 <span class="inline-flex items-center gap-1 text-[11px] font-bold text-[#72839E]">
-                                    <span>🏫</span> {{ $modul->jenjang->nama_tipe ?? $modul->jenjang->nama_jenjang ?? 'Semua' }}
+                                    <span>🏫</span>
+                                    {{ $modul->id_tingkat_kelas && $modul->tingkatKelas
+                                        ? ($modul->jenjang->nama_tipe ?? $modul->jenjang->nama_jenjang ?? 'Jenjang') . ' • ' . $modul->tingkatKelas->nama
+                                        : 'Semua kelas / belum diatur' }}
                                 </span>
                             </div>
 

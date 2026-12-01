@@ -4,7 +4,6 @@ namespace App\Http\Controllers;
 
 use App\Models\Jenjang;
 use App\Models\Kelas;
-use App\Models\SesiPresensi;
 use App\Models\TingkatKelas;
 use App\Models\User;
 use Illuminate\Http\Request;
@@ -46,16 +45,7 @@ class KelasController extends Controller
             return $kelas;
         });
 
-        // Sesi presensi hari ini dibuat otomatis jika kelas aktif hari ini; hari berikutnya
-        // dibuat otomatis pada setiap hari aktif kelas.
-        $sesi = SesiPresensi::pastikanUntuk($kelas, now(), $request->user()->id_user);
-
-        $pesan = 'Kelas berhasil dibuat. Siswa aktif pada tingkat kelas ini otomatis menjadi peserta. '
-            . ($sesi
-                ? 'Sesi presensi hari ini sudah siap dipindai.'
-                : 'Sesi presensi dibuat otomatis pada hari aktif kelas (' . $kelas->ringkasJadwal() . ').');
-
-        return redirect()->route('guru.presensi.index', ['tab' => 'siswa'])->with('success', $pesan);
+        return redirect()->route('admin.kelas')->with('success', 'Kelas berhasil dibuat.');
     }
 
     public function show($id)
@@ -100,13 +90,6 @@ class KelasController extends Controller
         $kelas->update($data);
         $kelas->refresh();
 
-        // Jadwal berubah: pastikan sesi hari ini ada (jika kelas aktif hari ini) dan
-        // samakan batas tepat waktu sesi otomatis hari ini dengan pengaturan terbaru.
-        $sesi = SesiPresensi::pastikanUntuk($kelas, now(), $request->user()->id_user);
-        if ($sesi && $sesi->kunci_otomatis) {
-            $sesi->update(['batas_tepat_waktu' => $kelas->batasPada(now())]);
-        }
-
         return back()->with('success', 'Data kelas diperbarui.');
     }
 
@@ -130,13 +113,13 @@ class KelasController extends Controller
         );
 
         $guru = User::where('id_tipeuser', 2)->find($request->input('id_guru'));
-        if (!$guru) {
+        if (! $guru) {
             return back()->withErrors(['id_guru' => 'Guru tidak ditemukan.']);
         }
 
         $kelas->guru()->syncWithoutDetaching([$guru->id_user]);
 
-        return back()->with('success', $guru->nama . ' ditugaskan ke kelas ini.');
+        return back()->with('success', $guru->nama.' ditugaskan ke kelas ini.');
     }
 
     public function hapusGuru($id, $guru)
@@ -189,7 +172,7 @@ class KelasController extends Controller
         }
         $rules['id_tingkat_kelas'][] = $uniqueTingkat;
 
-        if (!$kelas) {
+        if (! $kelas) {
             $rules['id_guru'] = [
                 'required',
                 'integer',
@@ -201,13 +184,13 @@ class KelasController extends Controller
         // Saat update, tanggal lama yang sudah berjalan diizinkan tetap, namun jika diubah
         // maka tanggal baru tidak boleh tanggal yang sudah lewat.
         $isExistingDari = $kelas && $kelas->berlaku_dari && $kelas->berlaku_dari->toDateString() === $request->input('berlaku_dari');
-        if (!$isExistingDari && $request->filled('berlaku_dari')) {
-            $rules['berlaku_dari'][] = 'after_or_equal:' . $today;
+        if (! $isExistingDari && $request->filled('berlaku_dari')) {
+            $rules['berlaku_dari'][] = 'after_or_equal:'.$today;
         }
 
         $isExistingSampai = $kelas && $kelas->berlaku_sampai && $kelas->berlaku_sampai->toDateString() === $request->input('berlaku_sampai');
-        if (!$isExistingSampai && $request->filled('berlaku_sampai')) {
-            $rules['berlaku_sampai'][] = 'after_or_equal:' . $today;
+        if (! $isExistingSampai && $request->filled('berlaku_sampai')) {
+            $rules['berlaku_sampai'][] = 'after_or_equal:'.$today;
         }
 
         $data = $request->validate($rules, [

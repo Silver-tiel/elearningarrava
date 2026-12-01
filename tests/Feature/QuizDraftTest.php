@@ -24,6 +24,7 @@ class QuizDraftTest extends TestCase
             $table->string('password');
             $table->unsignedInteger('id_tipeuser')->nullable();
             $table->unsignedInteger('id_jenjang')->nullable();
+            $table->unsignedInteger('id_tingkat_kelas')->nullable();
             $table->integer('total_poin')->default(0);
             $table->timestamps();
         });
@@ -31,6 +32,14 @@ class QuizDraftTest extends TestCase
         Schema::create('jenjang', function (Blueprint $table) {
             $table->increments('id_jenjang');
             $table->string('nama_tipe');
+        });
+        Schema::create('tingkat_kelas', function (Blueprint $table) {
+            $table->increments('id_tingkat');
+            $table->unsignedInteger('id_jenjang');
+            $table->string('nama');
+            $table->integer('urutan')->default(1);
+            $table->boolean('aktif')->default(true);
+            $table->timestamps();
         });
 
         Schema::create('tipequiz', function (Blueprint $table) {
@@ -57,6 +66,7 @@ class QuizDraftTest extends TestCase
             $table->unsignedInteger('id_tipequiz')->default(1);
             $table->unsignedInteger('id_tingkatquiz')->default(1);
             $table->unsignedInteger('id_jenjang')->nullable();
+            $table->unsignedInteger('id_tingkat_kelas')->nullable();
             $table->dateTime('waktu_kadaluarsa')->nullable();
             $table->string('mode_pengerjaan')->nullable();
             $table->integer('durasi_total_menit')->nullable();
@@ -103,7 +113,15 @@ class QuizDraftTest extends TestCase
             $table->timestamps();
         });
 
-        \Illuminate\Support\Facades\DB::table('jenjang')->insert(['id_jenjang' => 1, 'nama_tipe' => 'SMA']);
+        \Illuminate\Support\Facades\DB::table('jenjang')->insert([
+            ['id_jenjang' => 1, 'nama_tipe' => 'SMA'],
+            ['id_jenjang' => 2, 'nama_tipe' => 'SMP'],
+        ]);
+        \Illuminate\Support\Facades\DB::table('tingkat_kelas')->insert([
+            ['id_tingkat' => 1, 'id_jenjang' => 1, 'nama' => 'Kelas 10'],
+            ['id_tingkat' => 2, 'id_jenjang' => 1, 'nama' => 'Kelas 11'],
+            ['id_tingkat' => 3, 'id_jenjang' => 2, 'nama' => 'Kelas 7'],
+        ]);
         \Illuminate\Support\Facades\DB::table('tipequiz')->insert(['id_tipequiz' => 1, 'nama_tipe' => 'Harian']);
         \Illuminate\Support\Facades\DB::table('tingkatquiz')->insert(['id_tingkatquiz' => 1, 'nama_tingkat' => 'Mudah']);
     }
@@ -116,6 +134,7 @@ class QuizDraftTest extends TestCase
             'action_type' => 'draft',
             'judul' => 'Quiz Draf Belum Lengkap',
             'id_jenjang' => 1,
+            'id_tingkat_kelas' => 1,
             'mode_pengerjaan' => 'wayground',
         ]);
 
@@ -129,6 +148,48 @@ class QuizDraftTest extends TestCase
         $this->assertCount(0, $quiz->soal);
     }
 
+    public function test_class_specific_quiz_is_blocked_on_direct_detail_and_submit_for_other_class(): void
+    {
+        $siswa = User::create([
+            'nama' => 'Siswa Kelas 10',
+            'email' => 'siswa-kelas10@example.test',
+            'password' => bcrypt('password123'),
+            'id_tipeuser' => 3,
+            'id_jenjang' => 1,
+            'id_tingkat_kelas' => 1,
+        ]);
+        $quiz = Quiz::create([
+            'judul' => 'Quiz Untuk Kelas 11',
+            'id_jenjang' => 1,
+            'id_tingkat_kelas' => 2,
+            'mode_pengerjaan' => 'wayground',
+            'proggressQuiz' => 'Tersedia',
+        ]);
+
+        $this->actingAs($siswa)
+            ->get(route('siswa.quiz.detail', $quiz->id_quiz))
+            ->assertRedirect(route('siswa.quiz'))
+            ->assertSessionHasErrors('quiz');
+
+        $this->post(route('siswa.quiz.submit', $quiz->id_quiz), ['jawaban' => []])
+            ->assertRedirect(route('siswa.quiz'));
+    }
+
+    public function test_quiz_requires_a_grade_belonging_to_the_selected_jenjang(): void
+    {
+        $this->actingAs($this->makeAdmin());
+
+        $this->from(route('admin.quiz.create'))
+            ->post(route('admin.quiz.store'), [
+                'action_type' => 'draft',
+                'judul' => 'Draf Kelas Salah',
+                'id_jenjang' => 1,
+                'id_tingkat_kelas' => 3,
+            ])
+            ->assertRedirect(route('admin.quiz.create'))
+            ->assertSessionHasErrors('id_tingkat_kelas');
+    }
+
     public function test_admin_can_save_quiz_as_draft_with_incomplete_questions(): void
     {
         $this->actingAs($this->makeAdmin());
@@ -137,6 +198,7 @@ class QuizDraftTest extends TestCase
             'action_type' => 'draft',
             'judul' => 'Quiz Draf Setengah Jadi',
             'id_jenjang' => 1,
+            'id_tingkat_kelas' => 1,
             'mode_pengerjaan' => 'wayground',
             'soal' => [
                 [
@@ -168,6 +230,7 @@ class QuizDraftTest extends TestCase
             'action_type' => 'publish',
             'judul' => 'Quiz Mau Dipublish Tapi Tanpa Soal',
             'id_jenjang' => 1,
+            'id_tingkat_kelas' => 1,
             'mode_pengerjaan' => 'wayground',
         ]);
 
@@ -189,6 +252,7 @@ class QuizDraftTest extends TestCase
             'action_type' => 'publish',
             'judul' => 'Quiz Sekarang Dipublikasikan',
             'id_jenjang' => 1,
+            'id_tingkat_kelas' => 1,
             'id_tipequiz' => 1,
             'id_tingkatquiz' => 1,
             'mode_pengerjaan' => 'wayground',
@@ -228,6 +292,7 @@ class QuizDraftTest extends TestCase
             'action_type' => 'draft',
             'judul' => 'Quiz Ditarik Kembali Ke Draf',
             'id_jenjang' => 1,
+            'id_tingkat_kelas' => 1,
             'mode_pengerjaan' => 'wayground',
         ]);
 
@@ -352,8 +417,6 @@ class QuizDraftTest extends TestCase
 
     public function test_siswa_only_sees_quiz_matching_their_jenjang_without_jenjang_filter(): void
     {
-        \Illuminate\Support\Facades\DB::table('jenjang')->insert(['id_jenjang' => 2, 'nama_tipe' => 'SMP']);
-
         $siswa = User::create([
             'nama' => 'Siswa SMA',
             'email' => 'siswa-sma-only@example.com',

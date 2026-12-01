@@ -315,15 +315,13 @@
                                 <p class="text-xs font-bold text-[#465673] mt-0.5">NISN: <span class="font-extrabold text-[#007FBE]">{{ $user->nisn ?: '—' }}</span></p>
                                 
                                 <div class="mt-3">
-                                    <span class="text-[11px] font-bold text-[#72839E] uppercase tracking-wider">Kelas Terdaftar:</span>
-                                    @if(isset($kelasList) && $kelasList->isNotEmpty())
-                                        <div class="mt-1 flex flex-wrap gap-1.5 justify-center sm:justify-start">
-                                            @foreach($kelasList as $kelasNama)
-                                                <span class="inline-block rounded-xl bg-[#DDF3FF] border border-[#B2E7FC] px-2.5 py-1 text-xs font-bold text-[#007FBE]">{{ $kelasNama }}</span>
-                                            @endforeach
-                                        </div>
+                                    <span class="text-[11px] font-bold text-[#72839E] uppercase tracking-wider">Kelas:</span>
+                                    @if($user->jenjang && $user->tingkatKelas)
+                                        <span class="mt-1 inline-block rounded-xl bg-[#DDF3FF] border border-[#B2E7FC] px-2.5 py-1 text-xs font-bold text-[#007FBE]">
+                                            {{ $user->jenjang->nama_tipe }} • {{ $user->tingkatKelas->nama }}
+                                        </span>
                                     @else
-                                        <p class="text-xs text-[#72839E] italic mt-0.5">Belum terdaftar di kelas manapun.</p>
+                                        <p class="text-xs text-[#72839E] italic mt-0.5">Tingkat kelas belum diatur. Hubungi admin sekolah.</p>
                                     @endif
                                 </div>
 

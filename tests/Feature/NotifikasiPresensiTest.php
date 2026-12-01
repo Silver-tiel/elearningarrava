@@ -7,9 +7,11 @@ use App\Models\Kelas;
 use App\Models\Modul;
 use App\Models\OrangtuaSiswa;
 use App\Models\Presensi;
+use App\Models\PresensiSiswa;
 use App\Models\ProgresModulSiswa;
 use App\Models\Quiz;
 use App\Models\SesiPresensi;
+use App\Models\TingkatKelas;
 use App\Models\User;
 use App\Services\NotifikasiPresensiService;
 use Database\Seeders\MasterDataSeeder;
@@ -30,11 +32,19 @@ class NotifikasiPresensiTest extends TestCase
 
     private Kelas $kelas;
 
+    private TingkatKelas $tingkatKelas;
+
     protected function setUp(): void
     {
         parent::setUp();
 
         $this->seed(MasterDataSeeder::class);
+        $this->tingkatKelas = TingkatKelas::create([
+            'id_jenjang' => 1,
+            'nama' => 'Kelas 1',
+            'urutan' => 1,
+            'aktif' => true,
+        ]);
 
         // 1. Buat User Siswa (id_jenjang = 1)
         $this->siswa = User::create([
@@ -45,6 +55,7 @@ class NotifikasiPresensiTest extends TestCase
             'password' => bcrypt('password'),
             'id_tipeuser' => 3,
             'id_jenjang' => 1,
+            'id_tingkat_kelas' => $this->tingkatKelas->id_tingkat,
             'status_akun' => 'Aktif',
         ]);
 
@@ -87,36 +98,42 @@ class NotifikasiPresensiTest extends TestCase
         ]);
     }
 
-    public function test_notifikasi_menandakan_absen_muncul_jika_kelas_aktif_hari_ini_dan_belum_absen(): void
+    private function createSessionWithAttendance(string $date, string $attendanceStatus, ?int $gradeId = null): SesiPresensi
     {
-        $notifs = NotifikasiPresensiService::untukSiswa($this->siswa);
+        $session = SesiPresensi::create([
+            'id_jenjang' => 1,
+            'id_tingkat_kelas' => $gradeId ?? $this->tingkatKelas->id_tingkat,
+            'id_guru' => $this->admin->id_user,
+            'judul' => 'Presensi Siswa',
+            'pertemuan_ke' => 1,
+            'tanggal' => $date,
+            'status' => 'buka',
+        ]);
 
-        $this->assertNotEmpty($notifs);
+        PresensiSiswa::create([
+            'id_sesi_presensi' => $session->id_sesi,
+            'id_siswa' => $this->siswa->id_user,
+            'status' => $attendanceStatus,
+        ]);
+
+        return $session;
+    }
+
+    public function test_notifikasi_menandakan_absen_muncul_untuk_roster_hari_ini_yang_belum_absen(): void
+    {
+        $this->createSessionWithAttendance(now()->toDateString(), 'belum_absen');
+
+        $notifs = NotifikasiPresensiService::untukSiswa($this->siswa);
         $hariIniNotif = collect($notifs)->firstWhere('kategori', 'hari_ini');
+
         $this->assertNotNull($hariIniNotif);
-        $this->assertSame('Presensi Kelas Hari Ini', $hariIniNotif['judul']);
-        $this->assertStringContainsString('Kelas 1 SD - Matematika', $hariIniNotif['pesan']);
+        $this->assertSame('Presensi Hari Ini', $hariIniNotif['judul']);
+        $this->assertStringContainsString('SD · Kelas 1', $hariIniNotif['pesan']);
     }
 
     public function test_notifikasi_menandakan_absen_tidak_muncul_jika_siswa_sudah_hadir(): void
     {
-        // Buat sesi hari ini dan rekam kehadiran siswa
-        $sesi = SesiPresensi::create([
-            'id_kelas' => $this->kelas->id_kelas,
-            'id_guru' => $this->admin->id_user,
-            'judul' => 'Presensi Hari Ini',
-            'pertemuan_ke' => 1,
-            'tanggal' => now()->toDateString(),
-            'status' => 'buka',
-        ]);
-
-        Presensi::create([
-            'id_sesi' => $sesi->id_sesi,
-            'id_siswa' => $this->siswa->id_user,
-            'id_guru_pemindai' => $this->admin->id_user,
-            'status' => 'hadir',
-            'waktu_scan' => now(),
-        ]);
+        $this->createSessionWithAttendance(now()->toDateString(), 'hadir');
 
         $notifs = NotifikasiPresensiService::untukSiswa($this->siswa);
         $hariIniNotif = collect($notifs)->firstWhere('kategori', 'hari_ini');
@@ -125,15 +142,7 @@ class NotifikasiPresensiTest extends TestCase
 
     public function test_notifikasi_melewatkan_absensi_muncul_jika_sesi_kemarin_tidak_dihadiri(): void
     {
-        // Buat sesi kemarin yang tidak ada data scan siswa
-        $sesiKemarin = SesiPresensi::create([
-            'id_kelas' => $this->kelas->id_kelas,
-            'id_guru' => $this->admin->id_user,
-            'judul' => 'Presensi Kemarin',
-            'pertemuan_ke' => 1,
-            'tanggal' => now()->subDay()->toDateString(),
-            'status' => 'buka',
-        ]);
+        $this->createSessionWithAttendance(now()->subDay()->toDateString(), 'alpa');
 
         $notifs = NotifikasiPresensiService::untukSiswa($this->siswa);
         $terlewatNotif = collect($notifs)->firstWhere('kategori', 'terlewat');
@@ -143,8 +152,25 @@ class NotifikasiPresensiTest extends TestCase
         $this->assertStringContainsString('Kamu melewatkan presensi', $terlewatNotif['pesan']);
     }
 
+    public function test_riwayat_notifikasi_tidak_berubah_saat_siswa_naik_kelas(): void
+    {
+        $this->createSessionWithAttendance(now()->subDay()->toDateString(), 'alpa');
+        $tingkatBaru = TingkatKelas::create([
+            'id_jenjang' => 1,
+            'nama' => 'Kelas 2',
+            'urutan' => 2,
+            'aktif' => true,
+        ]);
+        $this->siswa->update(['id_tingkat_kelas' => $tingkatBaru->id_tingkat]);
+
+        $notifs = NotifikasiPresensiService::untukSiswa($this->siswa);
+
+        $this->assertNotNull(collect($notifs)->firstWhere('kategori', 'terlewat'));
+    }
+
     public function test_notifikasi_orangtua_memantau_presensi_ananda(): void
     {
+        $this->createSessionWithAttendance(now()->toDateString(), 'belum_absen');
         $notifs = NotifikasiPresensiService::untukOrangtua($this->orangtua);
 
         $this->assertNotEmpty($notifs);

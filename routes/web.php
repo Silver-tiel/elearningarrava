@@ -37,7 +37,9 @@ use App\Http\Controllers\SiswaQrController;
 
 // Halaman pendaftaran.
 Route::get('/pendaftaran', function () {
-    $jenjang = App\Models\Jenjang::all();
+    $jenjang = App\Models\Jenjang::with([
+        'tingkatKelas' => fn ($query) => $query->where('aktif', true),
+    ])->orderBy('id_jenjang')->get();
     return view('pendaftaran', ['jenjang' => $jenjang]);
 })->name('pendaftaran');
 
@@ -603,10 +605,14 @@ Route::prefix('admin')->middleware(['auth', 'active.student', 'role:admin'])->gr
 // PRESENSI: guru (kelas yang diampu) dan admin (semua kelas). Otorisasi akhir lewat SesiPresensiPolicy.
 Route::prefix('guru/presensi')->name('guru.presensi.')->middleware(['auth', 'active.student', 'role:admin,guru'])->group(function () {
     Route::get('/', [PresensiController::class, 'index'])->name('index');
+    Route::post('/mulai', [PresensiController::class, 'mulai'])->name('mulai');
     Route::get('/sesi/{id}', [PresensiController::class, 'scan'])->whereNumber('id')->name('scan');
     Route::get('/sesi/{id}/rekap', [PresensiController::class, 'rekap'])->whereNumber('id')->name('rekap');
-    Route::post('/sesi/{id}/nilai', [PresensiController::class, 'simpanNilai'])->whereNumber('id')->name('nilai');
+    Route::post('/sesi/{id}/buka', [PresensiController::class, 'buka'])->whereNumber('id')->name('buka');
     Route::post('/sesi/{id}/tutup', [PresensiController::class, 'tutup'])->whereNumber('id')->name('tutup');
+    Route::post('/sesi/{id}/nilai', [PresensiController::class, 'simpanNilai'])->whereNumber('id')->name('nilai');
+    Route::patch('/sesi/{id}/siswa/{siswa}/status', [PresensiController::class, 'updateStatusSiswa'])
+        ->whereNumber(['id', 'siswa'])->name('siswa.status');
     Route::post('/sesi/{id}/scan', [PresensiController::class, 'prosesScan'])
         ->whereNumber('id')->middleware('throttle:scan-qr')->name('proses');
 });
@@ -614,7 +620,6 @@ Route::prefix('guru/presensi')->name('guru.presensi.')->middleware(['auth', 'act
 Route::prefix('guru/laporan-harian')->name('guru.laporan-harian.')->middleware(['auth', 'active.student', 'role:guru'])->group(function () {
     Route::get('/', [LaporanHarianController::class, 'index'])->name('index');
     Route::get('/sesi/{id}', [LaporanHarianController::class, 'edit'])->whereNumber('id')->name('edit');
-    Route::patch('/sesi/{id}/deskripsi', [LaporanHarianController::class, 'updateDeskripsi'])->whereNumber('id')->name('deskripsi.update');
     Route::put('/sesi/{id}', [LaporanHarianController::class, 'update'])->whereNumber('id')->name('update');
 });
 

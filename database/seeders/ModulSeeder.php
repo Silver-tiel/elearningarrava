@@ -7,6 +7,7 @@ use App\Models\Modul;
 use App\Models\ModulSoal;
 use App\Models\ModulSoalPilihan;
 use App\Models\Quiz;
+use App\Models\TingkatKelas;
 use App\Models\User;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
@@ -16,6 +17,11 @@ class ModulSeeder extends Seeder
 {
     public function run(): void
     {
+        $tingkatKelasByJenjang = [
+            1 => TingkatKelas::where('id_jenjang', 1)->where('urutan', 4)->where('aktif', true)->firstOrFail()->id_tingkat,
+            2 => TingkatKelas::where('id_jenjang', 2)->where('urutan', 7)->where('aktif', true)->firstOrFail()->id_tingkat,
+            3 => TingkatKelas::where('id_jenjang', 3)->where('urutan', 10)->where('aktif', true)->firstOrFail()->id_tingkat,
+        ];
         $hasMapel = Schema::hasTable('mapel') && Schema::hasColumn('modul', 'id_mapel');
         $hasPembuat = Schema::hasColumn('modul', 'id_pembuat');
         $defaultGuruId = ($hasPembuat && Schema::hasTable('user'))
@@ -26,6 +32,7 @@ class ModulSeeder extends Seeder
             [
                 'judul_modul' => 'Dasar-Dasar Matematika SD',
                 'id_jenjang' => 1,
+                'id_tingkat_kelas' => $tingkatKelasByJenjang[1],
                 'id_mapel' => 1,
                 'id_tipemodul' => 1,
                 'file_materi' => 'https://youtu.be/P88N7DmPiX8?si=9GP0EDNTi1TXBXVu',
@@ -77,6 +84,7 @@ class ModulSeeder extends Seeder
             [
                 'judul_modul' => 'Ilmu Pengetahuan Alam SMP: Ekosistem',
                 'id_jenjang' => 2,
+                'id_tingkat_kelas' => $tingkatKelasByJenjang[2],
                 'id_mapel' => 4,
                 'id_tipemodul' => 1,
                 'file_materi' => 'https://youtu.be/IVm9sgRVp-0?si=ABHhq7avku8nfHQj',
@@ -128,6 +136,7 @@ class ModulSeeder extends Seeder
             [
                 'judul_modul' => 'Fisika SMA: Kinematika Gerak Lurus',
                 'id_jenjang' => 3,
+                'id_tingkat_kelas' => $tingkatKelasByJenjang[3],
                 'id_mapel' => 11,
                 'id_tipemodul' => 1,
                 'file_materi' => 'https://youtu.be/5ikiX0gv5w4?si=Uz2COASiezVgFUvh',
@@ -185,7 +194,7 @@ class ModulSeeder extends Seeder
                 $mapelId = $data['id_mapel'] ?? null;
                 unset($data['catatan'], $data['soal_modul']);
 
-                if (!$hasMapel || ($mapelId && !DB::table('mapel')->where('id_mapel', $mapelId)->exists())) {
+                if (! $hasMapel || ($mapelId && ! DB::table('mapel')->where('id_mapel', $mapelId)->exists())) {
                     unset($data['id_mapel']);
                     $mapelId = null;
                 }
@@ -194,7 +203,13 @@ class ModulSeeder extends Seeder
                     $data['id_pembuat'] = $defaultGuruId;
                 }
 
-                $quizTerkait = Quiz::where('id_jenjang', $data['id_jenjang'])->first();
+                $quizTerkait = Quiz::bukanDungeon()
+                    ->published()
+                    ->where('id_jenjang', $data['id_jenjang'])
+                    ->where('id_tingkat_kelas', $data['id_tingkat_kelas'])
+                    ->when($mapelId, fn ($query) => $query->where('id_mapel', $mapelId))
+                    ->orderBy('id_quiz')
+                    ->first();
                 $data['id_quiz'] = $quizTerkait?->id_quiz;
 
                 $modul = Modul::firstOrCreate(
@@ -203,13 +218,19 @@ class ModulSeeder extends Seeder
                 );
 
                 $backfill = [];
+                if ((int) $modul->id_tingkat_kelas !== (int) $data['id_tingkat_kelas']) {
+                    $backfill['id_tingkat_kelas'] = $data['id_tingkat_kelas'];
+                }
+                if ((int) $modul->id_quiz !== (int) ($data['id_quiz'] ?? 0)) {
+                    $backfill['id_quiz'] = $data['id_quiz'];
+                }
                 if ($hasMapel && $mapelId && empty($modul->id_mapel)) {
                     $backfill['id_mapel'] = $mapelId;
                 }
                 if ($hasPembuat && $defaultGuruId && empty($modul->id_pembuat)) {
                     $backfill['id_pembuat'] = $defaultGuruId;
                 }
-                if (!empty($backfill)) {
+                if (! empty($backfill)) {
                     $modul->update($backfill);
                 }
 

@@ -181,6 +181,7 @@
 
             $hasServerFilter = (($statusFilter ?? 'all') !== 'all')
                 || (($jenjangFilter ?? 'all') !== 'all')
+                || (($tingkatKelasFilter ?? 'all') !== 'all')
                 || (($tipeFilter ?? 'all') !== 'all')
                 || (($mapelFilter ?? 'all') !== 'all')
                 || trim((string) request('q', $search ?? '')) !== '';
@@ -201,6 +202,27 @@
                 :showReset="$hasServerFilter || ($sort ?? 'latest') !== 'latest'">
 
                 <x-slot:headerActions>
+                    <form method="GET" action="{{ route('admin.modul') }}" class="flex items-center gap-1">
+                        @foreach(['q', 'status', 'tipe', 'mapel', 'sort'] as $preserved)
+                            @if(request()->filled($preserved))
+                                <input type="hidden" name="{{ $preserved }}" value="{{ request($preserved) }}">
+                            @endif
+                        @endforeach
+                        <select name="jenjang" id="modul-filter-jenjang" aria-label="Filter jenjang"
+                            class="h-7 rounded-full border border-[#DCEFFF] bg-white px-2 text-[11px] font-bold text-[#465673]">
+                            <option value="all">Semua Jenjang</option>
+                            @foreach($masterJenjang as $item)
+                                <option value="{{ $item->id_jenjang }}" @selected((string) $jenjangFilter === (string) $item->id_jenjang)>{{ $item->nama_tipe }}</option>
+                            @endforeach
+                        </select>
+                        <select name="tingkat_kelas" id="modul-filter-tingkat" aria-label="Filter tingkat kelas"
+                            class="h-7 rounded-full border border-[#DCEFFF] bg-white px-2 text-[11px] font-bold text-[#465673]">
+                            <option value="all">Semua Kelas</option>
+                            @foreach($masterTingkatKelas as $item)
+                                <option value="{{ $item->id_tingkat }}" data-jenjang="{{ $item->id_jenjang }}" @selected((string) $tingkatKelasFilter === (string) $item->id_tingkat)>{{ $item->nama }}</option>
+                            @endforeach
+                        </select>
+                    </form>
                     <select id="modulSortSelect" aria-label="Urutkan modul"
                         class="h-7 rounded-full border border-[#DCEFFF] bg-white px-3 text-[11px] font-extrabold text-[#465673] outline-none focus:border-[#007FBE] transition cursor-pointer shadow-xs">
                         <option value="latest" {{ ($sort ?? 'latest') === 'latest' ? 'selected' : '' }}>Urut: Terbaru</option>
@@ -266,6 +288,30 @@
             </x-student-style-filter-bar>
         </div>
 
+        <script>
+            (() => {
+                const form = document.querySelector('#modul-filter-jenjang')?.form;
+                const jenjang = document.getElementById('modul-filter-jenjang');
+                const tingkat = document.getElementById('modul-filter-tingkat');
+                if (!form || !jenjang || !tingkat) return;
+                const filterGrades = (resetInvalid) => {
+                    let selectedVisible = false;
+                    Array.from(tingkat.options).forEach((option) => {
+                        if (!option.value || option.value === 'all') return;
+                        const visible = jenjang.value === 'all' || option.dataset.jenjang === jenjang.value;
+                        option.hidden = !visible;
+                        option.disabled = !visible;
+                        if (visible && option.selected) selectedVisible = true;
+                    });
+                    if (resetInvalid && !selectedVisible) tingkat.value = 'all';
+                };
+                jenjang.addEventListener('change', () => filterGrades(true));
+                tingkat.addEventListener('change', () => form.submit());
+                jenjang.addEventListener('change', () => form.submit());
+                filterGrades(false);
+            })();
+        </script>
+
         {{-- =====================================================
             MODULE GRID
         ====================================================== --}}
@@ -284,6 +330,7 @@
                     $isVideo = $module->youtube_id || $module->tipe_file === 'link' || str_contains($moduleType, 'video');
                     $modulMapelNama = $module->mapel->nama_mapel ?? '';
                     $modulJenjangNama = $module->jenjang->nama_tipe ?? 'Umum';
+                    $modulKelasNama = $module->tingkatKelas->nama ?? 'Semua kelas / belum diatur';
                     $modulPengajarNama = $module->pembuat?->nama ?? $module->guru ?? $module->pengajar ?? 'Admin';
                 @endphp
 
@@ -296,7 +343,7 @@
                     data-title="{{ strtolower($module->judul_modul ?? '') }}"
                     data-id="{{ (int) $module->id_modul }}"
                     data-created="{{ $module->created_at?->timestamp ?? (int) $module->id_modul }}"
-                    data-search="{{ strtolower(($module->judul_modul ?? '') . ' ' . $modulMapelNama . ' ' . ($module->tipeModul->nama_tipe ?? '') . ' ' . $modulJenjangNama . ' ' . $modulPengajarNama . ' ' . ($module->deskripsi ?? '')) }}">
+                    data-search="{{ strtolower(($module->judul_modul ?? '') . ' ' . $modulMapelNama . ' ' . ($module->tipeModul->nama_tipe ?? '') . ' ' . $modulJenjangNama . ' ' . $modulKelasNama . ' ' . $modulPengajarNama . ' ' . ($module->deskripsi ?? '')) }}">
 
                     <div class="relative flex h-24 items-start justify-between gap-3 bg-gradient-to-r from-blue-600 via-indigo-600 to-indigo-700 p-3.5">
                         <span class="inline-flex min-w-0 items-center gap-2 rounded-full bg-white/20 px-2.5 py-1 text-[11px] font-bold text-white backdrop-blur-xs">
@@ -368,6 +415,9 @@
                                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 14l9-5-9-5-9 5 9 5z" />
                                     </svg>
                                     {{ $module->jenjang->nama_tipe ?? 'Semua jenjang' }}
+                                </span>
+                                <span class="inline-flex items-center rounded-full border border-indigo-100 bg-indigo-50 px-2.5 py-0.5 text-[11px] font-bold text-indigo-700">
+                                    {{ $module->tingkatKelas ? ($module->jenjang->nama_tipe ?? 'Jenjang') . ' • ' . $module->tingkatKelas->nama : 'Semua kelas / belum diatur' }}
                                 </span>
                                 <span class="inline-flex items-center rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-semibold text-slate-600">
                                     {{ $isPdf ? 'Dokumen' : ($isVideo ? 'Video' : ($module->tipeModul->nama_tipe ?? 'Materi')) }}

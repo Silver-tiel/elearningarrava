@@ -130,9 +130,14 @@ class InactiveStudentAccessTest extends TestCase
         $migration->up();
 
         $student = $this->createStudent('Aktif');
-        $login = $this->postJson('/api/login', [
+        $challenge = $this->postJson('/api/login', [
             'email' => $student->email,
             'password' => 'password123',
+        ])->assertOk()->assertJsonPath('otp_required', true)->assertJsonStructure(['login_id']);
+
+        $login = $this->postJson('/api/login/otp', [
+            'login_id' => $challenge->json('login_id'),
+            'code' => $this->latestRegistrationCode(),
         ])->assertOk()->assertJsonStructure(['token'])
             ->assertJsonPath('user.id_user', $student->id_user);
 

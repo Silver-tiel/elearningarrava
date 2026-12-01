@@ -14,6 +14,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
 // Controller khusus untuk proses registrasi pengguna baru.
@@ -23,6 +24,7 @@ class PendaftaranController extends Controller
     public function showPendaftaranForm()
     {
         $jenjang = Jenjang::all();
+
         return view('pendaftaran', ['jenjang' => $jenjang]);
     }
 
@@ -36,7 +38,7 @@ class PendaftaranController extends Controller
     private function startRegistration(Request $request, RegistrationOtp $otp): array
     {
         // Kompatibilitas fallback: jika input dikirim dengan nama nomor_hp, sinkronkan ke nomor_handphone
-        if (!$request->has('nomor_handphone') && $request->has('nomor_hp')) {
+        if (! $request->has('nomor_handphone') && $request->has('nomor_hp')) {
             $request->merge(['nomor_handphone' => $request->input('nomor_hp')]);
         }
 
@@ -87,6 +89,15 @@ class PendaftaranController extends Controller
                 'id_jenjang' => [
                     'required',
                     'exists:jenjang,id_jenjang',
+                ],
+                'id_tingkat_kelas' => [
+                    'required',
+                    'integer',
+                    Rule::exists('tingkat_kelas', 'id_tingkat')->where(
+                        fn ($query) => $query
+                            ->where('id_jenjang', $request->input('id_jenjang'))
+                            ->where('aktif', true)
+                    ),
                 ],
 
                 // Data Orang Tua / Wali (Langkah 2 - Opsional jika pendaftaran tanpa orang tua)
@@ -148,6 +159,8 @@ class PendaftaranController extends Controller
 
                 'id_jenjang.required' => 'Jenjang pendidikan wajib dipilih.',
                 'id_jenjang.exists' => 'Jenjang pendidikan yang dipilih tidak valid.',
+                'id_tingkat_kelas.required' => 'Tingkat kelas wajib dipilih.',
+                'id_tingkat_kelas.exists' => 'Tingkat kelas tidak sesuai dengan jenjang yang dipilih.',
 
                 // Pesan validasi Orang Tua
                 'nama_orangtua.required' => 'Nama lengkap orang tua / wali wajib diisi.',
@@ -180,7 +193,7 @@ class PendaftaranController extends Controller
     public function showOtp(Request $request)
     {
         $pending = $this->pendingRegistration($request);
-        if (!$pending) {
+        if (! $pending) {
             return $this->expiredRegistration();
         }
 
@@ -193,7 +206,7 @@ class PendaftaranController extends Controller
     public function resendOtp(Request $request, RegistrationOtp $otp)
     {
         $pending = $this->pendingRegistration($request);
-        if (!$pending) {
+        if (! $pending) {
             return $this->expiredRegistration();
         }
 
@@ -212,7 +225,7 @@ class PendaftaranController extends Controller
     public function verifyOtp(Request $request, RegistrationOtp $otp)
     {
         $pending = $this->pendingRegistration($request);
-        if (!$pending) {
+        if (! $pending) {
             return $this->expiredRegistration();
         }
 
@@ -238,7 +251,21 @@ class PendaftaranController extends Controller
 
     public function apiJenjang()
     {
-        return response()->json(['data' => Jenjang::orderBy('id_jenjang')->get(['id_jenjang', 'nama_tipe'])]);
+        $jenjang = Jenjang::with([
+            'tingkatKelas' => fn ($query) => $query->where('aktif', true),
+        ])->orderBy('id_jenjang')->get();
+
+        return response()->json([
+            'data' => $jenjang->map(fn (Jenjang $item) => [
+                'id_jenjang' => (int) $item->id_jenjang,
+                'nama_tipe' => $item->nama_tipe,
+                'tingkat_kelas' => $item->tingkatKelas->map(fn ($tingkat) => [
+                    'id_tingkat' => (int) $tingkat->id_tingkat,
+                    'nama' => $tingkat->nama,
+                    'urutan' => (int) $tingkat->urutan,
+                ])->values(),
+            ])->values(),
+        ]);
     }
 
     public function apiStart(Request $request, RegistrationOtp $otp)
@@ -320,7 +347,7 @@ class PendaftaranController extends Controller
 
         return Cache::lock($key.':lock', 120)->block(5, function () use ($key, $operation) {
             $pending = Cache::get($key);
-            if (!$pending || $pending['expires_at'] <= now()->timestamp) {
+            if (! $pending || $pending['expires_at'] <= now()->timestamp) {
                 return response()->json(['message' => 'Sesi verifikasi berakhir. Isi kembali formulir pendaftaran.'], 410);
             }
 
@@ -376,7 +403,7 @@ class PendaftaranController extends Controller
 
     private function validateParentAccount(array $data): void
     {
-        if (!empty($data['email_orangtua']) && User::where('email', $data['email_orangtua'])->where('id_tipeuser', '!=', 4)->exists()) {
+        if (! empty($data['email_orangtua']) && User::where('email', $data['email_orangtua'])->where('id_tipeuser', '!=', 4)->exists()) {
             throw ValidationException::withMessages([
                 'email_orangtua' => 'Email ini sudah terdaftar sebagai akun siswa/guru. Gunakan email lain untuk orang tua.',
             ]);
@@ -394,6 +421,13 @@ class PendaftaranController extends Controller
                 'email' => ['unique:user,email'],
                 'nisn' => ['unique:user,nisn'],
                 'id_jenjang' => ['exists:jenjang,id_jenjang'],
+                'id_tingkat_kelas' => [
+                    Rule::exists('tingkat_kelas', 'id_tingkat')->where(
+                        fn ($query) => $query
+                            ->where('id_jenjang', $validated['id_jenjang'])
+                            ->where('aktif', true)
+                    ),
+                ],
             ])->validate();
 
             // 1. Simpan Akun Siswa (id_tipeuser = 3)
@@ -404,6 +438,7 @@ class PendaftaranController extends Controller
                 'nomor_hp' => $validated['nomor_handphone'],
                 'password' => $validated['password'],
                 'id_jenjang' => $validated['id_jenjang'],
+                'id_tingkat_kelas' => $validated['id_tingkat_kelas'],
                 'id_tipeuser' => 3, // Siswa
             ];
             if (Schema::hasColumn('user', 'status_akun')) {
@@ -417,7 +452,7 @@ class PendaftaranController extends Controller
             LogAktivitas::catat($siswa, 'Mendaftar sebagai siswa.');
 
             // 2. Hubungkan atau Buat Akun Orang Tua jika data orang tua diisi
-            if (!empty($validated['nama_orangtua']) && !empty($validated['email_orangtua'])) {
+            if (! empty($validated['nama_orangtua']) && ! empty($validated['email_orangtua'])) {
                 $adaOrangtua = true;
                 $orangtua = User::where('email', $validated['email_orangtua'])->first();
 
@@ -430,9 +465,9 @@ class PendaftaranController extends Controller
                     }
                 } else {
                     // Buat akun orang tua baru dengan NISN virtual unik (format OT-XXXX)
-                    $nisnOt = 'OT-' . strtoupper(Str::random(8));
+                    $nisnOt = 'OT-'.strtoupper(Str::random(8));
                     while (User::where('nisn', $nisnOt)->exists()) {
-                        $nisnOt = 'OT-' . strtoupper(Str::random(8));
+                        $nisnOt = 'OT-'.strtoupper(Str::random(8));
                     }
 
                     $orangtuaData = [

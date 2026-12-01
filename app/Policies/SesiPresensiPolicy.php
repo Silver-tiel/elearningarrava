@@ -4,7 +4,6 @@ namespace App\Policies;
 
 use App\Models\SesiPresensi;
 use App\Models\User;
-use Illuminate\Support\Facades\DB;
 
 class SesiPresensiPolicy
 {
@@ -15,7 +14,7 @@ class SesiPresensiPolicy
 
     public function view(User $user, SesiPresensi $sesi): bool
     {
-        return $user->isAdmin() || $this->mengampu($user, (int) $sesi->id_kelas);
+        return $user->isAdmin() || ($user->isGuru() && (int) $sesi->id_guru === (int) $user->id_user);
     }
 
     /** Memindai siswa pada sesi ini (anti-IDOR: guru hanya pada kelas yang ia ampu). */
@@ -26,15 +25,16 @@ class SesiPresensiPolicy
 
     public function tutup(User $user, SesiPresensi $sesi): bool
     {
-        return $this->view($user, $sesi);
+        return $user->isAdmin() || ($user->isGuru() && (int) $sesi->id_guru === (int) $user->id_user);
     }
 
-    private function mengampu(User $user, int $idKelas): bool
+    public function update(User $user, SesiPresensi $sesi): bool
     {
-        return $user->isGuru()
-            && DB::table('kelas_guru')
-                ->where('id_guru', $user->id_user)
-                ->where('id_kelas', $idKelas)
-                ->exists();
+        return $this->tutup($user, $sesi);
+    }
+
+    public function reopen(User $user, SesiPresensi $sesi): bool
+    {
+        return $user->isGuru() && (int) $sesi->id_guru === (int) $user->id_user;
     }
 }

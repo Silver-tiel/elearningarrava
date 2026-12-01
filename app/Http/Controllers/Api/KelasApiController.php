@@ -5,7 +5,6 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\Jenjang;
 use App\Models\Kelas;
-use App\Models\SesiPresensi;
 use App\Models\TingkatKelas;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
@@ -16,7 +15,7 @@ use Illuminate\Validation\Rule;
 
 /**
  * API aplikasi mobile untuk kelas berjadwal (padanan halaman admin "Kelas" di web).
- * Peserta kelas = siswa aktif pada tingkat kelas; sesi presensi dibuat otomatis pada hari aktif.
+ * Peserta kelas = siswa aktif pada tingkat kelas.
  * Hanya admin.
  */
 class KelasApiController extends Controller
@@ -81,14 +80,9 @@ class KelasApiController extends Controller
             return $kelas;
         });
 
-        // Sesi presensi hari ini dibuat otomatis bila kelas aktif hari ini.
-        $sesi = SesiPresensi::pastikanUntuk($kelas, now(), $request->user()->id_user);
-
         return response()->json([
             'success' => true,
-            'message' => 'Kelas berhasil dibuat. ' . ($sesi
-                ? 'Sesi presensi hari ini sudah siap dipindai.'
-                : 'Sesi presensi dibuat otomatis pada hari aktif kelas.'),
+            'message' => 'Kelas berhasil dibuat.',
             'data' => $this->format($kelas->load(['jenjang', 'tingkatKelas', 'guru:id_user,nama']), $kelas->anggota()->count()),
         ], 201);
     }
@@ -102,12 +96,6 @@ class KelasApiController extends Controller
         $data['aktif'] = $request->boolean('aktif', (bool) $kelas->aktif);
         $kelas->update($data);
         $kelas->refresh();
-
-        // Samakan dengan web: pastikan sesi hari ini ada & sinkronkan jam batas sesi otomatis hari ini.
-        $sesi = SesiPresensi::pastikanUntuk($kelas, now(), $request->user()->id_user);
-        if ($sesi && $sesi->kunci_otomatis) {
-            $sesi->update(['batas_tepat_waktu' => $kelas->batasPada(now())]);
-        }
 
         return response()->json([
             'success' => true,
@@ -137,7 +125,7 @@ class KelasApiController extends Controller
 
         return response()->json([
             'success' => true,
-            'message' => $guru->nama . ' ditugaskan ke kelas ini.',
+            'message' => $guru->nama.' ditugaskan ke kelas ini.',
             'data' => $this->format($kelas->load(['jenjang', 'tingkatKelas', 'guru:id_user,nama']), $kelas->anggota()->count()),
         ]);
     }
@@ -197,7 +185,7 @@ class KelasApiController extends Controller
         }
         $rules['id_tingkat_kelas'][] = $uniqueTingkat;
 
-        if (!$kelas) {
+        if (! $kelas) {
             $rules['id_guru'] = [
                 'required',
                 'integer',
@@ -208,14 +196,14 @@ class KelasApiController extends Controller
         $today = now()->toDateString();
         $isExistingDari = $kelas && $kelas->berlaku_dari
             && $kelas->berlaku_dari->toDateString() === $request->input('berlaku_dari');
-        if (!$isExistingDari && $request->filled('berlaku_dari')) {
-            $rules['berlaku_dari'][] = 'after_or_equal:' . $today;
+        if (! $isExistingDari && $request->filled('berlaku_dari')) {
+            $rules['berlaku_dari'][] = 'after_or_equal:'.$today;
         }
 
         $isExistingSampai = $kelas && $kelas->berlaku_sampai
             && $kelas->berlaku_sampai->toDateString() === $request->input('berlaku_sampai');
-        if (!$isExistingSampai && $request->filled('berlaku_sampai')) {
-            $rules['berlaku_sampai'][] = 'after_or_equal:' . $today;
+        if (! $isExistingSampai && $request->filled('berlaku_sampai')) {
+            $rules['berlaku_sampai'][] = 'after_or_equal:'.$today;
         }
 
         $data = $request->validate($rules, [

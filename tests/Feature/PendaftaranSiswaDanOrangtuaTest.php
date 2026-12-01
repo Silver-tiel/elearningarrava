@@ -4,8 +4,10 @@ namespace Tests\Feature;
 
 use App\Models\Jenjang;
 use App\Models\OrangtuaSiswa;
+use App\Models\TingkatKelas;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Mail;
 use Tests\TestCase;
@@ -14,12 +16,14 @@ class PendaftaranSiswaDanOrangtuaTest extends TestCase
 {
     use RefreshDatabase;
 
+    private int $idTingkatKelas;
+
     protected function setUp(): void
     {
         parent::setUp();
 
         // Siapkan tipe user (1: admin, 2: guru, 3: siswa, 4: orangtua)
-        \Illuminate\Support\Facades\DB::table('tipeuser')->insertOrIgnore([
+        DB::table('tipeuser')->insertOrIgnore([
             ['id_tipeUser' => 1, 'nama_tipe' => 'admin', 'created_at' => now(), 'updated_at' => now()],
             ['id_tipeUser' => 2, 'nama_tipe' => 'guru', 'created_at' => now(), 'updated_at' => now()],
             ['id_tipeUser' => 3, 'nama_tipe' => 'siswa', 'created_at' => now(), 'updated_at' => now()],
@@ -31,6 +35,12 @@ class PendaftaranSiswaDanOrangtuaTest extends TestCase
             ['id_jenjang' => 1],
             ['nama_tipe' => 'SMA']
         );
+        $this->idTingkatKelas = TingkatKelas::create([
+            'id_jenjang' => 1,
+            'nama' => 'Kelas 10',
+            'urutan' => 10,
+            'aktif' => true,
+        ])->id_tingkat;
     }
 
     public function test_halaman_pendaftaran_dapat_dibuka_dan_menampilkan_stepper(): void
@@ -53,6 +63,7 @@ class PendaftaranSiswaDanOrangtuaTest extends TestCase
             'email' => 'ahmad.fauzi@example.com',
             'nisn' => '0098765432',
             'id_jenjang' => 1,
+            'id_tingkat_kelas' => $this->idTingkatKelas,
             'nomor_handphone' => '081234567890',
             'password' => 'Password123!',
             'password_confirmation' => 'Password123!',
@@ -81,6 +92,7 @@ class PendaftaranSiswaDanOrangtuaTest extends TestCase
         $this->assertEquals('0098765432', $siswa->nisn);
         $this->assertEquals(3, (int) $siswa->id_tipeuser);
         $this->assertEquals('081234567890', $siswa->nomor_hp);
+        $this->assertEquals($this->idTingkatKelas, $siswa->id_tingkat_kelas);
         $this->assertTrue(Hash::check('Password123!', $siswa->password));
 
         // Pastikan akun orang tua dibuat
@@ -106,6 +118,7 @@ class PendaftaranSiswaDanOrangtuaTest extends TestCase
             'email' => 'siti.nurhaliza@example.com',
             'nisn' => '0011223344',
             'id_jenjang' => 1,
+            'id_tingkat_kelas' => $this->idTingkatKelas,
             'nomor_handphone' => '081345678901',
             'password' => 'SiswaSecret99',
             'password_confirmation' => 'SiswaSecret99',
@@ -135,6 +148,7 @@ class PendaftaranSiswaDanOrangtuaTest extends TestCase
             'email' => 'dewi@example.com',
             'nisn' => '0055667788',
             'id_jenjang' => 1,
+            'id_tingkat_kelas' => $this->idTingkatKelas,
             'nomor_handphone' => '081200112233',
             'password' => 'Password123!',
             'password_confirmation' => 'Password123!',
@@ -149,6 +163,30 @@ class PendaftaranSiswaDanOrangtuaTest extends TestCase
         $response->assertSessionHasErrors(['email_orangtua']);
     }
 
+    public function test_pendaftaran_menolak_tingkat_kelas_yang_bukan_milik_jenjang(): void
+    {
+        $jenjangLain = Jenjang::create(['nama_tipe' => 'SMP']);
+        $tingkatKelasLain = TingkatKelas::create([
+            'id_jenjang' => $jenjangLain->id_jenjang,
+            'nama' => 'Kelas 7',
+            'urutan' => 7,
+            'aktif' => true,
+        ]);
+
+        $this->from('/pendaftaran')
+            ->post('/pendaftaran', [
+                'nama' => 'Siswa Uji',
+                'email' => 'siswa.uji@example.com',
+                'nisn' => '0076543210',
+                'id_jenjang' => 1,
+                'id_tingkat_kelas' => $tingkatKelasLain->id_tingkat,
+                'nomor_handphone' => '081234567890',
+                'password' => 'Password123!',
+                'password_confirmation' => 'Password123!',
+            ])
+            ->assertSessionHasErrors('id_tingkat_kelas');
+    }
+
     public function test_pendaftaran_api_memverifikasi_kode_dan_menolak_kode_lama(): void
     {
         $payload = [
@@ -156,6 +194,7 @@ class PendaftaranSiswaDanOrangtuaTest extends TestCase
             'email' => 'siswa.mobile@example.com',
             'nisn' => '0001234567',
             'id_jenjang' => 1,
+            'id_tingkat_kelas' => $this->idTingkatKelas,
             'nomor_handphone' => '081234567890',
             'password' => 'Password123!',
             'password_confirmation' => 'Password123!',
@@ -165,7 +204,15 @@ class PendaftaranSiswaDanOrangtuaTest extends TestCase
         ];
         $path = '/api/pendaftaran';
         $this->getJson($path.'/jenjang')->assertOk()
-            ->assertJsonFragment(['id_jenjang' => 1, 'nama_tipe' => 'SMA']);
+            ->assertJsonFragment([
+                'id_jenjang' => 1,
+                'nama_tipe' => 'SMA',
+                'tingkat_kelas' => [[
+                    'id_tingkat' => $this->idTingkatKelas,
+                    'nama' => 'Kelas 10',
+                    'urutan' => 10,
+                ]],
+            ]);
 
         $start = $this->postJson($path, $payload)->assertCreated()
             ->assertJsonPath('email', $payload['email'])
@@ -204,8 +251,13 @@ class PendaftaranSiswaDanOrangtuaTest extends TestCase
         $this->postJson($path.'/otp', $challenge + $code)->assertGone();
         $this->assertDatabaseHas('user', ['email' => $payload['email'], 'id_tipeuser' => 3]);
         $this->assertDatabaseHas('user', ['email' => $payload['email_orangtua'], 'id_tipeuser' => 4]);
-        $login = $this->postJson('/api/login', ['email' => $payload['email'], 'password' => $payload['password']])
-            ->assertOk();
+        $challengeLogin = $this->postJson('/api/login', ['email' => $payload['email'], 'password' => $payload['password']])
+            ->assertOk()
+            ->assertJsonPath('otp_required', true);
+        $login = $this->postJson('/api/login/otp', [
+            'login_id' => $challengeLogin->json('login_id'),
+            'code' => $this->latestRegistrationCode(),
+        ])->assertOk();
         $this->getJson('/api/me', ['Authorization' => 'Bearer '.$login->json('token')])
             ->assertOk()->assertJsonPath('user.email', $payload['email']);
     }

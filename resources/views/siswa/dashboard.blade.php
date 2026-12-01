@@ -230,7 +230,10 @@
                                     <span>{{ $isVideo ? 'Video' : ($modul->tipeModul?->nama_tipe ?? 'Dokumen') }}</span>
                                 </span>
                                 <span class="inline-flex items-center gap-1 rounded-full bg-white/95 px-2.5 py-1 text-[10px] font-black text-[#082765] shadow-xs border border-[#DCEFFF]">
-                                    <span>🎓</span> {{ $modul->jenjang?->nama_tipe ?? $modul->jenjang?->nama_jenjang ?? 'Semua' }}
+                                    <span>🎓</span>
+                                    {{ $modul->id_tingkat_kelas && $modul->tingkatKelas
+                                        ? ($modul->jenjang?->nama_tipe ?? $modul->jenjang?->nama_jenjang ?? 'Jenjang') . ' • ' . $modul->tingkatKelas->nama
+                                        : 'Semua kelas / belum diatur' }}
                                 </span>
                             </div>
                         </div>

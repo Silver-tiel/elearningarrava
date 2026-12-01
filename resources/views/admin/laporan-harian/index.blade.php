@@ -36,16 +36,19 @@
                     <tr>
                         <th class="px-4 py-3">Hari / tanggal</th>
                         <th class="px-4 py-3">Guru</th>
-                        <th class="px-4 py-3">Kelas / jenjang</th>
+                        <th class="px-4 py-3">Jenjang / kelas</th>
                         <th class="px-4 py-3">Mata pelajaran</th>
                         <th class="px-4 py-3">Jam pelajaran</th>
+                        <th class="px-4 py-3">Rekap presensi</th>
                         <th class="px-4 py-3">Siswa bintang</th>
-                        <th class="px-4 py-3">Masa berlaku kelas</th>
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-100">
                     @forelse($laporan as $item)
-                        @php $bintang = $item->sesi?->presensi?->first(fn ($presensi) => $presensi->is_bintang); @endphp
+                        @php
+                            $barisPresensi = $item->sesi?->presensiSiswa ?? collect();
+                            $bintang = $barisPresensi->first(fn ($record) => $record->is_bintang);
+                        @endphp
                         <tr>
                             <td class="px-4 py-4 font-semibold text-slate-800">
                                 {{ $item->sesi?->tanggal?->locale('id')->translatedFormat('l') ?? '—' }}<br>
@@ -53,16 +56,18 @@
                             </td>
                             <td class="px-4 py-4 font-semibold text-slate-800">{{ $item->guru?->nama ?? '—' }}</td>
                             <td class="px-4 py-4 font-semibold text-slate-800">
-                                {{ $item->sesi?->kelas?->nama ?? '—' }}<br>
-                                <span class="text-xs font-medium text-slate-500">{{ $item->sesi?->kelas?->jenjang?->nama_tipe ?? 'Jenjang tidak tersedia' }}</span>
+                                {{ $item->sesi?->jenjang?->nama_tipe ?? 'Jenjang tidak tersedia' }} • Kelas {{ $item->sesi?->tingkatKelas?->nama ?? '—' }}
                             </td>
                             <td class="px-4 py-4 text-slate-700">{{ $item->mapel?->nama_mapel ?? '—' }}</td>
                             <td class="px-4 py-4 text-slate-700">{{ substr($item->waktu_mulai, 0, 5) }}–{{ substr($item->waktu_selesai, 0, 5) }}</td>
-                            <td class="px-4 py-4 font-semibold text-amber-700">{{ $bintang?->siswa?->nama ?? 'Belum dipilih' }}</td>
-                            <td class="px-4 py-4 text-xs text-slate-600">
-                                {{ $item->kelas_berlaku_dari?->format('d M Y') ?? 'Tidak dibatasi' }}
-                                – {{ $item->kelas_berlaku_sampai?->format('d M Y') ?? 'Tidak dibatasi' }}
+                            <td class="px-4 py-4 text-xs text-slate-700">
+                                Hadir {{ $barisPresensi->where('status', 'hadir')->count() }} ·
+                                Izin {{ $barisPresensi->where('status', 'izin')->count() }} ·
+                                Sakit {{ $barisPresensi->where('status', 'sakit')->count() }} ·
+                                Alpa {{ $barisPresensi->where('status', 'alpa')->count() }} ·
+                                Belum {{ $barisPresensi->where('status', 'belum_absen')->count() }}
                             </td>
+                            <td class="px-4 py-4 font-semibold text-amber-700">{{ $bintang?->siswa?->nama ?? 'Belum dipilih' }}</td>
                         </tr>
                     @empty
                         <tr><td colspan="7" class="px-4 py-10 text-center font-semibold text-slate-500">Belum ada laporan harian yang sesuai filter.</td></tr>

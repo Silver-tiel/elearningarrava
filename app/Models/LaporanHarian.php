@@ -8,10 +8,12 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 class LaporanHarian extends Model
 {
     protected $table = 'laporan_harian';
+
     protected $primaryKey = 'id_laporan';
 
     protected $fillable = [
         'id_sesi',
+        'id_sesi_presensi',
         'id_guru',
         'id_mapel',
         'waktu_mulai',
@@ -27,7 +29,12 @@ class LaporanHarian extends Model
 
     public function sesi(): BelongsTo
     {
-        return $this->belongsTo(SesiPresensi::class, 'id_sesi', 'id_sesi');
+        return $this->belongsTo(SesiPresensi::class, 'id_sesi_presensi', 'id_sesi');
+    }
+
+    public function sesiPresensi(): BelongsTo
+    {
+        return $this->belongsTo(SesiPresensi::class, 'id_sesi_presensi', 'id_sesi');
     }
 
     public function guru(): BelongsTo

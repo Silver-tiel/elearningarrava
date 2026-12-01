@@ -32,7 +32,8 @@ class DashboardController extends Controller
         if (str_starts_with($foto, 'http://') || str_starts_with($foto, 'https://')) {
             return $foto;
         }
-        return url('api/storage/' . ltrim($foto, '/'));
+
+        return url('api/storage/'.ltrim($foto, '/'));
     }
 
     /**
@@ -91,6 +92,7 @@ class DashboardController extends Controller
             ->get()
             ->map(function ($h) {
                 $nilai = $h->total_poin > 0 ? round(($h->poin_didapat / $h->total_poin) * 100) : 0;
+
                 return [
                     'id_hasil' => $h->id_hasil,
                     'id_quiz' => $h->id_quiz,
@@ -225,7 +227,7 @@ class DashboardController extends Controller
         if (Schema::hasTable('quiz') && Schema::hasColumn('quiz', 'id_pembuat') && Schema::hasTable('user')) {
             $withCounts[] = 'quizzes';
         }
-        if (!empty($withCounts)) {
+        if (! empty($withCounts)) {
             $guruQuery->withCount($withCounts);
         }
 
@@ -263,8 +265,8 @@ class DashboardController extends Controller
             $search = $request->search;
             $query->where(function ($q) use ($search) {
                 $q->where('nama', 'like', "%{$search}%")
-                  ->orWhere('nisn', 'like', "%{$search}%")
-                  ->orWhere('email', 'like', "%{$search}%");
+                    ->orWhere('nisn', 'like', "%{$search}%")
+                    ->orWhere('email', 'like', "%{$search}%");
             });
         }
 
@@ -294,7 +296,7 @@ class DashboardController extends Controller
     public function studentProfile(Request $request)
     {
         $user = $request->user();
-        if (!$user) {
+        if (! $user) {
             return response()->json(['success' => false, 'message' => 'Unauthenticated.'], 401);
         }
 
@@ -335,6 +337,7 @@ class DashboardController extends Controller
                 $nilai = (int) $hasil->total_poin > 0
                     ? round($hasil->poin_didapat / $hasil->total_poin * 100, 1)
                     : null;
+
                 return [
                     'id_hasil' => (int) $hasil->id_hasil,
                     'id_quiz' => (int) $hasil->id_quiz,
@@ -355,6 +358,7 @@ class DashboardController extends Controller
             ->map(function ($p) {
                 $ach = $p->achievement;
                 $gambar = $ach?->gambar_url ? (filter_var($ach->gambar_url, FILTER_VALIDATE_URL) ? $ach->gambar_url : asset($ach->gambar_url)) : null;
+
                 return [
                     'id_pencapaian' => (int) $p->id_pencapaian,
                     'nama' => $p->nama ?? $ach?->nama_achivement ?? 'Penghargaan',
@@ -416,7 +420,7 @@ class DashboardController extends Controller
     public function updateStudentProfile(Request $request)
     {
         $user = $request->user();
-        if (!$user) {
+        if (! $user) {
             return response()->json(['success' => false, 'message' => 'Unauthenticated.'], 401);
         }
 
@@ -426,11 +430,16 @@ class DashboardController extends Controller
             'asal_sekolah' => ['nullable', 'string', 'max:255'],
             'password' => ['nullable', 'string', 'min:6'],
             'foto_profil' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:2048'],
-            'id_tingkat_kelas' => ['nullable', 'integer', 'exists:tingkat_kelas,id_tingkat'],
+            'id_tingkat_kelas' => [
+                'nullable',
+                'integer',
+                Rule::exists('tingkat_kelas', 'id_tingkat')
+                    ->where(fn ($query) => $query->where('id_jenjang', $user->id_jenjang)),
+            ],
             'hero_theme' => ['nullable', 'string', Rule::in(array_keys(User::HERO_THEMES))],
         ]);
 
-        if (!empty($validated['username'])) {
+        if (! empty($validated['username'])) {
             $user->username = $validated['username'];
         }
         if (array_key_exists('nomor_hp', $validated)) {
@@ -442,10 +451,10 @@ class DashboardController extends Controller
         if (array_key_exists('id_tingkat_kelas', $validated)) {
             $user->id_tingkat_kelas = $validated['id_tingkat_kelas'] ?: null;
         }
-        if (!empty($validated['password'])) {
+        if (! empty($validated['password'])) {
             $user->password = bcrypt($validated['password']);
         }
-        if (!empty($validated['hero_theme']) && Schema::hasColumn('user', 'hero_theme')) {
+        if (! empty($validated['hero_theme']) && Schema::hasColumn('user', 'hero_theme')) {
             $user->hero_theme = $validated['hero_theme'];
         }
 
@@ -482,7 +491,7 @@ class DashboardController extends Controller
     public function updateStudentHeroTheme(Request $request)
     {
         $user = $request->user();
-        if (!$user) {
+        if (! $user) {
             return response()->json(['success' => false, 'message' => 'Unauthenticated.'], 401);
         }
 
@@ -492,7 +501,7 @@ class DashboardController extends Controller
 
         $theme = $validated['hero_theme'];
 
-        if (!Schema::hasColumn('user', 'hero_theme')) {
+        if (! Schema::hasColumn('user', 'hero_theme')) {
             return response()->json([
                 'success' => false,
                 'message' => 'Kolom hero_theme belum tersedia di database. Jalankan php artisan migrate.',
@@ -521,7 +530,7 @@ class DashboardController extends Controller
     public function parentDashboard(Request $request)
     {
         $user = $request->user();
-        if (!$user) {
+        if (! $user) {
             return response()->json(['success' => false, 'message' => 'Unauthenticated.'], 401);
         }
 
@@ -575,7 +584,7 @@ class DashboardController extends Controller
 
         // Tentukan siswa terpilih: dari query string ?siswa_id=... atau default anak pertama
         $activeSiswaId = (int) $request->input('siswa_id', $siswaIds[0]);
-        if (!in_array($activeSiswaId, $siswaIds)) {
+        if (! in_array($activeSiswaId, $siswaIds)) {
             $activeSiswaId = $siswaIds[0];
         }
 
@@ -643,6 +652,7 @@ class DashboardController extends Controller
             $nilai = $h->total_poin > 0
                 ? round(($h->poin_didapat / $h->total_poin) * 100, 1)
                 : 0;
+
             return [
                 'id_hasil' => $h->id_hasil,
                 'judul' => $h->quiz?->judul ?? 'Kuis Belajar',
@@ -698,7 +708,7 @@ class DashboardController extends Controller
     public function leaderboard(Request $request)
     {
         $user = $request->user();
-        if (!$user) {
+        if (! $user) {
             return response()->json(['success' => false, 'message' => 'Unauthenticated.'], 401);
         }
 
@@ -733,10 +743,10 @@ class DashboardController extends Controller
                 $pts >= 3000 => 'Master',
                 $pts >= 1800 => 'Madya',
                 $pts >= 1000 => 'Mahir',
-                $pts >= 500  => 'Pemula',
-                $pts >= 200  => 'Dasar',
-                $pts >= 50   => 'Rintisan',
-                default      => 'Starter',
+                $pts >= 500 => 'Pemula',
+                $pts >= 200 => 'Dasar',
+                $pts >= 50 => 'Rintisan',
+                default => 'Starter',
             };
         };
 
@@ -766,7 +776,7 @@ class DashboardController extends Controller
                 ->where(function ($q) {
                     $q->whereNull('status_akun')->orWhere('status_akun', '!=', 'Nonaktif');
                 })
-                ->when($activeJenjangId !== null && $activeJenjangId > 0, fn($q) => $q->where('id_jenjang', $activeJenjangId))
+                ->when($activeJenjangId !== null && $activeJenjangId > 0, fn ($q) => $q->where('id_jenjang', $activeJenjangId))
                 ->where('total_poin', '>', $myPoints)
                 ->count();
 
@@ -803,4 +813,3 @@ class DashboardController extends Controller
         ]);
     }
 }
-

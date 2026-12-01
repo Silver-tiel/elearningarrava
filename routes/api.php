@@ -20,6 +20,8 @@ Route::prefix('pendaftaran')->controller(PendaftaranController::class)->group(fu
 
 // AUTH
 Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:10,1,api-login');
+Route::post('/login/otp', [AuthController::class, 'verifyOtp'])->middleware('throttle:15,1,api-login-otp');
+Route::post('/login/otp/kirim-ulang', [AuthController::class, 'resendOtp'])->middleware('throttle:10,1,api-login-resend');
 Route::get('/tingkat-kelas/{idJenjang?}', [\App\Http\Controllers\TingkatKelasController::class, 'byJenjang']);
 
 Route::middleware(['auth:sanctum', 'active.student'])->group(function () {
@@ -75,7 +77,7 @@ Route::middleware(['auth:sanctum', 'active.student'])->group(function () {
         });
     });
 
-    // Kelas berjadwal (admin): peserta otomatis per tingkat kelas, sesi presensi otomatis.
+    // Kelas berjadwal (admin): peserta otomatis per tingkat kelas.
     Route::prefix('kelas')->middleware('role:admin')->group(function () {
         Route::get('/', [\App\Http\Controllers\Api\KelasApiController::class, 'index']);
         Route::get('/options', [\App\Http\Controllers\Api\KelasApiController::class, 'options']);

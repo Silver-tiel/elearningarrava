@@ -6,7 +6,6 @@ if (root) {
     const url = root.dataset.url;
     const csrf = root.dataset.csrf;
     let sesiBuka = root.dataset.buka === '1';
-    const waktuTutup = root.dataset.tutupPada ? new Date(root.dataset.tutupPada) : null;
 
     const video = document.getElementById('kamera');
     const placeholder = document.getElementById('kamera-kosong');
@@ -19,27 +18,24 @@ if (root) {
     const inputManual = document.getElementById('token-manual');
     const riwayat = document.getElementById('riwayat');
     const riwayatKosong = document.getElementById('riwayat-kosong');
-    const alertWaktuTutup = document.getElementById('alert-waktu-tutup');
 
     const GAYA = {
         hadir: { judul: '✓ Hadir', kelas: ['bg-green-50', 'border-green-500', 'text-green-900'] },
-        terlambat: { judul: '⏰ Terlambat', kelas: ['bg-amber-50', 'border-amber-500', 'text-amber-900'] },
         duplikat: { judul: '↺ Sudah tercatat hadir', kelas: ['bg-blue-50', 'border-blue-500', 'text-blue-900'] },
         galat: { judul: '✕ Tidak dapat dicatat', kelas: ['bg-red-50', 'border-red-500', 'text-red-900'] },
     };
     const SEMUA_KELAS = Object.values(GAYA).flatMap((g) => g.kelas);
 
     const LABEL_RIWAYAT = {
-        hadir: 'Hadir', terlambat: 'Terlambat', duplikat: 'Sudah tercatat',
-        tidak_valid: 'QR tidak valid', bukan_anggota: 'Bukan anggota kelas',
-        tidak_aktif: 'Akun nonaktif', sesi_ditutup: 'Sesi ditutup', kedaluwarsa: 'Sesi kedaluwarsa', kelas_nonaktif: 'Kelas tidak aktif', dibatasi: 'Dibatasi',
+        hadir: 'Hadir', duplikat: 'Sudah tercatat',
+        tidak_valid: 'QR tidak valid', bukan_anggota: 'Di luar jenjang/kelas', belum_terdaftar: 'Belum masuk daftar sesi',
+        tidak_aktif: 'Akun nonaktif', sesi_ditutup: 'Sesi ditutup', kedaluwarsa: 'Sesi kedaluwarsa', dibatasi: 'Dibatasi',
     };
 
     let scanner = null;
     let sedangKirim = false;
     let tokenTerakhir = '';
     let waktuTerakhir = 0;
-    let timerTutup = null;
 
     function tampilkan(jenis, detail) {
         const gaya = GAYA[jenis] ?? GAYA.galat;
@@ -56,8 +52,10 @@ if (root) {
     function perbaruiRingkasan(r) {
         if (!r) return;
         document.getElementById('n-hadir').textContent = r.hadir;
-        document.getElementById('n-terlambat').textContent = r.terlambat;
-        document.getElementById('n-belum').textContent = r.tidak_hadir;
+        document.getElementById('n-izin').textContent = r.izin;
+        document.getElementById('n-sakit').textContent = r.sakit;
+        document.getElementById('n-alpa').textContent = r.alpa;
+        document.getElementById('n-belum').textContent = r.belum_absen;
     }
 
     function tambahRiwayat(status, nama, waktu) {
@@ -79,23 +77,8 @@ if (root) {
         return new Date().toLocaleTimeString('id-ID', { hour12: false });
     }
 
-    function tutupOtomatis() {
-        if (!sesiBuka || !waktuTutup || Date.now() < waktuTutup.getTime()) return;
-
-        sesiBuka = false;
-        scanner?.stop();
-        placeholder.classList.remove('hidden');
-        btnMulai.disabled = true;
-        btnStop.disabled = true;
-        inputManual.disabled = true;
-        formManual.querySelector('button[type="submit"]').disabled = true;
-        alertWaktuTutup.hidden = false;
-        tampilkan('galat', 'Waktu tutup presensi kelas ini telah terlewati.');
-    }
-
     async function kirim(token) {
         token = (token || '').trim();
-        tutupOtomatis();
         if (!token || sedangKirim || !sesiBuka) return;
 
         // Cegah kirim berulang saat QR yang sama masih berada di depan kamera.
@@ -130,7 +113,7 @@ if (root) {
                 return;
             }
 
-            if (data.status === 'hadir' || data.status === 'terlambat' || data.status === 'duplikat') {
+            if (data.status === 'hadir' || data.status === 'duplikat') {
                 const nama = data.siswa?.nama ?? '';
                 const kelas = data.siswa?.kelas ?? '';
                 tampilkan(data.status, `${nama} · ${kelas} · ${data.pesan}`);
@@ -201,13 +184,5 @@ if (root) {
         kirim(inputManual.value);
     });
 
-    if (waktuTutup && sesiBuka) {
-        timerTutup = window.setInterval(tutupOtomatis, 1000);
-        tutupOtomatis();
-    }
-
     window.addEventListener('pagehide', () => scanner?.destroy());
-    window.addEventListener('pagehide', () => {
-        if (timerTutup) window.clearInterval(timerTutup);
-    });
 }

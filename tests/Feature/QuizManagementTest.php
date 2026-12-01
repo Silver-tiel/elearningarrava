@@ -23,12 +23,22 @@ class QuizManagementTest extends TestCase
             $table->string('email')->unique();
             $table->string('password');
             $table->unsignedInteger('id_tipeuser')->nullable();
+            $table->unsignedInteger('id_jenjang')->nullable();
+            $table->unsignedInteger('id_tingkat_kelas')->nullable();
             $table->integer('total_poin')->default(0);
             $table->timestamps();
         });
         Schema::create('jenjang', function (Blueprint $table) {
             $table->increments('id_jenjang');
             $table->string('nama_tipe');
+        });
+        Schema::create('tingkat_kelas', function (Blueprint $table) {
+            $table->increments('id_tingkat');
+            $table->unsignedInteger('id_jenjang');
+            $table->string('nama');
+            $table->integer('urutan')->default(1);
+            $table->boolean('aktif')->default(true);
+            $table->timestamps();
         });
         Schema::create('tipequiz', function (Blueprint $table) {
             $table->increments('id_tipequiz');
@@ -51,6 +61,7 @@ class QuizManagementTest extends TestCase
             $table->unsignedInteger('id_tipequiz')->default(1);
             $table->unsignedInteger('id_tingkatquiz')->default(1);
             $table->unsignedInteger('id_jenjang')->nullable();
+            $table->unsignedInteger('id_tingkat_kelas')->nullable();
             $table->dateTime('waktu_kadaluarsa')->nullable();
             $table->string('mode_pengerjaan')->nullable();
             $table->integer('durasi_total_menit')->nullable();
@@ -95,6 +106,7 @@ class QuizManagementTest extends TestCase
         });
 
         \Illuminate\Support\Facades\DB::table('jenjang')->insert(['id_jenjang' => 1, 'nama_tipe' => 'SMA']);
+        \Illuminate\Support\Facades\DB::table('tingkat_kelas')->insert(['id_tingkat' => 1, 'id_jenjang' => 1, 'nama' => 'Kelas 10']);
         \Illuminate\Support\Facades\DB::table('tipequiz')->insert(['id_tipequiz' => 1, 'nama_tipe' => 'Harian']);
         \Illuminate\Support\Facades\DB::table('tingkatquiz')->insert(['id_tingkatquiz' => 1, 'nama_tingkat' => 'Mudah']);
     }
@@ -125,6 +137,7 @@ class QuizManagementTest extends TestCase
         $this->put(route('admin.quiz.update', $quiz->id_quiz), [
             'judul' => 'Quiz Diperbarui',
             'id_jenjang' => 1,
+            'id_tingkat_kelas' => 1,
             'id_tipequiz' => 1,
             'id_tingkatquiz' => 1,
             'waktu_kadaluarsa' => now()->subDay()->format('Y-m-d H:i:s'),
@@ -197,6 +210,7 @@ class QuizManagementTest extends TestCase
         $this->from(route('admin.quiz.create'))->post(route('admin.quiz.store'), [
             'judul' => '',
             'id_jenjang' => 1,
+            'id_tingkat_kelas' => 1,
             'mode_pengerjaan' => 'wayground',
             'soal' => [[
                 'jenis_soal' => 'kuis',
@@ -226,6 +240,7 @@ class QuizManagementTest extends TestCase
             'judul' => 'Quiz Berdeskripsi Dan Token',
             'deskripsi' => 'Ini adalah petunjuk pengerjaan quiz lengkap.',
             'id_jenjang' => 1,
+            'id_tingkat_kelas' => 1,
             'mode_pengerjaan' => 'wayground',
             'use_token' => '1',
             'token' => 'ARRAVA99',
@@ -254,6 +269,8 @@ class QuizManagementTest extends TestCase
             'email' => 'siswa-' . uniqid() . '@example.com',
             'password' => bcrypt('password123'),
             'id_tipeuser' => 3,
+            'id_jenjang' => 1,
+            'id_tingkat_kelas' => 1,
         ]);
         $this->actingAs($siswa);
 
@@ -311,6 +328,7 @@ class QuizManagementTest extends TestCase
             'judul' => 'Quiz Bergambar',
             'deskripsi' => 'Quiz dengan cover menarik.',
             'id_jenjang' => 1,
+            'id_tingkat_kelas' => 1,
             'id_tingkatquiz' => 1,
             'mode_pengerjaan' => 'wayground',
             'foto_quiz' => $file,
@@ -342,6 +360,8 @@ class QuizManagementTest extends TestCase
             'email' => 'siswa-cover@example.com',
             'password' => bcrypt('password123'),
             'id_tipeuser' => 2,
+            'id_jenjang' => 1,
+            'id_tingkat_kelas' => 1,
         ]);
         $this->actingAs($siswa);
         $this->get(route('siswa.quiz'))

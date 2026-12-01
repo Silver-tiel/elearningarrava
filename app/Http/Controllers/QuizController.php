@@ -15,12 +15,19 @@ use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Illuminate\Support\Str;
 
 // Controller khusus untuk mengelola data kuis pembelajaran.
 class QuizController extends Controller
 {
+    private function studentCanAccessQuiz(User $student, Quiz $quiz): bool
+    {
+        return ($quiz->id_jenjang === null || (int) $quiz->id_jenjang === (int) $student->id_jenjang)
+            && ($quiz->id_tingkat_kelas === null || (int) $quiz->id_tingkat_kelas === (int) $student->id_tingkat_kelas);
+    }
+
     private function guruUsersForAssignment(?User $user)
     {
         if (!$user || !$user->isAdmin() || !Schema::hasTable('user')) {
@@ -105,6 +112,7 @@ class QuizController extends Controller
     {
         $filters = $request->validate([
             'jenjang' => ['nullable', 'string', 'max:32'],
+            'tingkat_kelas' => ['nullable', 'integer', 'exists:tingkat_kelas,id_tingkat'],
             'tingkat' => ['nullable', 'integer', 'exists:tingkatquiz,id_tingkatquiz'],
             'status' => ['nullable', 'in:all,published,draft,kadaluarsa'],
             'mode' => ['nullable', 'in:all,wayground,biasa,klasik,ujian'],
@@ -117,6 +125,9 @@ class QuizController extends Controller
 
         $hasPembuat = Schema::hasColumn('quiz', 'id_pembuat');
         $relations = ['tipeQuiz', 'tingkatQuiz', 'jenjang'];
+        if (Schema::hasTable('tingkat_kelas')) {
+            $relations[] = 'tingkatKelas';
+        }
         if (Schema::hasTable('mapel')) {
             $relations[] = 'mapel';
         }
@@ -140,6 +151,11 @@ class QuizController extends Controller
             } elseif (is_numeric($jenjangVal)) {
                 $query->where('id_jenjang', (int) $jenjangVal);
             }
+
+        }
+
+        if (!empty($filters['tingkat_kelas'])) {
+            $query->where('id_tingkat_kelas', $filters['tingkat_kelas']);
         }
 
         if (Schema::hasColumn('quiz', 'id_mapel') && $request->filled('mapel')) {
@@ -187,9 +203,12 @@ class QuizController extends Controller
         $quizzes = $query->get();
         $jenjangList = Jenjang::orderBy('id_jenjang')->get();
         $tingkatQuizList = \App\Models\TingkatQuiz::orderBy('id_tingkatquiz')->get();
+        $tingkatKelasList = Schema::hasTable('tingkat_kelas')
+            ? \App\Models\TingkatKelas::with('jenjang')->where('aktif', true)->orderBy('urutan')->get()
+            : collect();
         $mapelList = Schema::hasTable('mapel') ? \App\Models\Mapel::orderBy('nama_mapel')->get() : collect();
 
-        return view('admin.quiz.index', compact('quizzes', 'jenjangList', 'tingkatQuizList', 'mapelList'));
+        return view('admin.quiz.index', compact('quizzes', 'jenjangList', 'tingkatQuizList', 'tingkatKelasList', 'mapelList'));
     }
 
     // Menampilkan form untuk menambah kuis baru (bergaya Kahoot).
@@ -199,7 +218,10 @@ class QuizController extends Controller
             Gate::authorize('create', Quiz::class);
         }
 
-        $jenjangList = Jenjang::all();
+        $jenjangList = Jenjang::whereIn(
+            'id_jenjang',
+            \App\Models\TingkatKelas::where('aktif', true)->select('id_jenjang')->distinct()
+        )->get();
         $tingkatQuizList = \App\Models\TingkatQuiz::all();
         $mapelList = Schema::hasTable('mapel') ? \App\Models\Mapel::orderBy('nama_mapel')->get() : collect();
         $tingkatKelasList = Schema::hasTable('tingkat_kelas') ? \App\Models\TingkatKelas::where('aktif', true)->orderBy('urutan')->get() : collect();
@@ -214,7 +236,10 @@ class QuizController extends Controller
         if (auth()->check()) {
             Gate::authorize('update', $quiz);
         }
-        $jenjangList = Jenjang::all();
+        $jenjangList = Jenjang::whereIn(
+            'id_jenjang',
+            \App\Models\TingkatKelas::where('aktif', true)->select('id_jenjang')->distinct()
+        )->get();
         $tingkatQuizList = \App\Models\TingkatQuiz::all();
         $mapelList = Schema::hasTable('mapel') ? \App\Models\Mapel::orderBy('nama_mapel')->get() : collect();
         $tingkatKelasList = Schema::hasTable('tingkat_kelas') ? \App\Models\TingkatKelas::where('aktif', true)->orderBy('urutan')->get() : collect();
@@ -494,7 +519,7 @@ class QuizController extends Controller
                 'judul' => 'required|string|max:255|unique:quiz,judul|regex:/^[a-zA-Z0-9\s]+$/',
                 'deskripsi' => 'nullable|string|max:3000',
                 'id_jenjang' => 'required|integer',
-                'id_tingkat_kelas' => 'nullable|integer',
+                'id_tingkat_kelas' => ['required', 'integer', Rule::exists('tingkat_kelas', 'id_tingkat')->where('id_jenjang', $request->input('id_jenjang'))],
                 'id_mapel' => 'nullable|integer',
                 'id_pembuat' => Schema::hasTable('user') ? 'nullable|integer|exists:user,id_user' : 'nullable|integer',
                 'id_tipequiz' => 'nullable|integer',
@@ -533,7 +558,7 @@ class QuizController extends Controller
                 'judul' => 'required|string|max:255|unique:quiz,judul|regex:/^[a-zA-Z0-9\s]+$/',
                 'deskripsi' => 'nullable|string|max:3000',
                 'id_jenjang' => 'required|integer',
-                'id_tingkat_kelas' => 'nullable|integer',
+                'id_tingkat_kelas' => ['required', 'integer', Rule::exists('tingkat_kelas', 'id_tingkat')->where('id_jenjang', $request->input('id_jenjang'))],
                 'id_mapel' => 'nullable|integer',
                 'id_pembuat' => Schema::hasTable('user') ? 'nullable|integer|exists:user,id_user' : 'nullable|integer',
                 'id_tipequiz' => 'nullable|integer',
@@ -722,7 +747,7 @@ class QuizController extends Controller
                 'judul' => 'required|string|max:255|unique:quiz,judul,' . $quiz->id_quiz . ',id_quiz|regex:/^[a-zA-Z0-9\s]+$/',
                 'deskripsi' => 'nullable|string|max:3000',
                 'id_jenjang' => 'required|integer',
-                'id_tingkat_kelas' => 'nullable|integer',
+                'id_tingkat_kelas' => ['required', 'integer', Rule::exists('tingkat_kelas', 'id_tingkat')->where('id_jenjang', $request->input('id_jenjang'))],
                 'id_mapel' => 'nullable|integer',
                 'id_pembuat' => Schema::hasTable('user') ? 'nullable|integer|exists:user,id_user' : 'nullable|integer',
                 'id_tipequiz' => 'nullable|integer',
@@ -762,7 +787,7 @@ class QuizController extends Controller
                 'judul' => 'required|string|max:255|unique:quiz,judul,' . $quiz->id_quiz . ',id_quiz|regex:/^[a-zA-Z0-9\s]+$/',
                 'deskripsi' => 'nullable|string|max:3000',
                 'id_jenjang' => 'required|integer',
-                'id_tingkat_kelas' => 'nullable|integer',
+                'id_tingkat_kelas' => ['required', 'integer', Rule::exists('tingkat_kelas', 'id_tingkat')->where('id_jenjang', $request->input('id_jenjang'))],
                 'id_mapel' => 'nullable|integer',
                 'id_pembuat' => Schema::hasTable('user') ? 'nullable|integer|exists:user,id_user' : 'nullable|integer',
                 'id_tipequiz' => 'nullable|integer',
@@ -1329,17 +1354,24 @@ class QuizController extends Controller
         // Filter jenjang: utamakan request jika ada, jika siswa default ke jenjangnya sendiri
         if ($request->filled('jenjang') && $request->jenjang !== 'all' && $request->jenjang !== '0') {
             $query->where('id_jenjang', $request->jenjang);
-        } elseif ($user && $user->isSiswa() && $user->id_jenjang && !$request->has('jenjang')) {
-            $query->where('id_jenjang', $user->id_jenjang);
         }
 
-        // Filter tingkat kelas: utamakan request jika ada, jika siswa default ke kelasnya atau konten umum sejenjang
+        // The requested grade is only a list filter; student scope is applied below as an additional restriction.
         if ($request->filled('tingkat_kelas') && $request->tingkat_kelas !== 'all' && $request->tingkat_kelas !== '0') {
             $query->where('id_tingkat_kelas', $request->tingkat_kelas);
-        } elseif ($user && $user->isSiswa() && $user->id_tingkat_kelas && !$request->has('tingkat_kelas')) {
+        }
+
+        if ($user && $user->isSiswa()) {
+            $query->published()->where(function ($scope) use ($user) {
+                if ($user->id_jenjang) {
+                    $scope->whereNull('id_jenjang')->orWhere('id_jenjang', $user->id_jenjang);
+                } else {
+                    $scope->whereNull('id_jenjang');
+                }
+            });
             $query->where(function ($sub) use ($user) {
                 $sub->whereNull('id_tingkat_kelas')
-                    ->orWhere('id_tingkat_kelas', $user->id_tingkat_kelas);
+                    ->when($user->id_tingkat_kelas, fn ($grade) => $grade->orWhere('id_tingkat_kelas', $user->id_tingkat_kelas));
             });
         }
 
@@ -1406,7 +1438,7 @@ class QuizController extends Controller
 
         $user = request()->user();
         if ($user && $user->isSiswa()) {
-            $query->bukanDungeon();
+            $query->bukanDungeon()->published();
         }
 
         $quiz = $query->find($id);
@@ -1419,16 +1451,10 @@ class QuizController extends Controller
         }
 
         $user = request()->user();
-        if ($user && $user->isSiswa() && $user->id_jenjang && $quiz->id_jenjang && (int) $quiz->id_jenjang !== (int) $user->id_jenjang) {
+        if ($user && $user->isSiswa() && (!$this->studentCanAccessQuiz($user, $quiz) || $quiz->isDraft())) {
             return response()->json([
                 'status' => 'error',
-                'message' => 'Kuis ini tidak tersedia untuk jenjang pendidikan Anda.',
-            ], 403);
-        }
-        if ($user && $user->isSiswa() && $user->id_tingkat_kelas && $quiz->id_tingkat_kelas && (int) $quiz->id_tingkat_kelas !== (int) $user->id_tingkat_kelas) {
-            return response()->json([
-                'status' => 'error',
-                'message' => 'Kuis ini tidak tersedia untuk tingkat kelas Anda.',
+                'message' => 'Kuis ini tidak tersedia untuk jenjang atau tingkat kelas Anda.',
             ], 403);
         }
 
@@ -1446,7 +1472,7 @@ class QuizController extends Controller
             'judul' => 'required|string|max:255',
             'deskripsi' => 'nullable|string|max:3000',
             'id_jenjang' => 'required|integer',
-            'id_tingkat_kelas' => 'nullable|integer',
+            'id_tingkat_kelas' => ['required', 'integer', Rule::exists('tingkat_kelas', 'id_tingkat')->where('id_jenjang', $request->input('id_jenjang'))],
             'id_mapel' => 'nullable|integer',
             'id_tipequiz' => 'nullable|integer',
             'id_tingkatquiz' => 'nullable|integer',
@@ -1656,7 +1682,7 @@ class QuizController extends Controller
             'judul' => 'sometimes|required|string|max:255',
             'deskripsi' => 'nullable|string|max:3000',
             'id_jenjang' => 'sometimes|required|integer|exists:jenjang,id_jenjang',
-            'id_tingkat_kelas' => 'nullable|integer',
+            'id_tingkat_kelas' => ['required', 'integer', Rule::exists('tingkat_kelas', 'id_tingkat')->where('id_jenjang', $request->input('id_jenjang'))],
             'id_mapel' => 'nullable|integer',
             'id_tipequiz' => 'nullable|integer',
             'id_tingkatquiz' => 'nullable|integer',
@@ -1960,6 +1986,14 @@ class QuizController extends Controller
         }
 
         $user = $request->user();
+        if ($user && $user->isSiswa() && (!$this->studentCanAccessQuiz($user, $quiz) || $quiz->isDraft())) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Kuis ini tidak tersedia untuk jenjang atau tingkat kelas Anda.',
+                'data' => ['valid' => false],
+            ], 403);
+        }
+
         if ($quiz->belumDimulai()) {
             return response()->json([
                 'status' => 'error',
@@ -2031,6 +2065,13 @@ class QuizController extends Controller
         $user = $request->user();
         if (!$user) {
             return response()->json(['status' => 'error', 'message' => 'Unauthenticated.'], 401);
+        }
+
+        if ($user->isSiswa() && (!$this->studentCanAccessQuiz($user, $quiz) || $quiz->isDraft())) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Kuis ini tidak tersedia untuk jenjang atau tingkat kelas Anda.',
+            ], 403);
         }
 
         if (!$quiz->bolehDikerjakanLagiOleh($user)) {

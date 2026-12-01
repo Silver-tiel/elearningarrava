@@ -307,6 +307,9 @@
         $soalCount = $quiz->soal_count ?? $quiz->soal->count();
         $totalPoin = $quiz->soal->sum('poin');
         $tingkatNama = $quiz->tingkatQuiz->nama_tingkat ?? 'Umum';
+        $kelasBadge = $quiz->tingkatKelas
+            ? ($quiz->jenjang->nama_tipe ?? $quiz->jenjang->nama_jenjang ?? 'Jenjang') . ' • ' . $quiz->tingkatKelas->nama
+            : 'Semua kelas / belum diatur';
         $tingkatColor = match (strtolower($tingkatNama)) {
         'mudah' => 'bg-emerald-500/90 text-white',
         'sedang' => 'bg-amber-500/90 text-white',
@@ -380,6 +383,7 @@
             data-title="{{ strtolower($quiz->judul) }}"
             data-mapel="{{ strtolower($quiz->mapel->nama_mapel ?? '') }}"
             data-jenjang="{{ strtolower($quiz->jenjang->nama_tipe ?? $quiz->jenjang->nama_jenjang ?? 'umum') }}"
+            data-kelas="{{ strtolower($kelasBadge) }}"
             data-tingkat="{{ strtolower($quiz->tingkatQuiz->nama_tingkat ?? '') }}"
             data-mode="{{ strtolower($quiz->mode_pengerjaan ?? 'klasik') }}"
             data-desc="{{ strtolower(strip_tags($quiz->deskripsi ?? '')) }}"
@@ -440,6 +444,9 @@
                 {{-- Bottom Overlay: Title & Subject & Difficulty --}}
                 <div class="pointer-events-none absolute inset-x-5 bottom-3.5 z-10">
                     <div class="flex items-center gap-1.5 mb-1.5 flex-wrap">
+                        <span class="inline-flex items-center px-2.5 py-0.5 rounded-full border border-white/50 bg-indigo-950/80 text-indigo-100 text-[10px] font-extrabold backdrop-blur-xs shadow-xs">
+                            {{ $kelasBadge }}
+                        </span>
                         @if($quiz->mapel)
                         <span class="inline-flex items-center px-2.5 py-0.5 rounded-full border border-white/50 bg-sky-950/80 text-sky-200 text-[10px] font-extrabold backdrop-blur-xs shadow-xs">
                             {{ $quiz->mapel->nama_mapel }}
