@@ -28,6 +28,11 @@ class QuizStempelSelesaiTest extends TestCase
             $table->timestamps();
         });
 
+        Schema::create('jenjang', function (Blueprint $table) {
+            $table->increments('id_jenjang');
+            $table->string('nama_tipe');
+        });
+
         Schema::create('quiz', function (Blueprint $table) {
             $table->increments('id_quiz');
             $table->string('kode_quiz')->nullable();
@@ -50,6 +55,8 @@ class QuizStempelSelesaiTest extends TestCase
             $table->increments('id_soal');
             $table->string('kode_soal')->nullable();
             $table->unsignedInteger('id_quiz');
+            $table->unsignedInteger('id_mapel')->nullable();
+            $table->unsignedInteger('parent_soal_id')->nullable();
             $table->unsignedInteger('id_jenjang')->nullable();
             $table->text('pertanyaan');
             $table->text('jawaban_benar');

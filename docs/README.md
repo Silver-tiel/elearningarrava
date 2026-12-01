@@ -18,6 +18,7 @@ Dokumentasi ini dibagi menjadi empat pilar utama:
 * **[03_logika_modul_dan_materi.md](file:///e:/Android/laragon/www/elearningarrava/docs/02_backend/03_logika_modul_dan_materi.md)**: Manajemen modul fisik (PDF/PPT) & link video YouTube, catatan rangkuman, kuis evaluasi in-modul, dan sistem draf/publikasi.
 * **[04_logika_kuis_dan_penilaian.md](file:///e:/Android/laragon/www/elearningarrava/docs/02_backend/04_logika_kuis_dan_penilaian.md)**: Dua mode kuis (*Biasa* vs *Wayground*), durasi waktu, sistem penilaian otomatis (Pilihan Ganda, Benar/Salah, Isian Singkat), transaksi poin atomik, dan pencegahan duplikasi skor.
 * **[05_routing_dan_seeder.md](file:///e:/Android/laragon/www/elearningarrava/docs/02_backend/05_routing_dan_seeder.md)**: Pemetaan rute (`routes/web.php`) serta seeder data awal dan dataset komprehensif kuis & modul.
+* **[07_api_mobile_absensi.md](02_backend/07_api_mobile_absensi.md)**: Kontrak API mobile untuk absensi mentor, riwayat sesi presensi, dan pengelolaan kelas berjadwal.
 
 ### 3. [03. Frontend (Tampilan & Interaksi)](file:///e:/Android/laragon/www/elearningarrava/docs/03_frontend/)
 * **[01_tata_letak_views_dan_aset.md](file:///e:/Android/laragon/www/elearningarrava/docs/03_frontend/01_tata_letak_views_dan_aset.md)**: Struktur direktori Blade templates (`resources/views/`), layout global, palet warna Tailwind CSS, dan aset audio/grafis.

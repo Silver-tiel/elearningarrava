@@ -7,6 +7,21 @@
 
 @section('content')
 
+@php $isAdminPresensi = auth()->user()->isAdmin(); @endphp
+@if($isAdminPresensi)
+    @include('admin.attendance._tabs', [
+        'activeTab' => $adminPresensiTab,
+        'tabTitles' => ['siswa' => 'Presensi', 'guru' => 'Pelaporan Harian'],
+    ])
+
+    @if($adminPresensiTab === 'guru')
+        <div class="mx-auto w-full max-w-7xl px-4 pb-24 sm:px-8">
+            @include('admin.attendance._sessions', ['sessions' => $attendanceSessions])
+        </div>
+    @endif
+@endif
+
+@if(!$isAdminPresensi || $adminPresensiTab === 'siswa')
 @php
     /**
      * @var int $totalKelas
@@ -17,23 +32,76 @@
      * @var array<int, string> $namaHari
      */
     $hariIniStr = now()->toDateString();
+    $isGuruDashboard = auth()->user()->isGuru();
+    $tabQuery = $isAdminPresensi
+        ? ['tab' => 'siswa']
+        : ($isGuruDashboard ? ['tab' => 'presensi'] : []);
     $sessionSummaryPerDate = [];
     foreach ($riwayatPerTanggal as $tgl => $sesiList) {
         $sessionSummaryPerDate[$tgl] = [
             'count' => $sesiList->count(),
             'presensi_count' => $sesiList->sum('presensi_count'),
-            'kelas' => $sesiList->map(fn($s) => $s->kelas?->nama ?? '-')->values()->all(),
+            'kelas' => $sesiList->map(fn($s) => $s->kelas?->nama_tampilan ?? '-')->values()->all(),
         ];
     }
     $sessionSummaryPerDate[$hariIniStr] = [
         'count' => $sesiHariIni->count(),
         'presensi_count' => $sesiHariIni->sum('presensi_count'),
-        'kelas' => $sesiHariIni->map(fn($s) => $s->kelas?->nama ?? '-')->values()->all(),
+        'kelas' => $sesiHariIni->map(fn($s) => $s->kelas?->nama_tampilan ?? '-')->values()->all(),
     ];
 @endphp
-<div class="p-4 sm:p-8 max-w-7xl pb-24">
+<div class="mx-auto w-full max-w-7xl [overflow-anchor:none] {{ $isAdminPresensi ? 'px-4 pb-24 sm:px-8' : 'p-4 pb-24 sm:p-8' }}">
     @include('guru.presensi._flash')
 
+    @if(auth()->user()->isGuru())
+        <div aria-hidden="true" class="mb-6 h-[68px]"></div>
+        <div class="fixed inset-x-0 top-20 z-20 px-4 sm:top-24 sm:px-8 lg:left-64">
+            <div class="mx-auto w-full max-w-7xl">
+                <nav aria-label="Tampilan presensi" class="flex w-full flex-nowrap gap-2 overflow-x-auto rounded-2xl border-2 border-[#DCEFFF] bg-white p-2 shadow-[0_4px_0_#B2E7FC] scrollbar-none">
+                    @foreach([
+                        ['key' => 'presensi', 'label' => 'Presensi'],
+                        ['key' => 'pelaporan', 'label' => 'Pelaporan Harian'],
+                        ['key' => 'mentor', 'label' => 'Absen Mentor'],
+                    ] as $menu)
+                        <a
+                            href="{{ route('guru.presensi.index', ['tab' => $menu['key']]) }}"
+                            data-presensi-tab="{{ $menu['key'] }}"
+                            data-no-page-loader
+                            aria-current="{{ $activeTab === $menu['key'] ? 'page' : 'false' }}"
+                            class="min-w-[160px] shrink-0 rounded-xl border px-4 py-3 text-center transition {{ $activeTab === $menu['key'] ? 'border-[#007FBE] bg-[#DDF3FF] text-[#007FBE] shadow-[0_2px_0_#B2E7FC]' : 'border-transparent text-[#465673] hover:border-[#DCEFFF] hover:bg-[#F0F6FF]' }}"
+                        >
+                            <span class="block text-sm font-black">{{ $menu['label'] }}</span>
+                        </a>
+                    @endforeach
+                </nav>
+            </div>
+        </div>
+
+        <section
+            data-presensi-panel="pelaporan"
+            @if($activeTab !== 'pelaporan') hidden style="display: none" @endif
+        >
+            <div class="mb-4">
+                <h3 class="text-xl font-heading font-black text-[#082765]">Pelaporan Harian Guru</h3>
+                <p class="mt-1 text-sm font-medium text-[#72839E]">Lengkapi laporan berdasarkan sesi presensi yang Anda ampu.</p>
+            </div>
+            @include('guru.laporan-harian._list', ['laporanSesi' => $laporanSesi])
+        </section>
+
+        <section
+            data-presensi-panel="mentor"
+            @if($activeTab !== 'mentor') hidden style="display: none" @endif
+        >
+            @include('attendance._scanner', ['embedded' => true])
+        </section>
+    @endif
+
+    @if(auth()->user()->isGuru())
+        <section
+            data-presensi-panel="presensi"
+            @if($activeTab !== 'presensi') hidden style="display: none" @endif
+        >
+    @endif
     <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
         {{-- ============ KOLOM KIRI: DAFTAR KELAS & RIWAYAT PRESENSI ============ --}}
         <div class="lg:col-span-7 xl:col-span-8 min-w-0">
@@ -43,7 +111,7 @@
                 <div>
                     <h2 class="text-2xl font-heading font-black text-[#082765]">Presensi Kelas</h2>
                     <p class="text-xs sm:text-sm font-medium text-[#72839E] mt-1 leading-relaxed">
-                        Sesi presensi dibuat <b>otomatis</b> pada hari aktif kelas dan hanya bisa dipindai <b>hari itu saja</b>, sesuai jadwal dan masa berlaku kelas. Setelah lewat hari, data presensi tetap tersimpan rapi di Riwayat.
+                        Sesi presensi dibuat <b>otomatis</b> pada hari aktif kelas dan hanya bisa dipindai <b>hari itu saja</b>, sesuai jadwal dan masa berlaku kelas. Admin dapat mengatur jam tutup harian; jika kosong, sesi berlaku sampai akhir hari.
                     </p>
                 </div>
 
@@ -55,7 +123,7 @@
         <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor">
             <path fill-rule="evenodd" d="M10 3a1 1 0 011 1v5h5a1 1 0 110 2h-5v5a1 1 0 11-2 0v-5H4a1 1 0 110-2h5V4a1 1 0 011-1z" clip-rule="evenodd" />
         </svg>
-        Kelola Kelas
+        Buat Kelas
     </button>
 @endif
             </div>
@@ -81,11 +149,11 @@
                             @php /** @var \App\Models\SesiPresensi $sesi */ @endphp
                             <div class="bg-white rounded-2xl sm:rounded-3xl border-2 border-[#DCEFFF] p-5 flex flex-wrap items-center justify-between gap-3 shadow-[0_4px_0_#B2E7FC] hover:shadow-[0_6px_0_#007FBE] hover:border-[#007FBE] hover:-translate-y-0.5 transition-all">
                                 <div class="min-w-0">
-                                    <p class="font-heading font-black text-base text-[#082765] truncate">{{ $sesi->kelas?->nama ?? '-' }}</p>
+                                    <p class="font-heading font-black text-base text-[#082765] truncate">{{ $sesi->kelas?->nama_tampilan ?? '-' }}</p>
                                     <p class="text-xs font-bold text-[#72839E] mt-0.5">{{ $sesi->kelas?->ringkasJadwal() ?? '-' }} · <span class="text-[#007FBE]">{{ $sesi->presensi_count }} tercatat</span></p>
                                 </div>
                                 <div class="flex items-center gap-2">
-                                    @if(!$sesi->isBuka())
+                                    @if(!$sesi->isBuka() || $sesi->waktuTutupPresensiTerlewati())
                                         <span class="px-3 py-1 rounded-full text-[11px] font-black bg-slate-100 text-slate-600 border border-slate-200">Ditutup</span>
                                     @elseif(!$sesi->bisaDipindai())
                                         <span class="px-3 py-1 rounded-full text-[11px] font-black bg-amber-50 text-amber-700 border border-amber-200">Kelas Tidak Aktif</span>
@@ -100,6 +168,11 @@
                                     <a href="{{ route('guru.presensi.rekap', $sesi->id_sesi) }}" class="h-10 px-4 inline-flex items-center gap-1.5 rounded-xl border-2 border-[#B2E7FC] bg-white hover:bg-[#F0F6FF] text-[#007FBE] text-xs font-bold shadow-[0_2px_0_#B2E7FC] active:translate-y-0.5 active:shadow-none transition">
                                         <span>📊</span> Rekap
                                     </a>
+                                    @if(auth()->user()->isAdmin())
+                                        <a href="{{ route('admin.kelas.show', $sesi->id_kelas) }}" class="h-10 px-4 inline-flex items-center rounded-xl border-2 border-[#B2E7FC] bg-white hover:bg-[#F0F6FF] text-[#007FBE] text-xs font-bold shadow-[0_2px_0_#B2E7FC] active:translate-y-0.5 transition">
+                                            Kelola
+                                        </a>
+                                    @endif
                                 </div>
                             </div>
                         @empty
@@ -119,20 +192,20 @@
                         </p>
                     </div>
                     @if($rentang === 'minggu')
-                        <a href="{{ route('guru.presensi.index', ['rentang' => 'bulan', 'hari' => $hari]) }}"
+                        <a href="{{ route('guru.presensi.index', array_merge($tabQuery, ['rentang' => 'bulan', 'hari' => $hari])) }}"
                            class="h-9 px-3.5 inline-flex items-center rounded-xl border-2 border-[#B2E7FC] bg-white hover:bg-[#F0F6FF] text-[#007FBE] text-xs font-bold shadow-[0_2px_0_#B2E7FC] active:translate-y-0.5 transition">Tampilkan riwayat 1 bulan</a>
                     @else
-                        <a href="{{ route('guru.presensi.index', ['hari' => $hari]) }}"
+                        <a href="{{ route('guru.presensi.index', array_merge($tabQuery, ['hari' => $hari])) }}"
                            class="h-9 px-3.5 inline-flex items-center rounded-xl border-2 border-[#B2E7FC] bg-white hover:bg-[#F0F6FF] text-[#007FBE] text-xs font-bold shadow-[0_2px_0_#B2E7FC] active:translate-y-0.5 transition">Kembali ke minggu ini</a>
                     @endif
                 </div>
 
                 <nav aria-label="Filter hari" class="flex flex-wrap gap-2 mb-4">
-                    <a href="{{ route('guru.presensi.index', ['rentang' => $rentang === 'bulan' ? 'bulan' : null]) }}"
+                    <a href="{{ route('guru.presensi.index', array_merge($tabQuery, ['rentang' => $rentang === 'bulan' ? 'bulan' : null])) }}"
                        @if($hari === null) aria-current="page" @endif
                        class="h-9 px-4 inline-flex items-center rounded-xl text-xs transition {{ $hari === null ? 'bg-[#007FBE] text-white font-black shadow-[0_2px_0_#005580]' : 'bg-white text-[#465673] font-bold border-2 border-[#DCEFFF] hover:border-[#007FBE] hover:text-[#007FBE] shadow-[0_2px_0_#DCEFFF]' }}">Semua</a>
                     @foreach($namaHari as $angka => $nama)
-                        <a href="{{ route('guru.presensi.index', ['rentang' => $rentang === 'bulan' ? 'bulan' : null, 'hari' => $angka]) }}"
+                        <a href="{{ route('guru.presensi.index', array_merge($tabQuery, ['rentang' => $rentang === 'bulan' ? 'bulan' : null, 'hari' => $angka])) }}"
                            @if($hari === $angka) aria-current="page" @endif
                            class="h-9 px-4 inline-flex items-center rounded-xl text-xs transition {{ $hari === $angka ? 'bg-[#007FBE] text-white font-black shadow-[0_2px_0_#005580]' : 'bg-white text-[#465673] font-bold border-2 border-[#DCEFFF] hover:border-[#007FBE] hover:text-[#007FBE] shadow-[0_2px_0_#DCEFFF]' }}">{{ $nama }}</a>
                     @endforeach
@@ -313,6 +386,9 @@
 
         </div>
     </div>
+    @if(auth()->user()->isGuru())
+        </section>
+    @endif
 </div>
 
 {{-- ========================================== --}}
@@ -334,7 +410,7 @@
                         <!-- Header -->
                         <div class="bg-gray-50 px-4 py-6 sm:px-6 border-b border-gray-200">
                             <div class="flex items-start justify-between">
-                                <h2 class="text-lg font-bold text-gray-900">Manajemen Kelas</h2>
+                                <h2 class="text-lg font-bold text-gray-900">Buat Kelas Baru</h2>
                                 <button type="button" onclick="closeSlideOver()" class="text-gray-400 hover:text-gray-500">
                                     <svg class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor">
                                         <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
@@ -361,18 +437,9 @@
 <form action="{{ route('admin.kelas.store') }}" method="POST" class="mb-8 space-y-4">
     @csrf
 
-    {{-- Nama Kelas  --}}
     <div>
-        <label class="block text-sm font-medium text-gray-700">Nama Kelas <span class="text-red-500">*</span></label>
-        <input type="text" name="nama" value="{{ old('nama') }}" required placeholder="Contoh: Matematika Dasar"
-               class="mt-1 w-full border-gray-300 rounded-lg shadow-sm focus:border-blue-500 focus:ring-blue-500 border p-2">
-    </div>
-
-
-    {{-- Pilih Jenjang  --}}
-    <div>
-        <label class="block text-sm font-medium text-gray-700">Jenjang <span class="text-red-500">*</span></label>
-        <select name="id_jenjang" required class="mt-1 w-full border-gray-300 rounded-lg shadow-sm focus:border-blue-500 focus:ring-blue-500 border p-2 bg-white">
+        <label for="id_jenjang" class="block text-sm font-medium text-gray-700">Jenjang <span class="text-red-500">*</span></label>
+        <select id="id_jenjang" name="id_jenjang" required class="mt-1 w-full border-gray-300 rounded-lg shadow-sm focus:border-blue-500 focus:ring-blue-500 border p-2 bg-white">
             <option value="">-- Pilih Jenjang --</option>
             @foreach($jenjangs as $jenjang)
                 <option value="{{ $jenjang->id_jenjang }}" {{ old('id_jenjang') == $jenjang->id_jenjang ? 'selected' : '' }}>
@@ -380,13 +447,40 @@
                 </option>
             @endforeach
         </select>
+        <p class="mt-1 text-xs text-gray-500">Pilih jenjang untuk menampilkan tingkat kelas yang tersedia.</p>
     </div>
 
-    {{-- Pilih Guru Pengampu (Opsional, hapus jika tidak wajib) --}}
     <div>
-        <label class="block text-sm font-medium text-gray-700">Guru Pengampu</label>
-        <select name="id_guru" class="mt-1 w-full border-gray-300 rounded-lg shadow-sm focus:border-blue-500 focus:ring-blue-500 border p-2 bg-white">
-            <option value="">-- Pilih Guru (Opsional) --</option>
+        <label for="id_tingkat_kelas" class="block text-sm font-medium text-gray-700">Tingkat kelas <span class="text-red-500">*</span></label>
+        <select id="id_tingkat_kelas" name="id_tingkat_kelas" required
+                class="mt-1 w-full border-gray-300 rounded-lg shadow-sm focus:border-blue-500 focus:ring-blue-500 border p-2 bg-white">
+            <option value="">-- Pilih tingkat kelas --</option>
+            @foreach($tingkatKelasList as $tingkat)
+                <option value="{{ $tingkat->id_tingkat }}" data-jenjang="{{ $tingkat->id_jenjang }}"
+                        @selected(old('id_tingkat_kelas') == $tingkat->id_tingkat)>
+                    {{ $tingkat->nama }} ({{ $tingkat->jenjang?->nama_tipe }})
+                </option>
+            @endforeach
+        </select>
+        <p class="mt-1 text-xs text-gray-500">Siswa aktif yang terdaftar pada tingkat ini otomatis menjadi peserta.</p>
+        @if($tingkatKelasList->isEmpty())
+            <p class="mt-2 text-xs font-semibold text-amber-700">Tidak ada tingkat kelas yang tersedia. Tingkat yang sudah memiliki kelas tidak dapat dipilih ulang.</p>
+        @endif
+    </div>
+
+    <div>
+        <label for="nama-kelas" class="block text-sm font-medium text-gray-700">Nama kelas <span class="text-red-500">*</span></label>
+        <input id="nama-kelas" name="nama" type="text" value="{{ old('nama') }}" maxlength="255" required
+               placeholder="Contoh: 5 SD – Tematik & Berhitung"
+               class="mt-1 w-full border-gray-300 rounded-lg shadow-sm focus:border-blue-500 focus:ring-blue-500 border p-2">
+        <p class="mt-1 text-xs text-gray-500">Nama akan ditampilkan dengan awalan “Kelas”, seperti pada kartu presensi.</p>
+        <p id="kelas-terpilih-preview" class="mt-1 text-xs font-semibold text-[#082765]">Tampilan: Kelas …</p>
+    </div>
+
+    <div>
+        <label class="block text-sm font-medium text-gray-700">Guru Pengampu <span class="text-red-500">*</span></label>
+        <select name="id_guru" required class="mt-1 w-full border-gray-300 rounded-lg shadow-sm focus:border-blue-500 focus:ring-blue-500 border p-2 bg-white">
+            <option value="">-- Pilih Guru --</option>
             @foreach($gurus as $guru)
                 <option value="{{ $guru->id_user }}" {{ old('id_guru') == $guru->id_user ? 'selected' : '' }}>
                     {{ $guru->nama }}
@@ -395,38 +489,59 @@
         </select>
     </div>
 
-    <button type="submit" class="w-full bg-blue-600 hover:bg-blue-700 text-white font-semibold py-2 px-4 rounded-lg transition mt-2">
+    <div>
+        <label for="deskripsi-kelas" class="block text-sm font-medium text-gray-700">Deskripsi kelas <span class="text-gray-400">(opsional)</span></label>
+        <textarea id="deskripsi-kelas" name="deskripsi" rows="3" maxlength="5000"
+                  placeholder="Informasi kelas yang akan membantu guru saat mengisi laporan harian."
+                  class="mt-1 w-full border-gray-300 rounded-lg shadow-sm focus:border-blue-500 focus:ring-blue-500 border p-2">{{ old('deskripsi') }}</textarea>
+    </div>
+
+    <div>
+        <label for="jam-tutup-presensi" class="block text-sm font-medium text-gray-700">Jam tutup presensi harian <span class="text-gray-400">(opsional)</span></label>
+        <input id="jam-tutup-presensi" name="jam_tutup_presensi" type="time" value="{{ old('jam_tutup_presensi') }}"
+               class="mt-1 w-full border-gray-300 rounded-lg shadow-sm focus:border-blue-500 focus:ring-blue-500 border p-2">
+        <p class="mt-1 text-xs text-gray-500">Setelah waktu ini scan ditolak pada hari tersebut. Jika kosong, sesi tetap berlaku sampai akhir hari.</p>
+    </div>
+
+    <button type="submit" @disabled($tingkatKelasList->isEmpty()) class="w-full bg-blue-600 hover:bg-blue-700 text-white font-semibold py-2 px-4 rounded-lg transition mt-2 disabled:cursor-not-allowed disabled:opacity-50">
         Simpan Kelas
     </button>
 </form>
 
-    {{-- DAFTAR KELAS SAAT INI --}}
-    <div>
-        <h3 class="text-sm font-semibold text-gray-500 uppercase tracking-wider mb-3">Daftar Kelas</h3>
-        <ul role="list" class="divide-y divide-gray-200 border-t border-b border-gray-200">
+<script>
+    (() => {
+        const jenjang = document.getElementById('id_jenjang');
+        const tingkat = document.getElementById('id_tingkat_kelas');
+        const preview = document.getElementById('kelas-terpilih-preview');
+        const nama = document.getElementById('nama-kelas');
+        if (!jenjang || !tingkat) return;
 
-            {{-- LOOPING DATA KELAS --}}
-            @forelse($semuaKelas as $kelas)
-            <li class="flex items-center justify-between py-3">
-                <div class="flex flex-col">
-                    <p class="text-sm font-medium text-gray-900">{{ $kelas->nama }}</p>
-                </div>
+        const filterTingkat = () => {
+            Array.from(tingkat.options).forEach((option) => {
+                if (!option.value) return;
+                const cocok = option.dataset.jenjang === jenjang.value;
+                option.hidden = !cocok;
+                option.disabled = !cocok;
+            });
+            if (tingkat.selectedOptions[0]?.disabled) tingkat.value = '';
+        };
 
-                {{-- FORM HAPUS KELAS --}}
-                <form action="{{ route('admin.kelas.destroy', $kelas->id_kelas) }}" method="POST" onsubmit="return confirm('Yakin ingin menghapus kelas ini?');">
-                    @csrf
-                    @method('DELETE')
-                    <button type="submit" class="text-red-500 hover:text-red-700 text-xs font-bold px-2 py-1 bg-red-50 hover:bg-red-100 rounded transition">
-                        Hapus
-                    </button>
-                </form>
-            </li>
-            @empty
-            <li class="py-4 text-center text-sm text-gray-500">Belum ada kelas.</li>
-            @endforelse
+        const updatePreview = () => {
+            if (!preview) return;
+            const value = nama?.value.trim() ?? '';
+            const namaLengkap = /^kelas(?:\s|$)/i.test(value)
+                ? `Kelas${value.length > 5 ? ` ${value.slice(5).trim()}` : ''}`
+                : `Kelas ${value || '…'}`;
+            preview.textContent = `Tampilan: ${namaLengkap}`;
+        };
 
-        </ul>
-    </div>
+        jenjang.addEventListener('change', filterTingkat);
+        nama?.addEventListener('input', updatePreview);
+        filterTingkat();
+        updatePreview();
+    })();
+</script>
+
 </div>
 
                     </div>
@@ -650,7 +765,64 @@
             container.classList.add('hidden');
         }, 300);
     }
+
+    (() => {
+        const tabs = Array.from(document.querySelectorAll('[data-presensi-tab]'));
+        const panels = Array.from(document.querySelectorAll('[data-presensi-panel]'));
+        if (tabs.length === 0 || panels.length === 0) return;
+
+        const activeTabClasses = 'border-[#007FBE] bg-[#DDF3FF] text-[#007FBE] shadow-[0_2px_0_#B2E7FC]';
+        const inactiveTabClasses = 'border-transparent text-[#465673] hover:border-[#DCEFFF] hover:bg-[#F0F6FF]';
+        const tabBaseClasses = 'min-w-[160px] shrink-0 rounded-xl border px-4 py-3 text-center transition';
+
+        const showTab = (tabName, updateHistory = true) => {
+            const selectedTab = tabs.find((tab) => tab.dataset.presensiTab === tabName);
+            if (!selectedTab) return;
+
+            const scrollPosition = window.scrollY;
+
+            tabs.forEach((tab) => {
+                const isActive = tab === selectedTab;
+                tab.setAttribute('aria-current', isActive ? 'page' : 'false');
+                tab.className = `${tabBaseClasses} ${isActive ? activeTabClasses : inactiveTabClasses}`;
+            });
+
+            panels.forEach((panel) => {
+                const isActive = panel.dataset.presensiPanel === tabName;
+                panel.hidden = !isActive;
+                panel.style.display = isActive ? '' : 'none';
+            });
+            window.dispatchEvent(new CustomEvent('presensi-tab-change', { detail: tabName }));
+            window.scrollTo(0, scrollPosition);
+
+            if (updateHistory) {
+                const url = new URL(selectedTab.href, window.location.href);
+                window.history.pushState({ presensiTab: tabName }, '', url);
+            }
+        };
+
+        document.addEventListener('click', (event) => {
+            const link = event.target.closest('[data-presensi-tab]');
+            if (!link || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+
+            const tabName = link.dataset.presensiTab;
+            if (!tabs.some((tab) => tab.dataset.presensiTab === tabName)) return;
+
+            event.preventDefault();
+            showTab(tabName);
+        });
+
+        window.addEventListener('popstate', () => {
+            const requestedTab = new URL(window.location.href).searchParams.get('tab');
+            const tabName = ['pelaporan', 'mentor'].includes(requestedTab) ? requestedTab : 'presensi';
+            showTab(tabName, false);
+        });
+    })();
 </script>
 
-@endsection
+@if($isAdminPresensi && $adminPresensiTab === 'siswa' && $errors->any())
+    <script>openSlideOver();</script>
+@endif
 
+@endif
+@endsection

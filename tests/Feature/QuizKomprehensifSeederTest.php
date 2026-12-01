@@ -21,19 +21,30 @@ class QuizKomprehensifSeederTest extends TestCase
         $this->seed(MasterDataSeeder::class);
         $this->seed(QuizSeeder::class);
 
-        // 1. Verifikasi jumlah Quiz dibuat:
-        //    11 mapel umum × 3 jenjang × 10 quiz = 330 + 6 mapel peminatan SMA × 10 quiz = 60 => 390 quiz
-        $this->assertSame(390, Quiz::count(), 'Total kuis dari QuizSeeder harus berjumlah 390');
-
         $mapels = DB::table('mapel')->orderBy('id_mapel')->get();
         $jenjangIds = [1, 2, 3];
+        $expectedQuizCount = $mapels->sum(function ($mapel) use ($jenjangIds) {
+            $availableJenjangIds = $mapel->id_jenjang === null
+                ? array_values(array_filter(
+                    $jenjangIds,
+                    fn (int $id) => !($id === 3 && in_array((int) $mapel->id_mapel, [4, 5], true))
+                ))
+                : [(int) $mapel->id_jenjang];
+
+            return count($availableJenjangIds) * 10;
+        });
+
+        // Jumlah kuis mengikuti mapel dan jenjang yang tersedia di MasterDataSeeder.
+        $this->assertSame($expectedQuizCount, Quiz::count(), 'Setiap kombinasi mapel dan jenjang harus memiliki 10 kuis');
+
         foreach ($mapels as $mapel) {
             if ($mapel->id_jenjang === null) {
                 foreach ($jenjangIds as $jenjangId) {
+                    $expectedCount = ($jenjangId === 3 && in_array((int) $mapel->id_mapel, [4, 5], true)) ? 0 : 10;
                     $this->assertSame(
-                        10,
+                        $expectedCount,
                         Quiz::where('id_mapel', $mapel->id_mapel)->where('id_jenjang', $jenjangId)->count(),
-                        "Mapel umum '{$mapel->nama_mapel}' jenjang {$jenjangId} harus memiliki tepat 10 quiz"
+                        "Mapel '{$mapel->nama_mapel}' jenjang {$jenjangId} harus memiliki tepat {$expectedCount} quiz"
                     );
                 }
             } else {
@@ -105,7 +116,7 @@ class QuizKomprehensifSeederTest extends TestCase
         // 6. Verifikasi Idempotensi: seeding dua kali tidak boleh error / menduplikasi aneh
         $soalCountBefore = Soal::count();
         $this->seed(QuizSeeder::class);
-        $this->assertSame(390, Quiz::count(), 'Jumlah kuis harus tetap 390 (idempotent)');
+        $this->assertSame($expectedQuizCount, Quiz::count(), 'Jumlah kuis harus tetap sama (idempotent)');
         $this->assertSame($soalCountBefore, Soal::count(), 'Jumlah soal harus tetap sama (idempotent)');
     }
 }

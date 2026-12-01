@@ -36,6 +36,7 @@ class QuestionIntegrityTest extends TestCase
             $table->unsignedInteger('id_tipequiz')->default(1);
             $table->unsignedInteger('id_tingkatquiz')->default(1);
             $table->unsignedInteger('id_jenjang')->nullable();
+            $table->unsignedInteger('id_mapel')->nullable();
             $table->dateTime('waktu_kadaluarsa')->nullable();
             $table->string('mode_pengerjaan')->nullable();
             $table->integer('durasi_total_menit')->nullable();
@@ -49,6 +50,8 @@ class QuestionIntegrityTest extends TestCase
             $table->increments('id_soal');
             $table->string('kode_soal')->nullable();
             $table->unsignedInteger('id_quiz');
+            $table->unsignedInteger('id_mapel')->nullable();
+            $table->unsignedInteger('parent_soal_id')->nullable();
             $table->unsignedInteger('id_jenjang')->nullable();
             $table->unsignedInteger('id_jenis_soal')->nullable();
             $table->text('pertanyaan');

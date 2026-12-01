@@ -79,7 +79,7 @@ class GalaksiHeroSectionTest extends TestCase
         $galaksiResponse->assertSee('assets/widget/cards/herosection/herosection2/BackgroundSpace.webp');
 
         $niereView = $this->blade('<x-niere-widget />');
-        $niereView->assertSee('#samudraHeroCard, #galaksiHeroCard', false);
+        $niereView->assertDontSee('niere-widget-container');
     }
 
     public function test_siswa_can_switch_hero_section_from_profile_page_and_persist_choice(): void

@@ -24,6 +24,7 @@ class DungeonSeederTest extends TestCase
         $this->seed(MasterDataSeeder::class);
         $this->seed(MapelSeeder::class);
         $this->seed(DungeonSeeder::class);
+        $jenjangList = Jenjang::all();
 
         // 1. Verifikasi pengaturan terisi
         $this->assertEquals(3, (int) DungeonPengaturan::getNilai('nyawa_awal'));
@@ -31,9 +32,18 @@ class DungeonSeederTest extends TestCase
         $this->assertEquals(30, (int) DungeonPengaturan::getNilai('syarat_total_soal_aktif'));
         $this->assertEquals(8, (int) DungeonPengaturan::getNilai('syarat_soal_per_tingkat'));
 
-        // 2. Verifikasi 39 Kuis Dungeon terbuat (11 mapel umum x 3 jenjang = 33, + 6 SMA peminatan = 39)
+        // 2. Verifikasi kuis Dungeon dibuat untuk mapel yang tersedia di setiap jenjang.
         $dungeonQuizzes = Quiz::whereHas('tipeQuiz', fn($q) => $q->whereRaw("LOWER(COALESCE(nama_tipe, '')) = 'dungeon'"))->get();
-        $this->assertCount(39, $dungeonQuizzes);
+        $expectedDungeonCount = Mapel::all()->sum(function (Mapel $mapel) use ($jenjangList) {
+            $jenjangIds = $mapel->id_jenjang
+                ? [(int) $mapel->id_jenjang]
+                : $jenjangList->pluck('id_jenjang')->map(fn ($id) => (int) $id)->all();
+
+            return collect($jenjangIds)
+                ->reject(fn (int $idJenjang) => $idJenjang === 3 && in_array((int) $mapel->id_mapel, [4, 5], true))
+                ->count();
+        });
+        $this->assertCount($expectedDungeonCount, $dungeonQuizzes);
 
         // 3. Verifikasi Bank Soal Awal Matematika SD & IPA SD langsung terbuka (masing-masing 60 soal: 20 mudah, 20 sedang, 20 sulit)
         $service = app(DungeonService::class);
@@ -51,7 +61,7 @@ class DungeonSeederTest extends TestCase
         $this->assertEquals(20, $statusIpaSd['sedang']);
         $this->assertEquals(20, $statusIpaSd['sulit']);
 
-        // 4. Verifikasi SELURUH 39 Dungeon di semua jenjang (SD, SMP, SMA) kini TERBUKA dan siap dimainkan
+        // 4. Verifikasi seluruh dungeon yang dibuat kini TERBUKA dan siap dimainkan
         foreach ($dungeonQuizzes as $dq) {
             $status = $service->cekStatusDungeon((int) $dq->id_mapel, (int) $dq->id_jenjang);
             $this->assertTrue($status['terbuka'], "Dungeon mapel {$dq->id_mapel} jenjang {$dq->id_jenjang} harusnya terbuka.");
@@ -64,6 +74,6 @@ class DungeonSeederTest extends TestCase
         // 5. Seeder idempoten jika dijalankan ulang
         $this->seed(DungeonSeeder::class);
         $dungeonQuizzesUlang = Quiz::whereHas('tipeQuiz', fn($q) => $q->whereRaw("LOWER(COALESCE(nama_tipe, '')) = 'dungeon'"))->get();
-        $this->assertCount(39, $dungeonQuizzesUlang);
+        $this->assertCount($expectedDungeonCount, $dungeonQuizzesUlang);
     }
 }

@@ -51,7 +51,7 @@ Route::get('/home', function () {
 
 // Login.
 Route::get('/login', [LoginController::class, 'showLoginForm'])->name('login');
-Route::post('/login', [LoginController::class, 'login'])->name('login.submit');
+Route::post('/login', [LoginController::class, 'login'])->middleware('throttle:10,1,web-login')->name('login.submit');
 
 // Logout (mendukung POST dari modal logout dan GET jika diakses langsung/refresh)
 Route::match(['get', 'post'], '/logout', [LogoutController::class, 'logout'])->name('logout');
@@ -71,7 +71,13 @@ Route::match(['get', 'post'], '/logout', [LogoutController::class, 'logout'])->n
 // })->name('password.email');
 
 // Proses pendaftaran.
-Route::post('/pendaftaran', [PendaftaranController::class, 'UserBaru'])->name('pendaftaranBaru');
+Route::post('/pendaftaran', [PendaftaranController::class, 'UserBaru'])
+    ->middleware('throttle:10,1,registration')->block(60, 10)->name('pendaftaranBaru');
+Route::get('/pendaftaran/otp', [PendaftaranController::class, 'showOtp'])->block(60, 10)->name('pendaftaran.otp');
+Route::post('/pendaftaran/otp', [PendaftaranController::class, 'verifyOtp'])
+    ->middleware('throttle:15,1,registration-otp')->block(60, 10)->name('pendaftaran.otp.verify');
+Route::post('/pendaftaran/otp/kirim-ulang', [PendaftaranController::class, 'resendOtp'])
+    ->middleware('throttle:10,1,registration-resend')->block(60, 10)->name('pendaftaran.otp.resend');
 
 // Dashboard.
 Route::get('/dashboard', function () {
@@ -437,10 +443,10 @@ Route::get('/admin', function (): \Illuminate\Contracts\View\View|\Illuminate\Ht
         'quizCount' => in_array($dashboardView, ['overview', 'guru'], true) ? (clone $quizQuery)->count() : 0,
         'achievementCount' => $dashboardView === 'overview' ? Achievement::count() : 0,
         'siswaTerbaru' => $dashboardView === 'siswa' ? User::where('id_tipeuser', 3)->latest()->take(5)->get() : collect(),
-        'modulTerbaru' => in_array($dashboardView, ['overview', 'guru'], true) ? (clone $modulQuery)->with(['jenjang'])->latest()->take(5)->get() : collect(),
+        'modulTerbaru' => in_array($dashboardView, ['overview', 'guru'], true) ? (clone $modulQuery)->with(['jenjang'])->latest()->take(3)->get() : collect(),
         'logAktivitasTersedia' => $logAktivitasTersedia,
         'logAktivitasTerbaru' => $dashboardView === 'overview' && $user?->isAdmin() && $logAktivitasTersedia
-            ? LogAktivitas::with('user')->orderByDesc('waktu_kegiataan')->take(8)->get()
+            ? LogAktivitas::with('user')->orderByDesc('waktu_kegiataan')->take(20)->get()
             : collect(),
         'grafikPenyelesaianMingguan' => $grafikPenyelesaianMingguan,
         'rentangMinggu' => $awalMinggu->locale('id')->translatedFormat('d M') . ' - ' . $akhirMinggu->locale('id')->translatedFormat('d M Y'),
@@ -520,6 +526,7 @@ Route::prefix('admin')->middleware(['auth', 'active.student', 'role:admin,guru']
     Route::post('/soal/store', [SoalController::class, 'store'])->name('soal.store');
     Route::get('/soal/bank-data', [SoalController::class, 'apiBankSoal'])->name('soal.bank.data');
     Route::get('/soal/export-csv', [SoalController::class, 'exportCsv'])->name('soal.export.csv');
+    Route::get('/soal/export-preview', [SoalController::class, 'exportPreview'])->name('soal.export.preview');
     Route::get('/soal/template-csv', [SoalController::class, 'templateCsv'])->name('soal.template.csv');
     Route::post('/soal/import-csv', [SoalController::class, 'importCsv'])->name('soal.import.csv');
     Route::post('/soal/assign-to-quiz', [SoalController::class, 'assignToQuiz'])->name('soal.assign');
@@ -569,8 +576,6 @@ Route::prefix('admin')->middleware(['auth', 'active.student', 'role:admin'])->gr
     Route::get('/kelas/{id}', [KelasController::class, 'show'])->whereNumber('id')->name('admin.kelas.show');
     Route::put('/kelas/{id}', [KelasController::class, 'update'])->whereNumber('id')->name('admin.kelas.update');
     Route::delete('/kelas/{id}', [KelasController::class, 'destroy'])->whereNumber('id')->name('admin.kelas.destroy');
-    Route::post('/kelas/{id}/siswa', [KelasController::class, 'tambahSiswa'])->whereNumber('id')->name('admin.kelas.siswa.tambah');
-    Route::delete('/kelas/{id}/siswa/{siswa}', [KelasController::class, 'hapusSiswa'])->whereNumber(['id', 'siswa'])->name('admin.kelas.siswa.hapus');
     Route::post('/kelas/{id}/guru', [KelasController::class, 'tambahGuru'])->whereNumber('id')->name('admin.kelas.guru.tambah');
     Route::delete('/kelas/{id}/guru/{guru}', [KelasController::class, 'hapusGuru'])->whereNumber(['id', 'guru'])->name('admin.kelas.guru.hapus');
 
@@ -599,6 +604,7 @@ Route::prefix('guru/presensi')->name('guru.presensi.')->middleware(['auth', 'act
 Route::prefix('guru/laporan-harian')->name('guru.laporan-harian.')->middleware(['auth', 'active.student', 'role:guru'])->group(function () {
     Route::get('/', [LaporanHarianController::class, 'index'])->name('index');
     Route::get('/sesi/{id}', [LaporanHarianController::class, 'edit'])->whereNumber('id')->name('edit');
+    Route::patch('/sesi/{id}/deskripsi', [LaporanHarianController::class, 'updateDeskripsi'])->whereNumber('id')->name('deskripsi.update');
     Route::put('/sesi/{id}', [LaporanHarianController::class, 'update'])->whereNumber('id')->name('update');
 });
 

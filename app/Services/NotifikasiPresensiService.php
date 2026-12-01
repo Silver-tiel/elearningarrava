@@ -38,7 +38,9 @@ class NotifikasiPresensiService
         $kelasQuery = Kelas::where('aktif', true)
             ->where('id_jenjang', $idJenjang);
 
-        if (Schema::hasTable('kelas_siswa') && $siswa->kelasDiikuti()->exists()) {
+        if ($siswa->id_tingkat_kelas) {
+            $kelasQuery->whereIn('id_kelas', $siswa->kelasDiikuti()->select('kelas.id_kelas'));
+        } elseif (Schema::hasTable('kelas_siswa') && $siswa->kelasDiikuti()->exists()) {
             $kelasQuery->whereIn('id_kelas', $siswa->kelasDiikuti()->pluck('kelas.id_kelas'));
         }
 
@@ -93,7 +95,7 @@ class NotifikasiPresensiService
             ->get();
 
         foreach ($sesiLewat as $sesi) {
-            if (Schema::hasTable('kelas_siswa') && $siswa->kelasDiikuti()->exists()) {
+            if ($siswa->id_tingkat_kelas || (Schema::hasTable('kelas_siswa') && $siswa->kelasDiikuti()->exists())) {
                 if (!$siswa->kelasDiikuti()->where('kelas.id_kelas', $sesi->id_kelas)->exists()) {
                     continue;
                 }
