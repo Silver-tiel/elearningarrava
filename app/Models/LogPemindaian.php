@@ -3,21 +3,41 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class LogPemindaian extends Model
 {
     protected $table = 'log_pemindaian';
-    protected $primaryKey = 'id_log';
+    protected $primaryKey = 'id_log_pemindaian';
     public $timestamps = false;
 
     protected $fillable = [
-        'id_sesi', 'id_guru', 'id_siswa', 'token_hash', 'hasil', 'ip', 'user_agent', 'created_at',
+        'kode_sesi',
+        'id_guru',
+        'id_siswa',
+        'hash_token',
+        'hasil_pemindaian',
+        'alamat_ip',
+        'info_perangkat',
+        'created_at',
     ];
 
-    protected $casts = ['created_at' => 'datetime'];
+    protected $casts = [
+        'created_at' => 'datetime',
+    ];
 
-    public function siswa()
+    public function sesi(): BelongsTo
     {
-        return $this->belongsTo(User::class, 'id_siswa', 'id_user');
+        return $this->belongsTo(SesiPresensi::class, 'kode_sesi', 'kode_sesi');
+    }
+
+    public function guru(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'id_guru', 'id_pengguna');
+    }
+
+    public function siswa(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'id_siswa', 'id_pengguna');
     }
 }

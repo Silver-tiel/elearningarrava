@@ -2,58 +2,30 @@
 
 namespace Tests\Feature;
 
+use App\Models\MasterReferensi;
+use App\Models\TingkatKelas;
 use App\Models\User;
-use Illuminate\Database\Schema\Blueprint;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Schema;
+use Database\Seeders\MasterDataSeeder;
+use Database\Seeders\TingkatKelasSeeder;
+use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
 class BulkStudentJenjangTest extends TestCase
 {
+    use RefreshDatabase;
+
     protected function setUp(): void
     {
         parent::setUp();
         $this->withoutMiddleware();
-
-        Schema::create('user', function (Blueprint $table) {
-            $table->increments('id_user');
-            $table->string('nama');
-            $table->string('email')->unique();
-            $table->string('password');
-            $table->unsignedInteger('id_tipeuser')->default(3);
-            $table->unsignedInteger('id_jenjang')->nullable();
-            $table->string('status_akun')->nullable();
-            $table->char('qr_token', 36)->nullable()->unique();
-            $table->timestamp('qr_dibuat_pada')->nullable();
-            $table->timestamps();
-        });
-
-        Schema::create('jenjang', function (Blueprint $table) {
-            $table->increments('id_jenjang');
-            $table->string('nama_tipe');
-            $table->timestamps();
-        });
-
-        Schema::create('tipeuser', function (Blueprint $table) {
-            $table->increments('id_tipeUser');
-            $table->string('nama_tipe');
-            $table->timestamps();
-        });
-
-        DB::table('jenjang')->insert([
-            ['id_jenjang' => 1, 'nama_tipe' => 'SD'],
-            ['id_jenjang' => 2, 'nama_tipe' => 'SMP'],
-        ]);
-        DB::table('tipeuser')->insert([
-            ['id_tipeUser' => 1, 'nama_tipe' => 'Admin'],
-            ['id_tipeUser' => 3, 'nama_tipe' => 'Siswa'],
-        ]);
+        $this->seed(MasterDataSeeder::class);
+        $this->seed(TingkatKelasSeeder::class);
     }
 
     public function test_admin_can_load_student_list_with_filter_count(): void
     {
-        $this->createUser('Siswa SD', 3, 1);
-        $admin = $this->createUser('Admin', 1, 1);
+        $this->createUser('Siswa SD', MasterReferensi::PERAN_SISWA, MasterReferensi::JENJANG_SD);
+        $admin = $this->createUser('Admin', MasterReferensi::PERAN_ADMIN, MasterReferensi::JENJANG_SD);
 
         $this->withViewErrors([])
             ->actingAs($admin)
@@ -65,49 +37,53 @@ class BulkStudentJenjangTest extends TestCase
 
     public function test_admin_can_update_only_selected_student_accounts(): void
     {
-        $selectedStudent = $this->createUser('Siswa Dipilih', 3, 1);
-        $otherStudent = $this->createUser('Siswa Lain', 3, 1);
-        $admin = $this->createUser('Admin', 1, 1);
+        $selectedStudent = $this->createUser('Siswa Dipilih', MasterReferensi::PERAN_SISWA, MasterReferensi::JENJANG_SD);
+        $otherStudent = $this->createUser('Siswa Lain', MasterReferensi::PERAN_SISWA, MasterReferensi::JENJANG_SD);
+        $admin = $this->createUser('Admin', MasterReferensi::PERAN_ADMIN, MasterReferensi::JENJANG_SD);
+        $kelasSmp = TingkatKelas::where('kode_jenjang', MasterReferensi::JENJANG_SMP)->firstOrFail();
 
         $this->post(route('admin.siswa.jenjang.massal'), [
-            'id_jenjang' => 2,
+            'kode_jenjang' => MasterReferensi::JENJANG_SMP,
+            'kode_tingkat_kelas' => $kelasSmp->kode_tingkat_kelas,
             'all_filtered' => '0',
-            'student_ids' => [$selectedStudent->id_user],
+            'student_ids' => [$selectedStudent->id_pengguna],
         ])->assertRedirect(route('admin.daftar_siswa'))
             ->assertSessionHas('success');
 
-        $this->assertSame(2, (int) $selectedStudent->fresh()->id_jenjang);
-        $this->assertSame(1, (int) $otherStudent->fresh()->id_jenjang);
-        $this->assertSame(1, (int) $admin->fresh()->id_jenjang);
+        $this->assertSame(MasterReferensi::JENJANG_SMP, $selectedStudent->fresh()->kode_jenjang);
+        $this->assertSame(MasterReferensi::JENJANG_SD, $otherStudent->fresh()->kode_jenjang);
+        $this->assertSame(MasterReferensi::JENJANG_SD, $admin->fresh()->kode_jenjang);
     }
 
     public function test_admin_can_update_all_students_matching_current_filters(): void
     {
-        $matchingStudent = $this->createUser('Siswa SD Aktif', 3, 1, 'Aktif');
-        $otherGradeStudent = $this->createUser('Siswa SMP Aktif', 3, 2, 'Aktif');
-        $inactiveStudent = $this->createUser('Siswa SD Nonaktif', 3, 1, 'Nonaktif');
+        $matchingStudent = $this->createUser('Siswa SD Aktif', MasterReferensi::PERAN_SISWA, MasterReferensi::JENJANG_SD, 'Aktif');
+        $otherGradeStudent = $this->createUser('Siswa SMP Aktif', MasterReferensi::PERAN_SISWA, MasterReferensi::JENJANG_SMP, 'Aktif');
+        $inactiveStudent = $this->createUser('Siswa SD Nonaktif', MasterReferensi::PERAN_SISWA, MasterReferensi::JENJANG_SD, 'Nonaktif');
+        $kelasSmp = TingkatKelas::where('kode_jenjang', MasterReferensi::JENJANG_SMP)->firstOrFail();
 
         $this->post(route('admin.siswa.jenjang.massal'), [
-            'id_jenjang' => 2,
+            'kode_jenjang' => MasterReferensi::JENJANG_SMP,
+            'kode_tingkat_kelas' => $kelasSmp->kode_tingkat_kelas,
             'all_filtered' => '1',
             'kelas' => 'SD',
             'status' => 'Aktif',
         ])->assertRedirect(route('admin.daftar_siswa', ['kelas' => 'SD', 'status' => 'Aktif']))
             ->assertSessionHas('success');
 
-        $this->assertSame(2, (int) $matchingStudent->fresh()->id_jenjang);
-        $this->assertSame(2, (int) $otherGradeStudent->fresh()->id_jenjang);
-        $this->assertSame(1, (int) $inactiveStudent->fresh()->id_jenjang);
+        $this->assertSame(MasterReferensi::JENJANG_SMP, $matchingStudent->fresh()->kode_jenjang);
+        $this->assertSame(MasterReferensi::JENJANG_SMP, $otherGradeStudent->fresh()->kode_jenjang);
+        $this->assertSame(MasterReferensi::JENJANG_SD, $inactiveStudent->fresh()->kode_jenjang);
     }
 
-    private function createUser(string $name, int $type, ?int $jenjang, ?string $status = 'Aktif'): User
+    private function createUser(string $name, string $roleCode, ?string $jenjangKode, ?string $status = 'Aktif'): User
     {
         return User::create([
-            'nama' => $name,
+            'nama_pengguna' => $name,
             'email' => strtolower(str_replace(' ', '.', $name)) . '@example.test',
             'password' => bcrypt('password'),
-            'id_tipeuser' => $type,
-            'id_jenjang' => $jenjang,
+            'kode_tipe_pengguna' => $roleCode,
+            'kode_jenjang' => $jenjangKode,
             'status_akun' => $status,
         ]);
     }

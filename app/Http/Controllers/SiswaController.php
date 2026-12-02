@@ -5,17 +5,16 @@ namespace App\Http\Controllers;
 use App\Exports\SiswaExport;
 use App\Models\Achievement;
 use App\Models\HasilQuizModul;
-use App\Models\Jenjang;
 use App\Models\LogAktivitas;
 use App\Models\Mapel;
+use App\Models\MasterReferensi;
 use App\Models\Modul;
 use App\Models\OrangtuaSiswa;
 use App\Models\PencapaianUser;
-use App\Models\PresensiSiswa;
+use App\Models\Presensi;
 use App\Models\ProgresModulSiswa;
 use App\Models\Quiz;
 use App\Models\TingkatKelas;
-use App\Models\TingkatQuiz;
 use App\Models\User;
 use App\Services\NotifikasiPresensiService;
 use BaconQrCode\Renderer\Image\SvgImageBackEnd;
@@ -29,6 +28,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
@@ -38,26 +38,42 @@ use Throwable;
  * Class SiswaController
  *
  * Controller untuk modul pembelajaran dan pengerjaan kuis siswa.
- *
- * @suppress PHP0416, PHP6613, PHP0448, PHP0407
  */
 class SiswaController extends Controller
 {
-    // Syarat lulus: minimal 70% soal dijawab benar.
     private const RASIO_LULUS = 0.70;
-
-    // Durasi bawaan per soal (detik) bila kolom durasi_detik kosong.
     private const DURASI_SOAL_DEFAULT = 20;
-
-    // Wayground: toleransi keterlambatan submit jawaban (latensi jaringan).
     private const WAYGROUND_GRACE_DETIK = 10;
-
-    // Wayground: toleransi submit yang datang sedikit lebih awal dari batas
-    // (pembulatan detik antara JS dan server), supaya jawaban tidak ditolak.
     private const WAYGROUND_TOLERANSI_AWAL_DETIK = 2;
-
-    // Mode biasa: toleransi keterlambatan auto-submit saat waktu habis.
     private const BIASA_GRACE_DETIK = 15;
+
+    private function resolveJenjangKode($raw): ?string
+    {
+        if ($raw === null || $raw === '' || $raw === 'all' || $raw === '0') {
+            return null;
+        }
+        $str = strtoupper(trim((string) $raw));
+        return match ($str) {
+            '1', 'SD', MasterReferensi::JENJANG_SD => MasterReferensi::JENJANG_SD,
+            '2', 'SMP', MasterReferensi::JENJANG_SMP => MasterReferensi::JENJANG_SMP,
+            '3', 'SMA', MasterReferensi::JENJANG_SMA => MasterReferensi::JENJANG_SMA,
+            default => (string) $raw,
+        };
+    }
+
+    private function resolveTingkatKuisKode($raw): ?string
+    {
+        if ($raw === null || $raw === '' || $raw === 'all') {
+            return null;
+        }
+        $str = strtoupper(trim((string) $raw));
+        return match ($str) {
+            '1', 'MUDAH', MasterReferensi::TINGKAT_MUDAH => MasterReferensi::TINGKAT_MUDAH,
+            '2', 'SEDANG', MasterReferensi::TINGKAT_SEDANG => MasterReferensi::TINGKAT_SEDANG,
+            '3', 'SULIT', MasterReferensi::TINGKAT_SULIT => MasterReferensi::TINGKAT_SULIT,
+            default => Str::startsWith($str, 'TKT-') ? $str : null,
+        };
+    }
 
     /* ---------------------------------------------------------------------
      |  DASHBOARD & MATERI
@@ -72,7 +88,7 @@ class SiswaController extends Controller
         }
 
         $modulQuery = Modul::published();
-        $quizQuery = Quiz::published()->belumKadaluarsa();
+        $quizQuery = Quiz::published()->belumKadaluarsa()->bukanDungeon();
 
         if ($user) {
             $this->filterQueryForStudentAcademicScope($modulQuery, $user);
@@ -83,17 +99,15 @@ class SiswaController extends Controller
         $quizCount = $quizQuery->count();
         $moduls = $modulQuery->with(['tipeModul', 'jenjang', 'tingkatKelas', 'mapel'])->latest()->take(6)->get();
 
-        $hasHasilQuizTable = Schema::hasTable('hasilquizmodul');
+        $hasHasilQuizTable = Schema::hasTable('hasil_kuis');
 
-        // Kuis yang sudah lulus
-        $kuisLulus = ($user && $hasHasilQuizTable) ? HasilQuizModul::where('id_user', $user->id_user)
-            ->where('is_lulus', true)
-            ->distinct('id_quiz')
-            ->count('id_quiz') : 0;
+        $kuisLulus = ($user && $hasHasilQuizTable) ? HasilQuizModul::where('id_pengguna', $user->id_pengguna)
+            ->where('status_lulus', true)
+            ->distinct('kode_kuis')
+            ->count('kode_kuis') : 0;
 
-        // Riwayat pengerjaan kuis terbaru siswa
-        $riwayatKuis = ($user && $hasHasilQuizTable) ? HasilQuizModul::where('id_user', $user->id_user)
-            ->with('quiz:id_quiz,judul')
+        $riwayatKuis = ($user && $hasHasilQuizTable) ? HasilQuizModul::where('id_pengguna', $user->id_pengguna)
+            ->with('quiz:kode_kuis,judul_kuis')
             ->orderByDesc('id_hasil')
             ->take(5)
             ->get() : collect();
@@ -115,53 +129,52 @@ class SiswaController extends Controller
     {
         $user = Auth::user();
 
-        // Menampilkan daftar modul untuk belajar sesuai jenjang siswa (hanya yang sudah dipublikasikan)
-        $hasMapel = Schema::hasTable('mapel') && Schema::hasColumn('modul', 'id_mapel');
+        $hasMapel = Schema::hasTable('mapel') && Schema::hasColumn('modul', 'kode_mapel');
         $relations = ['tipeModul', 'jenjang', 'tingkatKelas'];
         if ($hasMapel) {
             $relations[] = 'mapel';
         }
         if (Schema::hasTable('progres_modul_siswa')) {
-            $relations['progresUser'] = fn ($q) => $user ? $q->where('id_user', $user->id_user) : $q;
+            $relations['progresUser'] = fn ($q) => $user ? $q->where('id_siswa', $user->id_pengguna) : $q;
         }
 
         $query = Modul::published()->with($relations);
 
-        $this->filterQueryForStudentAcademicScope($query, $user);
-
-        $selectedMapel = $request->query('mapel', 'Semua');
-        if ($hasMapel && $selectedMapel !== 'Semua' && $selectedMapel !== 'all' && is_numeric($selectedMapel)) {
-            $query->where('id_mapel', (int) $selectedMapel);
+        if ($user) {
+            $this->filterQueryForStudentAcademicScope($query, $user);
         }
 
-        // Filter tipe / status modul persis seperti mobile ('Semua', 'Video', 'PDF', 'Belum Tuntas', 'Tuntas')
+        $selectedMapel = $request->query('mapel', 'Semua');
+        if ($hasMapel && $selectedMapel !== 'Semua' && $selectedMapel !== 'all' && $selectedMapel !== '') {
+            $query->where('kode_mapel', $selectedMapel);
+        }
+
         $selectedFilter = $request->query('filter', 'Semua');
         $filterLower = strtolower(trim($selectedFilter));
 
         if ($filterLower === 'video') {
             $query->where(function ($q) {
-                $q->where('id_tipemodul', 1)
-                    ->orWhereNotNull('youtube_embed_url')
-                    ->orWhere('youtube_embed_url', '!=', '');
+                $q->where('kode_tipe_modul', MasterReferensi::MODUL_VIDEO)
+                    ->orWhere('tipe_berkas', 'tautan');
             });
         } elseif ($filterLower === 'pdf') {
-            $query->where('id_tipemodul', 2);
+            $query->where('kode_tipe_modul', MasterReferensi::MODUL_PDF);
         } elseif ($filterLower === 'tuntas') {
             if (Schema::hasTable('progres_modul_siswa')) {
                 $query->whereHas('progresSiswa', function ($q) use ($user) {
                     if ($user) {
-                        $q->where('id_user', $user->id_user);
+                        $q->where('id_siswa', $user->id_pengguna);
                     }
-                    $q->where('is_tuntas', true);
+                    $q->where('status_tuntas', true);
                 });
             }
         } elseif ($filterLower === 'belum tuntas' || $filterLower === 'belum_tuntas') {
             if (Schema::hasTable('progres_modul_siswa')) {
                 $query->whereDoesntHave('progresSiswa', function ($q) use ($user) {
                     if ($user) {
-                        $q->where('id_user', $user->id_user);
+                        $q->where('id_siswa', $user->id_pengguna);
                     }
-                    $q->where('is_tuntas', true);
+                    $q->where('status_tuntas', true);
                 });
             }
         }
@@ -169,7 +182,7 @@ class SiswaController extends Controller
         if ($search = $request->query('q')) {
             $query->where(function ($q) use ($search) {
                 $q->where('judul_modul', 'like', "%{$search}%")
-                    ->orWhere('deskripsi', 'like', "%{$search}%");
+                    ->orWhere('berkas_materi', 'like', "%{$search}%");
                 if (Schema::hasTable('mapel')) {
                     $q->orWhereHas('mapel', fn ($m) => $m->where('nama_mapel', 'like', "%{$search}%"));
                 }
@@ -185,21 +198,22 @@ class SiswaController extends Controller
     {
         $user = Auth::user();
 
-        // Menampilkan daftar modul yang ada videonya (hanya yang sudah dipublikasikan dan sesuai jenjang)
         $relations = ['tipeModul', 'jenjang'];
         if (Schema::hasTable('mapel')) {
             $relations[] = 'mapel';
         }
         $query = Modul::published()->with($relations);
 
-        $this->filterQueryForStudentAcademicScope($query, $user);
+        if ($user) {
+            $this->filterQueryForStudentAcademicScope($query, $user);
+        }
 
         $moduls = $query->latest()->get();
 
         return view('siswa.materi-video-list', compact('moduls', 'user'));
     }
 
-    public function materiVideoDetail(Request $request, $id_modul)
+    public function materiVideoDetail(Request $request, $kode_modul)
     {
         $detailRelations = [
             'tipeModul',
@@ -207,13 +221,13 @@ class SiswaController extends Controller
             'tingkatKelas',
             'catatan',
             'quiz',
-            'soalModul.pilihan',
+            'soalModul.pilihanSoal',
         ];
         if (Schema::hasTable('mapel')) {
             $detailRelations[] = 'mapel';
         }
 
-        $modul = Modul::with($detailRelations)->findOrFail($id_modul);
+        $modul = Modul::with($detailRelations)->findOrFail($kode_modul);
 
         if ($modul->isDraft()) {
             return redirect()->route('siswa.modul')->withErrors([
@@ -228,30 +242,28 @@ class SiswaController extends Controller
             ]);
         }
 
-        // Ambil atau inisialisasi progres belajar siswa pada modul ini
         $progres = null;
         if ($user) {
             $progres = ProgresModulSiswa::firstOrCreate(
-                ['id_user' => $user->id_user, 'id_modul' => $modul->id_modul],
+                ['id_siswa' => $user->id_pengguna, 'kode_modul' => $modul->kode_modul],
                 [
                     'materi_selesai' => false,
-                    'quiz_selesai' => false,
-                    'quiz_lulus' => false,
-                    'nilai_quiz' => 0,
-                    'is_tuntas' => false,
+                    'kuis_selesai' => false,
+                    'kuis_lulus' => false,
+                    'nilai_kuis' => 0,
+                    'status_tuntas' => false,
                     'poin_didapat' => 0,
                 ]
             );
         }
 
-        // Ambil modul lain untuk navigasi daftar materi sejenjang (hanya yang dipublikasikan)
         $otherRelations = ['tipeModul', 'jenjang'];
         if (Schema::hasTable('mapel')) {
             $otherRelations[] = 'mapel';
         }
         $modulLain = Modul::published()->with($otherRelations)
-            ->where('id_jenjang', $modul->id_jenjang)
-            ->where('id_modul', '!=', $modul->id_modul)
+            ->where('kode_jenjang', $modul->kode_jenjang)
+            ->where('kode_modul', '!=', $modul->kode_modul)
             ->latest()
             ->take(8)
             ->get();
@@ -264,47 +276,55 @@ class SiswaController extends Controller
     /**
      * Tandai bahwa siswa sudah selesai mempelajari materi (menonton video / membaca PDF)
      */
-    public function tandaiMateriSelesai(Request $request, $id_modul)
+    public function tandaiMateriSelesai(Request $request, $kode_modul)
     {
         $user = Auth::user();
-        $modul = Modul::with('soalModul')->findOrFail($id_modul);
+        $modul = Modul::with('soalModul')->findOrFail($kode_modul);
         if (!$this->studentCanAccessModule($user, $modul) || $modul->isDraft()) {
             abort(403, 'Modul ini tidak tersedia untuk jenjang atau tingkat kelas Anda.');
         }
 
         $progres = ProgresModulSiswa::firstOrCreate(
-            ['id_user' => $user->id_user, 'id_modul' => $modul->id_modul]
+            ['id_siswa' => $user->id_pengguna, 'kode_modul' => $modul->kode_modul],
+            [
+                'materi_selesai' => false,
+                'kuis_selesai' => false,
+                'kuis_lulus' => false,
+                'nilai_kuis' => 0,
+                'status_tuntas' => false,
+                'poin_didapat' => 0,
+            ]
         );
 
         $progres->materi_selesai = true;
         $progres->waktu_materi_selesai = $progres->waktu_materi_selesai ?? now();
 
         $hasQuiz = $modul->hasQuizModul();
-        $wasTuntas = (bool) $progres->is_tuntas;
+        $wasTuntas = (bool) $progres->status_tuntas;
 
-        // Modul tuntas jika tidak punya kuis, ATAU jika punya kuis dan kuisnya sudah lulus
-        if (! $hasQuiz || ($hasQuiz && $progres->quiz_lulus)) {
-            $progres->is_tuntas = true;
+        if (! $hasQuiz || ($hasQuiz && $progres->kuis_lulus)) {
+            $progres->status_tuntas = true;
             $progres->waktu_tuntas = $progres->waktu_tuntas ?? now();
 
             if (! $wasTuntas) {
                 $poin = (int) ($modul->poin_modul ?: 50);
                 $progres->poin_didapat = $poin;
-                $user->increment('total_poin', $poin);
             }
         }
 
         $progres->save();
 
-        if (! $wasTuntas && $progres->is_tuntas) {
+        if (! $wasTuntas && $progres->status_tuntas) {
             LogAktivitas::catat($user, "Menyelesaikan modul {$modul->judul_modul}.");
+            Achievement::syncForUser($user->fresh());
         }
 
         if ($request->wantsJson() || $request->ajax()) {
             return response()->json([
                 'success' => true,
-                'is_tuntas' => $progres->is_tuntas,
-                'poin_diberikan' => (! $wasTuntas && $progres->is_tuntas) ? $progres->poin_didapat : 0,
+                'status_tuntas' => $progres->status_tuntas,
+                'is_tuntas' => $progres->status_tuntas,
+                'poin_diberikan' => (! $wasTuntas && $progres->status_tuntas) ? $progres->poin_didapat : 0,
                 'message' => 'Materi berhasil ditandai selesai dipelajari! 🎉',
             ]);
         }
@@ -315,10 +335,10 @@ class SiswaController extends Controller
     /**
      * Menilai pengerjaan kuis modul oleh siswa
      */
-    public function submitKuisModul(Request $request, $id_modul)
+    public function submitKuisModul(Request $request, $kode_modul)
     {
         $user = Auth::user();
-        $modul = Modul::with('soalModul.pilihan')->findOrFail($id_modul);
+        $modul = Modul::with('soalModul.pilihanSoal')->findOrFail($kode_modul);
         if (!$this->studentCanAccessModule($user, $modul) || $modul->isDraft()) {
             abort(403, 'Kuis modul ini tidak tersedia untuk jenjang atau tingkat kelas Anda.');
         }
@@ -336,13 +356,21 @@ class SiswaController extends Controller
         $bobotBenar = 0;
 
         foreach ($soalList as $soal) {
-            $bobot = (int) ($soal->poin ?: 10);
+            $bobot = (int) ($soal->poin_soal ?: 10);
             $totalBobot += $bobot;
 
-            $chosenId = $jawaban[$soal->id_soal] ?? null;
-            if ($chosenId) {
-                $pilihan = $soal->pilihan->firstWhere('id_pilihan', (int) $chosenId);
-                if ($pilihan && $pilihan->is_benar) {
+            $chosen = $jawaban[$soal->kode_soal] ?? null;
+            if ($chosen !== null && $chosen !== '') {
+                $isCorrect = false;
+                if ($soal->pilihanSoal->isNotEmpty()) {
+                    $pilihan = $soal->pilihanSoal->firstWhere('id_pilihan', (int) $chosen)
+                        ?? $soal->pilihanSoal->firstWhere('label_pilihan', strtoupper(trim((string) $chosen)));
+                    $isCorrect = $pilihan && (bool) $pilihan->status_benar;
+                } else {
+                    $isCorrect = strcasecmp(trim((string) $chosen), trim((string) $soal->jawaban_benar)) === 0;
+                }
+
+                if ($isCorrect) {
                     $benarCount++;
                     $bobotBenar += $bobot;
                 }
@@ -350,33 +378,43 @@ class SiswaController extends Controller
         }
 
         $skorPersen = $totalBobot > 0 ? (int) round(($bobotBenar / $totalBobot) * 100) : 0;
-        $kkm = (int) ($modul->kkm_quiz ?: 70);
+        $kkm = (int) ($modul->kkm_kuis ?: 70);
         $isLulus = $skorPersen >= $kkm;
 
         $progres = ProgresModulSiswa::firstOrCreate(
-            ['id_user' => $user->id_user, 'id_modul' => $modul->id_modul]
+            ['id_siswa' => $user->id_pengguna, 'kode_modul' => $modul->kode_modul],
+            [
+                'materi_selesai' => false,
+                'kuis_selesai' => false,
+                'kuis_lulus' => false,
+                'nilai_kuis' => 0,
+                'status_tuntas' => false,
+                'poin_didapat' => 0,
+            ]
         );
 
-        $progres->quiz_selesai = true;
-        $progres->quiz_lulus = $isLulus;
-        $progres->nilai_quiz = max((int) $progres->nilai_quiz, $skorPersen);
-        $progres->waktu_quiz_selesai = now();
+        $progres->kuis_selesai = true;
+        $progres->kuis_lulus = $isLulus || $progres->kuis_lulus;
+        $progres->nilai_kuis = max((int) $progres->nilai_kuis, $skorPersen);
+        $progres->waktu_kuis_selesai = now();
 
-        $wasTuntas = (bool) $progres->is_tuntas;
+        $wasTuntas = (bool) $progres->status_tuntas;
 
-        // Modul tuntas HANYA JIKA materi sudah selesai dipelajari DAN kuis lulus KKM!
-        if ($progres->materi_selesai && $isLulus) {
-            $progres->is_tuntas = true;
+        if ($progres->materi_selesai && $progres->kuis_lulus) {
+            $progres->status_tuntas = true;
             $progres->waktu_tuntas = $progres->waktu_tuntas ?? now();
 
             if (! $wasTuntas) {
                 $poin = (int) ($modul->poin_modul ?: 50);
                 $progres->poin_didapat = $poin;
-                $user->increment('total_poin', $poin);
             }
         }
 
         $progres->save();
+
+        if (! $wasTuntas && $progres->status_tuntas) {
+            Achievement::syncForUser($user->fresh());
+        }
 
         LogAktivitas::catat(
             $user,
@@ -390,14 +428,16 @@ class SiswaController extends Controller
                 'total_soal' => $totalSoal,
                 'skor' => $skorPersen,
                 'kkm' => $kkm,
+                'status_lulus' => $isLulus,
                 'is_lulus' => $isLulus,
-                'is_tuntas' => $progres->is_tuntas,
+                'status_tuntas' => $progres->status_tuntas,
+                'is_tuntas' => $progres->status_tuntas,
                 'materi_selesai' => $progres->materi_selesai,
-                'poin_diberikan' => (! $wasTuntas && $progres->is_tuntas) ? $progres->poin_didapat : 0,
+                'poin_diberikan' => (! $wasTuntas && $progres->status_tuntas) ? $progres->poin_didapat : 0,
             ]);
         }
 
-        if ($progres->is_tuntas && ! $wasTuntas) {
+        if ($progres->status_tuntas && ! $wasTuntas) {
             $pesan = "Selamat! Nilai kuis kamu {$skorPersen} (Lulus KKM). Modul tuntas sempurna dan kamu mendapatkan +{$modul->poin_modul} EXP! 🎓🎉";
         } elseif ($isLulus) {
             $pesan = "Hebat! Kamu lulus kuis modul dengan nilai {$skorPersen} (KKM: {$kkm}). Pastikan materi juga sudah ditandai selesai agar modul tuntas.";
@@ -412,9 +452,9 @@ class SiswaController extends Controller
      |  DAFTAR LATIHAN SOAL & QUIZ
      * ------------------------------------------------------------------- */
 
-    public function latihanSoalModul($id_modul)
+    public function latihanSoalModul($kode_modul)
     {
-        $modul = Modul::with(['tipeModul', 'jenjang'])->findOrFail($id_modul);
+        $modul = Modul::with(['tipeModul', 'jenjang'])->findOrFail($kode_modul);
 
         if ($modul->isDraft()) {
             return redirect()->route('siswa.modul')->withErrors([
@@ -430,9 +470,7 @@ class SiswaController extends Controller
             ]);
         }
 
-        // Tanpa kuis terkait dan tanpa jenjang, tidak ada yang bisa ditampilkan.
-        // (Grup where kosong akan diabaikan Eloquent dan menampilkan SEMUA kuis.)
-        if (! $modul->id_quiz && ! $modul->id_jenjang) {
+        if (! $modul->kode_kuis && ! $modul->kode_jenjang) {
             $quizzes = collect();
 
             return view('siswa.latihan-soal-modul', compact('modul', 'quizzes'));
@@ -440,23 +478,21 @@ class SiswaController extends Controller
 
         $quizzes = Quiz::published()
             ->belumKadaluarsa()
+            ->bukanDungeon()
             ->where(function ($q) use ($modul) {
-                $q->when($modul->id_quiz, fn ($qq) => $qq->where('id_quiz', $modul->id_quiz))
-                    ->when($modul->id_jenjang, fn ($qq) => $qq->orWhere('id_jenjang', $modul->id_jenjang));
-            })
-            // Siswa hanya melihat kuis untuk jenjangnya sendiri.
-            ->where(function ($query) use ($modul) {
-                if ($modul->id_quiz) {
-                    $query->where('id_quiz', $modul->id_quiz);
+                if ($modul->kode_kuis) {
+                    $q->where('kode_kuis', $modul->kode_kuis);
                 }
-                $query->orWhere(function ($sub) use ($modul) {
-                    $sub->where('id_jenjang', $modul->id_jenjang);
-                    if ($modul->id_tingkat_kelas === null) {
-                        $sub->whereNull('id_tingkat_kelas');
-                    } else {
-                        $sub->where('id_tingkat_kelas', $modul->id_tingkat_kelas);
-                    }
-                });
+                if ($modul->kode_jenjang) {
+                    $q->orWhere(function ($sub) use ($modul) {
+                        $sub->where('kode_jenjang', $modul->kode_jenjang);
+                        if ($modul->kode_tingkat_kelas === null) {
+                            $sub->whereNull('kode_tingkat_kelas');
+                        } else {
+                            $sub->where('kode_tingkat_kelas', $modul->kode_tingkat_kelas);
+                        }
+                    });
+                }
             })
             ->when($user, fn ($q) => $this->filterQueryForStudentAcademicScope($q, $user))
             ->with([
@@ -464,7 +500,7 @@ class SiswaController extends Controller
                 'tingkatQuiz',
                 'jenjang',
                 'tingkatKelas',
-                'hasil' => fn ($q) => $user ? $q->where('id_user', $user->id_user) : $q,
+                'hasil' => fn ($q) => $user ? $q->where('id_pengguna', $user->id_pengguna) : $q,
             ])
             ->withCount('soal')
             ->latest()
@@ -477,7 +513,7 @@ class SiswaController extends Controller
     {
         $user = Auth::user();
 
-        $query = Quiz::published()->belumKadaluarsa()->with(['tipeQuiz', 'tingkatQuiz', 'jenjang', 'tingkatKelas']);
+        $query = Quiz::published()->belumKadaluarsa()->bukanDungeon()->with(['tipeQuiz', 'tingkatQuiz', 'jenjang', 'tingkatKelas']);
 
         if ($user) {
             $this->filterQueryForStudentAcademicScope($query, $user);
@@ -491,8 +527,8 @@ class SiswaController extends Controller
     public function quiz(Request $request)
     {
         $filters = $request->validate([
-            'tingkat' => ['nullable', 'integer', 'exists:tingkatquiz,id_tingkatquiz'],
-            'mapel' => ['nullable', 'integer', 'exists:mapel,id_mapel'],
+            'tingkat' => ['nullable', 'string'],
+            'mapel' => ['nullable', 'string', 'exists:mapel,kode_mapel'],
             'sort' => ['nullable', 'in:terbaru,terlama'],
             'status' => ['nullable', 'string'],
             'q' => ['nullable', 'string'],
@@ -506,7 +542,7 @@ class SiswaController extends Controller
             'jenjang',
             'tingkatKelas',
             'soal.jenisSoal',
-            'hasil' => fn ($q) => $user ? $q->where('id_user', $user->id_user) : $q,
+            'hasil' => fn ($q) => $user ? $q->where('id_pengguna', $user->id_pengguna) : $q,
         ];
         if (Schema::hasTable('mapel')) {
             $relations[] = 'mapel';
@@ -514,50 +550,54 @@ class SiswaController extends Controller
 
         $query = Quiz::published()->belumKadaluarsa()->bukanDungeon()->with($relations);
 
-        $this->filterQueryForStudentAcademicScope($query, $user);
+        if ($user) {
+            $this->filterQueryForStudentAcademicScope($query, $user);
+        }
 
-        // Filter Status Kuis persis seperti mobile ('Semua', 'Belum Dikerjakan', 'Lulus', 'Belum Lulus')
         $selectedStatus = $request->query('status', 'Semua');
         $statusLower = strtolower(trim($selectedStatus));
 
         if ($statusLower === 'belum dikerjakan' || $statusLower === 'belum_dikerjakan') {
             $query->whereDoesntHave('hasil', function ($q) use ($user) {
                 if ($user) {
-                    $q->where('id_user', $user->id_user);
+                    $q->where('id_pengguna', $user->id_pengguna);
                 }
             });
         } elseif ($statusLower === 'lulus') {
             $query->whereHas('hasil', function ($q) use ($user) {
                 if ($user) {
-                    $q->where('id_user', $user->id_user);
+                    $q->where('id_pengguna', $user->id_pengguna);
                 }
-                $q->where('is_lulus', true);
+                $q->where('status_lulus', true);
             });
         } elseif ($statusLower === 'belum lulus' || $statusLower === 'belum_lulus') {
             $query->whereHas('hasil', function ($q) use ($user) {
                 if ($user) {
-                    $q->where('id_user', $user->id_user);
+                    $q->where('id_pengguna', $user->id_pengguna);
                 }
             })->whereDoesntHave('hasil', function ($q) use ($user) {
                 if ($user) {
-                    $q->where('id_user', $user->id_user);
+                    $q->where('id_pengguna', $user->id_pengguna);
                 }
-                $q->where('is_lulus', true);
+                $q->where('status_lulus', true);
             });
         }
 
-        if (Schema::hasColumn('quiz', 'id_mapel') && ! empty($filters['mapel'])) {
-            $query->where('id_mapel', $filters['mapel']);
+        if (Schema::hasColumn('kuis', 'kode_mapel') && ! empty($filters['mapel'])) {
+            $query->where('kode_mapel', $filters['mapel']);
         }
 
         if (! empty($filters['tingkat'])) {
-            $query->where('id_tingkatquiz', $filters['tingkat']);
+            $kodeTingkat = $this->resolveTingkatKuisKode($filters['tingkat']);
+            if ($kodeTingkat) {
+                $query->where('kode_tingkat_kuis', $kodeTingkat);
+            }
         }
 
         if ($search = $request->query('q')) {
             $query->where(function ($q) use ($search) {
-                $q->where('judul', 'like', "%{$search}%")
-                    ->orWhere('deskripsi', 'like', "%{$search}%");
+                $q->where('judul_kuis', 'like', "%{$search}%")
+                    ->orWhere('deskripsi_kuis', 'like', "%{$search}%");
                 if (Schema::hasTable('mapel')) {
                     $q->orWhereHas('mapel', fn ($m) => $m->where('nama_mapel', 'like', "%{$search}%"));
                 }
@@ -572,14 +612,12 @@ class SiswaController extends Controller
 
         $quizzes = $query->get();
         $quizzes->each(function ($quiz) {
-            $quiz->setAttribute(
-                'punya_attempt_aktif',
-                $this->punyaAttemptAktif($quiz)
-            );
+            $quiz->setAttribute('punya_attempt_aktif', $this->punyaAttemptAktif($quiz));
         });
-        $tingkatQuizList = TingkatQuiz::orderBy('id_tingkatquiz')->get();
+
+        $tingkatQuizList = MasterReferensi::tingkatKuis()->get();
         $mapelList = Schema::hasTable('mapel')
-            ? Mapel::forJenjang($user->id_jenjang ?? null)->orderBy('nama_mapel')->get()
+            ? Mapel::forJenjang($user->kode_jenjang ?? null)->orderBy('nama_mapel')->get()
             : collect();
 
         return view('siswa.quiz', compact('quizzes', 'tingkatQuizList', 'mapelList', 'user', 'selectedStatus'));
@@ -589,31 +627,31 @@ class SiswaController extends Controller
      |  PENGERJAAN QUIZ
      * ------------------------------------------------------------------- */
 
-    public function detailQuiz($id_quiz)
+    public function detailQuiz($kode_kuis)
     {
-        $quiz = $this->muatQuiz($id_quiz);
+        $quiz = $this->muatQuiz($kode_kuis);
 
         if ($tolak = $this->tolakJikaBukanJenjangnya($quiz, 'siswa.quiz')) {
             return $tolak;
         }
 
         $user = Auth::user();
-        $hasilSiswa = $user ? HasilQuizModul::where('id_user', $user->id_user)
-            ->where('id_quiz', $quiz->id_quiz)
-            ->where('is_lulus', true)
+        $hasilSiswa = $user ? HasilQuizModul::where('id_pengguna', $user->id_pengguna)
+            ->where('kode_kuis', $quiz->kode_kuis)
+            ->where('status_lulus', true)
             ->where('poin_didapat', '>', 0)
             ->orderByDesc('poin_didapat')
             ->first() : null;
 
-        $totalPoin = $quiz->soal->sum('poin');
+        $totalPoin = $quiz->soal->sum('poin_soal');
         $totalSoal = $quiz->soal->count();
 
         return view('siswa.quiz-detail', compact('quiz', 'totalPoin', 'totalSoal', 'hasilSiswa'));
     }
 
-    public function mulaiQuiz(Request $request, $id_quiz)
+    public function mulaiQuiz(Request $request, $kode_kuis)
     {
-        $quiz = $this->muatQuiz($id_quiz);
+        $quiz = $this->muatQuiz($kode_kuis);
         $user = Auth::user();
 
         if ($tolak = $this->tolakJikaBukanJenjangnya($quiz, 'siswa.quiz')) {
@@ -633,7 +671,7 @@ class SiswaController extends Controller
         }
 
         if (! $quiz->bolehDikerjakanLagiOleh($user) && ! $this->punyaAttemptAktif($quiz)) {
-            return redirect()->route('siswa.quiz.detail', $quiz->id_quiz)->withErrors([
+            return redirect()->route('siswa.quiz.detail', $quiz->kode_kuis)->withErrors([
                 'quiz' => 'Mode Ujian hanya dapat dikerjakan 1 kali. Anda sudah menyelesaikan ujian ini.',
             ]);
         }
@@ -644,58 +682,56 @@ class SiswaController extends Controller
             ]);
         }
 
-        // Jika kuis memerlukan token (Mode Ujian)
         if ($quiz->perluToken()) {
-            $rateKey = 'quiz-token:'.($user?->id_user ?? $request->ip()).':'.$quiz->id_quiz;
+            $rateKey = 'quiz-token:'.($user?->id_pengguna ?? $request->ip()).':'.$quiz->kode_kuis;
             if (RateLimiter::tooManyAttempts($rateKey, 5)) {
                 $seconds = RateLimiter::availableIn($rateKey);
 
                 return redirect()->back()->withInput()->withErrors([
                     'token' => "Terlalu banyak percobaan token salah. Coba lagi dalam {$seconds} detik.",
-                    'id_quiz' => $quiz->id_quiz,
+                    'kode_kuis' => $quiz->kode_kuis,
                 ]);
             }
 
-            $tokenInput = trim((string) $request->input('token', ''));
+            $tokenInput = trim((string) ($request->input('token_kuis') ?? $request->input('token', '')));
 
             if ($tokenInput === '') {
                 return redirect()->back()->withInput()->withErrors([
                     'token' => 'Token kuis wajib diisi untuk memulai.',
-                    'id_quiz' => $quiz->id_quiz,
+                    'kode_kuis' => $quiz->kode_kuis,
                 ]);
             }
 
-            if (strcasecmp($tokenInput, $quiz->token) !== 0) {
+            if (strcasecmp($tokenInput, (string) $quiz->token_kuis) !== 0) {
                 RateLimiter::hit($rateKey, 300);
 
                 return redirect()->back()->withInput()->withErrors([
                     'token' => 'Token kuis salah. Silakan tanyakan token kepada guru Anda.',
-                    'id_quiz' => $quiz->id_quiz,
+                    'kode_kuis' => $quiz->kode_kuis,
                 ]);
             }
 
             RateLimiter::clear($rateKey);
-            session(["quiz_token_verified_{$quiz->id_quiz}" => true]);
+            session(["quiz_token_verified_{$quiz->kode_kuis}" => true]);
         }
 
-        return redirect()->route('siswa.quiz.kerjakan', $quiz->id_quiz);
+        return redirect()->route('siswa.quiz.kerjakan', $quiz->kode_kuis);
     }
 
-    public function kerjakanLatihan($id_quiz)
+    public function kerjakanLatihan($kode_kuis)
     {
-        return $this->tampilkanQuiz($this->muatQuiz($id_quiz), 'siswa.latihan-soal');
+        return $this->tampilkanQuiz($this->muatQuiz($kode_kuis), 'siswa.latihan-soal');
     }
 
-    public function kerjakanQuiz($id_quiz)
+    public function kerjakanQuiz($kode_kuis)
     {
-        return $this->tampilkanQuiz($this->muatQuiz($id_quiz), 'siswa.quiz');
+        return $this->tampilkanQuiz($this->muatQuiz($kode_kuis), 'siswa.quiz');
     }
 
-    public function previewQuiz($id_quiz)
+    public function previewQuiz($kode_kuis)
     {
-        // Preview untuk admin/guru: tanpa timer server dan tanpa penyimpanan hasil.
         return view('siswa.mengerjakan-quiz', [
-            'quiz' => $this->muatQuiz($id_quiz),
+            'quiz' => $this->muatQuiz($kode_kuis),
             'remainingSeconds' => null,
             'activeQuestionIndex' => 0,
             'questionRemainingSeconds' => null,
@@ -717,17 +753,14 @@ class SiswaController extends Controller
             ]);
         }
 
-        // Jika kuis memerlukan token dan siswa belum verifikasi token serta belum ada attempt berjalan
         if ($quiz->perluToken() && ! $this->punyaAttemptAktif($quiz)) {
-            if (! session("quiz_token_verified_{$quiz->id_quiz}")) {
-                return redirect()->route('siswa.quiz.detail', $quiz->id_quiz)->withErrors([
+            if (! session("quiz_token_verified_{$quiz->kode_kuis}")) {
+                return redirect()->route('siswa.quiz.detail', $quiz->kode_kuis)->withErrors([
                     'token' => 'Kuis ini memerlukan token. Silakan masukkan token kuis.',
                 ]);
             }
         }
 
-        // Kadaluarsa = batas untuk MEMULAI. Percobaan yang sudah berjalan
-        // sebelum kadaluarsa boleh dilanjutkan sampai selesai.
         if ($quiz->sudahKadaluarsa() && ! $this->punyaAttemptAktif($quiz)) {
             return redirect()->route($routeDaftar)->withErrors([
                 'quiz' => 'Waktu kuis sudah berakhir.',
@@ -735,7 +768,7 @@ class SiswaController extends Controller
         }
 
         if (! $quiz->bolehDikerjakanLagiOleh($user) && ! $this->punyaAttemptAktif($quiz)) {
-            return redirect()->route('siswa.quiz.detail', $quiz->id_quiz)->withErrors([
+            return redirect()->route('siswa.quiz.detail', $quiz->kode_kuis)->withErrors([
                 'quiz' => 'Mode Ujian hanya dapat dikerjakan 1 kali. Anda sudah menyelesaikan ujian ini.',
             ]);
         }
@@ -746,7 +779,7 @@ class SiswaController extends Controller
             ]);
         }
 
-        $quiz->setRelation('soal', $quiz->getOrderedSoalForUser($user?->id_user));
+        $quiz->setRelation('soal', $quiz->getOrderedSoalForUser($user?->id_pengguna));
 
         $remainingSeconds = null;
         $activeQuestionIndex = 0;
@@ -814,14 +847,14 @@ class SiswaController extends Controller
         ));
     }
 
-    public function submitQuiz(Request $request, $id_quiz)
+    public function submitQuiz(Request $request, $kode_kuis)
     {
         $request->validate([
             'jawaban' => ['nullable', 'array'],
             'jawaban.*' => ['nullable', 'string', 'max:500'],
         ]);
 
-        $quiz = $this->muatQuiz($id_quiz);
+        $quiz = $this->muatQuiz($kode_kuis);
         $user = Auth::user();
         $jawabanSiswa = $request->input('jawaban', []);
 
@@ -847,9 +880,8 @@ class SiswaController extends Controller
             ]);
         }
 
-        $quiz->setRelation('soal', $quiz->getOrderedSoalForUser($user?->id_user));
+        $quiz->setRelation('soal', $quiz->getOrderedSoalForUser($user?->id_pengguna));
 
-        // Kunci session yang harus dibersihkan setelah kuis selesai.
         $kunciAttempt = $this->attemptSessionKey($quiz);
 
         if ($quiz->mode_pengerjaan === 'wayground') {
@@ -876,10 +908,9 @@ class SiswaController extends Controller
             $durasi = $this->durasiSoal($activeQuestion);
             $elapsedSeconds = now()->timestamp - (int) $attempt['question_started_at'];
 
-            // Jawaban yang datang terlambat dianggap tidak menjawab.
-            $attempt['answers'][$activeQuestion->id_soal] =
+            $attempt['answers'][$activeQuestion->kode_soal] =
                 $elapsedSeconds <= $durasi + self::WAYGROUND_GRACE_DETIK
-                ? ($jawabanSiswa[$activeQuestion->id_soal] ?? null)
+                ? ($jawabanSiswa[$activeQuestion->kode_soal] ?? null)
                 : null;
 
             $nextQuestionIndex = $activeQuestionIndex + 1;
@@ -889,10 +920,9 @@ class SiswaController extends Controller
                 $attempt['question_started_at'] = now()->timestamp;
                 session([$kunciAttempt => $attempt]);
 
-                return redirect()->route('siswa.quiz.kerjakan', $quiz->id_quiz);
+                return redirect()->route('siswa.quiz.kerjakan', $quiz->kode_kuis);
             }
 
-            // Soal terakhir sudah dijawab: nilai semua jawaban yang terkumpul.
             $jawabanSiswa = $attempt['answers'];
         }
 
@@ -907,8 +937,6 @@ class SiswaController extends Controller
 
             $elapsedSeconds = now()->timestamp - (int) $startedAt;
 
-            // Ada toleransi supaya auto-submit saat waktu habis tidak ditolak
-            // hanya karena latensi jaringan.
             if ($elapsedSeconds > ($quiz->durasi_total_menit * 60) + self::BIASA_GRACE_DETIK) {
                 session()->forget($kunciAttempt);
 
@@ -918,12 +946,10 @@ class SiswaController extends Controller
             }
         }
 
-        // Pada mode biasa (tipe normal), jika bukan auto-submit karena waktu habis,
-        // seluruh soal wajib dijawab sebelum dapat mengumpulkan kuis.
         if ($quiz->mode_pengerjaan === 'biasa' && ! $request->boolean('is_timeout')) {
             $nomorBelumDijawab = [];
             foreach ($quiz->soal->values() as $idx => $s) {
-                $jawab = $jawabanSiswa[$s->id_soal] ?? null;
+                $jawab = $jawabanSiswa[$s->kode_soal] ?? null;
                 if ($jawab === null || (is_string($jawab) && trim($jawab) === '')) {
                     $nomorBelumDijawab[] = $idx + 1;
                 }
@@ -940,49 +966,41 @@ class SiswaController extends Controller
             }
         }
 
-        // ---- Penilaian ----
         [$benar, $totalPoinQuiz, $poinDidapat] = $this->hitungSkor($quiz, $jawabanSiswa);
 
         $totalSoal = $quiz->soal->count();
         $isLulus = $totalSoal > 0 && ($benar / $totalSoal) >= self::RASIO_LULUS;
 
-        // Simpan rank lama sebelum poin masuk untuk deteksi level-up
         $oldRankInfo = $user->rank_tier;
         $oldRankName = $oldRankInfo['current_rank'] ?? 'Pemula';
 
-        // ---- Simpan hasil + beri poin secara atomik ----
-        // Baris user dikunci supaya dua submit bersamaan tidak memberi poin ganda.
         [$hasil, $poinDiberikan] = DB::transaction(function () use ($user, $quiz, $totalPoinQuiz, $poinDidapat, $isLulus) {
-            User::whereKey($user->id_user)->lockForUpdate()->firstOrFail();
+            User::whereKey($user->id_pengguna)->lockForUpdate()->firstOrFail();
 
-            // Poin hanya diberikan SEKALI: pada kelulusan pertama.
-            // Percobaan gagal sebelumnya tidak menghalangi.
-            $sudahLulusSebelumnya = HasilQuizModul::where('id_user', $user->id_user)
-                ->where('id_quiz', $quiz->id_quiz)
-                ->where('is_lulus', true)
+            $sudahLulusSebelumnya = HasilQuizModul::where('id_pengguna', $user->id_pengguna)
+                ->where('kode_kuis', $quiz->kode_kuis)
+                ->where('status_lulus', true)
                 ->exists();
 
             $poinDiberikan = ($isLulus && ! $sudahLulusSebelumnya) ? $poinDidapat : 0;
 
             $hasil = HasilQuizModul::create([
-                'id_user' => $user->id_user,
-                'id_quiz' => $quiz->id_quiz,
+                'id_pengguna' => $user->id_pengguna,
+                'kode_kuis' => $quiz->kode_kuis,
                 'total_poin' => $totalPoinQuiz,
                 'poin_didapat' => $poinDidapat,
-                'is_lulus' => $isLulus,
-                'waktu_dapat' => now(),
+                'poin_profil_diberikan' => $poinDiberikan,
+                'status_lulus' => $isLulus,
+                'waktu_pengerjaan' => now(),
             ]);
+
             $nilaiPersen = $totalPoinQuiz > 0
                 ? (int) round(($poinDidapat / $totalPoinQuiz) * 100)
                 : 0;
             LogAktivitas::catat(
                 $user,
-                "Menyelesaikan kuis {$quiz->judul} dengan nilai {$nilaiPersen} (".($isLulus ? 'lulus' : 'belum lulus').').'
+                "Menyelesaikan kuis {$quiz->judul_kuis} dengan nilai {$nilaiPersen} (".($isLulus ? 'lulus' : 'belum lulus').').'
             );
-
-            if ($poinDiberikan > 0) {
-                User::whereKey($user->id_user)->increment('total_poin', $poinDiberikan);
-            }
 
             return [$hasil, $poinDiberikan];
         });
@@ -994,7 +1012,6 @@ class SiswaController extends Controller
             $newRankInfo = $freshUser->refreshRankTier();
             $newRankName = $newRankInfo['current_rank'] ?? 'Pemula';
 
-            // Jika naik pangkat baru, simpan ke flash session agar modal animasi muncul
             if ($newRankName !== $oldRankName && $newRankName !== 'Pemula') {
                 session()->flash('rank_up', [
                     'old_rank' => $oldRankName,
@@ -1006,31 +1023,31 @@ class SiswaController extends Controller
             }
         }
 
-        // Percobaan selesai: bersihkan kedua jenis attempt dan status token.
         session()->forget([
             $this->attemptSessionKey($quiz),
             $this->waygroundAttemptSessionKey($quiz),
-            "quiz_token_verified_{$quiz->id_quiz}",
+            "quiz_token_verified_{$quiz->kode_kuis}",
         ]);
 
         return redirect()->route('siswa.quiz')->with('quiz_result', [
             'id_hasil' => $hasil->id_hasil,
-            'id_quiz' => $quiz->id_quiz,
-            'poin_didapat' => $poinDidapat,     // skor percobaan ini
-            'poin_diberikan' => $poinDiberikan, // poin yang benar-benar masuk ke akun
+            'kode_kuis' => $quiz->kode_kuis,
+            'poin_didapat' => $poinDidapat,
+            'poin_diberikan' => $poinDiberikan,
             'benar' => $benar,
             'total_soal' => $totalSoal,
+            'status_lulus' => $isLulus,
             'is_lulus' => $isLulus,
         ]);
     }
 
-    public function hasilQuiz($id_quiz, $id_hasil)
+    public function hasilQuiz($kode_kuis, $id_hasil)
     {
-        $quiz = Quiz::where('id_quiz', $id_quiz)->orWhere('kode_quiz', $id_quiz)->firstOrFail();
+        $quiz = Quiz::where('kode_kuis', $kode_kuis)->firstOrFail();
 
         $hasil = HasilQuizModul::where('id_hasil', $id_hasil)
-            ->where('id_quiz', $quiz->id_quiz)
-            ->where('id_user', Auth::id())
+            ->where('kode_kuis', $quiz->kode_kuis)
+            ->where('id_pengguna', Auth::id())
             ->firstOrFail();
 
         if (! view()->exists('siswa.quiz-result')) {
@@ -1046,24 +1063,15 @@ class SiswaController extends Controller
      |  HELPER QUIZ
      * ------------------------------------------------------------------- */
 
-    // Memuat quiz dengan urutan soal dan pilihan yang deterministik.
-    // Wayground bergantung pada indeks soal, jadi urutannya tidak boleh berubah.
-    private function muatQuiz($identifier): Quiz
+    private function muatQuiz(string $identifier): Quiz
     {
         return Quiz::bukanDungeon()->with([
-            'soal' => fn ($q) => $q->orderBy('id_soal'),
+            'soal' => fn ($q) => $q->orderBy('urutan_soal')->orderBy('kode_soal'),
             'soal.jenisSoal',
-            'soal.pilihanSoal' => fn ($q) => $q->orderBy('label'),
-        ])->where(function ($q) use ($identifier) {
-            if (is_numeric($identifier)) {
-                $q->where('id_quiz', $identifier)->orWhere('kode_quiz', $identifier);
-            } else {
-                $q->where('kode_quiz', $identifier);
-            }
-        })->firstOrFail();
+            'soal.pilihanSoal' => fn ($q) => $q->orderBy('label_pilihan'),
+        ])->where('kode_kuis', $identifier)->firstOrFail();
     }
 
-    // Kuis tanpa jenjang/tingkat kelas tetap tersedia sebagai konten umum legacy.
     private function tolakJikaBukanJenjangnya(Quiz $quiz, string $routeDaftar)
     {
         if ($quiz->isDraft()) {
@@ -1075,8 +1083,8 @@ class SiswaController extends Controller
         $user = Auth::user();
 
         if ($user && (
-            ($quiz->id_jenjang !== null && (int) $quiz->id_jenjang !== (int) $user->id_jenjang)
-            || ($quiz->id_tingkat_kelas !== null && (int) $quiz->id_tingkat_kelas !== (int) $user->id_tingkat_kelas)
+            ($quiz->kode_jenjang !== null && (string) $quiz->kode_jenjang !== (string) $user->kode_jenjang)
+            || ($quiz->kode_tingkat_kelas !== null && (string) $quiz->kode_tingkat_kelas !== (string) $user->kode_tingkat_kelas)
         )) {
             return redirect()->route($routeDaftar)->withErrors([
                 'quiz' => 'Kuis ini tidak tersedia untuk jenjang atau tingkat kelas Anda.',
@@ -1088,22 +1096,22 @@ class SiswaController extends Controller
 
     private function studentCanAccessModule(User $student, Modul $module): bool
     {
-        return ($module->id_jenjang === null || (int) $module->id_jenjang === (int) $student->id_jenjang)
-            && ($module->id_tingkat_kelas === null || (int) $module->id_tingkat_kelas === (int) $student->id_tingkat_kelas);
+        return ($module->kode_jenjang === null || (string) $module->kode_jenjang === (string) $student->kode_jenjang)
+            && ($module->kode_tingkat_kelas === null || (string) $module->kode_tingkat_kelas === (string) $student->kode_tingkat_kelas);
     }
 
     private function filterQueryForStudentAcademicScope($query, User $student): void
     {
         $query->where(function ($scope) use ($student) {
-            if ($student->id_jenjang) {
-                $scope->whereNull('id_jenjang')->orWhere('id_jenjang', $student->id_jenjang);
+            if ($student->kode_jenjang) {
+                $scope->whereNull('kode_jenjang')->orWhere('kode_jenjang', $student->kode_jenjang);
             } else {
-                $scope->whereNull('id_jenjang');
+                $scope->whereNull('kode_jenjang');
             }
         })->where(function ($scope) use ($student) {
-            $scope->whereNull('id_tingkat_kelas');
-            if ($student->id_tingkat_kelas) {
-                $scope->orWhere('id_tingkat_kelas', $student->id_tingkat_kelas);
+            $scope->whereNull('kode_tingkat_kelas');
+            if ($student->kode_tingkat_kelas) {
+                $scope->orWhere('kode_tingkat_kelas', $student->kode_tingkat_kelas);
             }
         });
     }
@@ -1123,11 +1131,7 @@ class SiswaController extends Controller
     }
 
     /**
-     * Menilai jawaban. Satu sumber kebenaran per jenis soal:
-     *  - punya pilihan (pilihan ganda / benar-salah) -> hanya is_correct
-     *  - tanpa pilihan (isian singkat)               -> hanya jawaban_benar
-     *
-     * @return array{0:int,1:int,2:int} [jumlah benar, total poin kuis, poin didapat]
+     * @return array{0:int,1:int,2:int}
      */
     private function hitungSkor(Quiz $quiz, array $jawabanSiswa): array
     {
@@ -1136,14 +1140,14 @@ class SiswaController extends Controller
         $poinDidapat = 0;
 
         foreach ($quiz->soal as $soal) {
-            $poinSoal = (int) ($soal->poin ?? 10);
+            $poinSoal = (int) ($soal->poin_soal ?? 10);
             $totalPoinQuiz += $poinSoal;
 
-            if (! isset($jawabanSiswa[$soal->id_soal])) {
+            if (! isset($jawabanSiswa[$soal->kode_soal])) {
                 continue;
             }
 
-            $jawab = $jawabanSiswa[$soal->id_soal];
+            $jawab = $jawabanSiswa[$soal->kode_soal];
             $jawab = is_scalar($jawab) ? mb_strtolower(trim((string) $jawab)) : '';
 
             if ($jawab === '') {
@@ -1151,16 +1155,12 @@ class SiswaController extends Controller
             }
 
             if ($soal->pilihanSoal->isNotEmpty()) {
-                // Soal bermasalah (0 atau >1 kunci) tidak bisa dijawab benar,
-                // daripada memberi dua jawaban benar sekaligus.
-                $kunciBenar = $soal->pilihanSoal->where('is_correct', true);
+                $kunciBenar = $soal->pilihanSoal->where('status_benar', true);
 
                 $isCorrect = $kunciBenar->count() === 1
-                    && mb_strtolower(trim($kunciBenar->first()->label)) === $jawab;
+                    && mb_strtolower(trim((string) $kunciBenar->first()->label_pilihan)) === $jawab;
             } else {
                 $kunci = mb_strtolower(trim((string) $soal->jawaban_benar));
-
-                // Kunci kosong tidak boleh dianggap cocok dengan jawaban apa pun.
                 $isCorrect = $kunci !== '' && $kunci === $jawab;
             }
 
@@ -1175,12 +1175,12 @@ class SiswaController extends Controller
 
     private function attemptSessionKey(Quiz $quiz): string
     {
-        return 'quiz_attempt.'.Auth::id().'.'.$quiz->id_quiz;
+        return 'quiz_attempt.'.Auth::id().'.'.$quiz->kode_kuis;
     }
 
     private function waygroundAttemptSessionKey(Quiz $quiz): string
     {
-        return 'wayground_attempt.'.Auth::id().'.'.$quiz->id_quiz;
+        return 'wayground_attempt.'.Auth::id().'.'.$quiz->kode_kuis;
     }
 
     /* ---------------------------------------------------------------------
@@ -1190,40 +1190,41 @@ class SiswaController extends Controller
     public function dataSiswa(Request $request)
     {
         $query = $this->filteredStudentsQuery($request)
-            ->with(['jenjang', 'tipeUser', 'tingkatKelas']);
+            ->with(['jenjang', 'tipeUser', 'tingkatKelas'])
+            ->withTotalPoin();
 
-        $siswas = $query->latest()->paginate(10)->withQueryString();
-        $filteredStudentCount = (clone $query)->count();
+        $siswas = $query->latest('pengguna.created_at')->paginate(10)->withQueryString();
+        $filteredStudentCount = (clone $this->filteredStudentsQuery($request))->count();
         $monitoringSiswa = collect();
 
         if ($siswas->isNotEmpty()) {
-            $siswaIds = $siswas->getCollection()->pluck('id_user');
+            $siswaIds = $siswas->getCollection()->pluck('id_pengguna');
             $progres = Schema::hasTable('progres_modul_siswa')
                 ? ProgresModulSiswa::query()
-                    ->whereIn('id_user', $siswaIds)
-                    ->select('id_user')
+                    ->whereIn('id_siswa', $siswaIds)
+                    ->select('id_siswa')
                     ->selectRaw('COUNT(*) as progres_count')
-                    ->selectRaw('SUM(CASE WHEN is_tuntas = 1 THEN 1 ELSE 0 END) as modul_tuntas')
+                    ->selectRaw('SUM(CASE WHEN status_tuntas = 1 THEN 1 ELSE 0 END) as modul_tuntas')
                     ->selectRaw('MAX(updated_at) as aktivitas_progres_terakhir')
-                    ->groupBy('id_user')
+                    ->groupBy('id_siswa')
                     ->get()
-                    ->keyBy('id_user')
+                    ->keyBy('id_siswa')
                 : collect();
-            $hasilKuis = Schema::hasTable('hasilquizmodul')
+            $hasilKuis = Schema::hasTable('hasil_kuis')
                 ? HasilQuizModul::query()
-                    ->whereIn('id_user', $siswaIds)
-                    ->select('id_user')
+                    ->whereIn('id_pengguna', $siswaIds)
+                    ->select('id_pengguna')
                     ->selectRaw('COUNT(*) as jumlah_kuis')
                     ->selectRaw('AVG(CASE WHEN total_poin > 0 THEN poin_didapat * 100.0 / total_poin END) as rata_nilai')
-                    ->selectRaw('MAX(waktu_dapat) as aktivitas_kuis_terakhir')
-                    ->groupBy('id_user')
+                    ->selectRaw('MAX(waktu_pengerjaan) as aktivitas_kuis_terakhir')
+                    ->groupBy('id_pengguna')
                     ->get()
-                    ->keyBy('id_user')
+                    ->keyBy('id_pengguna')
                 : collect();
-            $presensiSiswa = Schema::hasTable('presensi_siswa')
-                ? PresensiSiswa::query()
+            $presensiSiswa = Schema::hasTable('presensi')
+                ? Presensi::query()
                     ->whereIn('id_siswa', $siswaIds)
-                    ->where('status', 'hadir')
+                    ->whereIn('status_kehadiran', ['hadir', 'terlambat'])
                     ->select('id_siswa')
                     ->selectRaw('COUNT(*) as jumlah_hadir')
                     ->selectRaw('MAX(waktu_scan) as presensi_terakhir')
@@ -1233,19 +1234,19 @@ class SiswaController extends Controller
                 : collect();
             $modulPerJenjang = Schema::hasTable('modul')
                 ? Modul::published()
-                    ->select('id_jenjang')
+                    ->select('kode_jenjang')
                     ->selectRaw('COUNT(*) as jumlah')
-                    ->groupBy('id_jenjang')
-                    ->pluck('jumlah', 'id_jenjang')
+                    ->groupBy('kode_jenjang')
+                    ->pluck('jumlah', 'kode_jenjang')
                 : collect();
             $jumlahSemuaModul = Schema::hasTable('modul') ? (int) Modul::published()->count() : 0;
 
             foreach ($siswas as $siswa) {
-                $progresSiswa = $progres->get($siswa->id_user);
-                $hasilSiswa = $hasilKuis->get($siswa->id_user);
-                $presensi = $presensiSiswa->get($siswa->id_user);
-                $jumlahModul = $siswa->id_jenjang
-                    ? (int) ($modulPerJenjang->get($siswa->id_jenjang) ?? 0)
+                $progresSiswa = $progres->get($siswa->id_pengguna);
+                $hasilSiswa = $hasilKuis->get($siswa->id_pengguna);
+                $presensi = $presensiSiswa->get($siswa->id_pengguna);
+                $jumlahModul = $siswa->kode_jenjang
+                    ? (int) ($modulPerJenjang->get($siswa->kode_jenjang) ?? 0)
                     : $jumlahSemuaModul;
                 $modulTuntas = (int) ($progresSiswa->modul_tuntas ?? 0);
                 $persenProgres = $jumlahModul > 0
@@ -1268,7 +1269,7 @@ class SiswaController extends Controller
                     $perluPerhatian = 'Progres modul masih rendah';
                 }
 
-                $monitoringSiswa->put($siswa->id_user, [
+                $monitoringSiswa->put($siswa->id_pengguna, [
                     'jumlah_modul' => $jumlahModul,
                     'modul_tuntas' => $modulTuntas,
                     'persen_progres' => $persenProgres,
@@ -1283,30 +1284,27 @@ class SiswaController extends Controller
             }
         }
 
-        // Statistik memakai data asli (tidak lagi ditimpa angka default).
-        $totalSiswa = User::where('id_tipeuser', 3)->count();
+        $totalSiswa = User::where('kode_tipe_pengguna', MasterReferensi::PERAN_SISWA)->count();
 
-        $totalAktif = User::where('id_tipeuser', 3)
+        $totalAktif = User::where('kode_tipe_pengguna', MasterReferensi::PERAN_SISWA)
             ->where(function ($q) {
                 $q->where('status_akun', 'Aktif')->orWhereNull('status_akun');
             })
             ->count();
 
-        $totalNonaktif = User::where('id_tipeuser', 3)
+        $totalNonaktif = User::where('kode_tipe_pengguna', MasterReferensi::PERAN_SISWA)
             ->where('status_akun', 'Nonaktif')
             ->count();
 
-        // Status di luar Aktif/Nonaktif (bukan null) dianggap perlu ditinjau.
-        $totalPerluDitinjau = User::where('id_tipeuser', 3)
+        $totalPerluDitinjau = User::where('kode_tipe_pengguna', MasterReferensi::PERAN_SISWA)
             ->whereNotNull('status_akun')
             ->whereNotIn('status_akun', ['Aktif', 'Nonaktif'])
             ->count();
 
-        // Opsi dropdown/chip filter kelas/jenjang.
         $listKelas = ['SD', 'SMP', 'SMA', 'Umum'];
-        $jenjangs = Jenjang::orderBy('nama_tipe')->get();
+        $jenjangs = MasterReferensi::jenjang()->get();
         $tingkatKelasList = Schema::hasTable('tingkat_kelas')
-            ? TingkatKelas::where('aktif', true)->orderBy('urutan')->get()
+            ? TingkatKelas::where('status_aktif', true)->orderBy('urutan_tingkat')->get()
             : collect();
 
         return view('admin.daftar_siswa.data_siswa', compact(
@@ -1325,24 +1323,15 @@ class SiswaController extends Controller
 
     private function filteredStudentsQuery(Request $request)
     {
-        $query = User::where('id_tipeuser', 3);
+        $query = User::where('kode_tipe_pengguna', MasterReferensi::PERAN_SISWA);
 
         if ($request->filled('search')) {
             $search = trim((string) $request->input('search'));
-            $hasNisn = Schema::hasColumn('user', 'nisn');
-            $hasKelas = Schema::hasColumn('user', 'kelas');
 
-            $query->where(function ($q) use ($search, $hasNisn, $hasKelas) {
-                $q->where('nama', 'like', '%'.$search.'%')
-                    ->orWhere('email', 'like', '%'.$search.'%');
-
-                if ($hasNisn) {
-                    $q->orWhere('nisn', 'like', '%'.$search.'%');
-                }
-
-                if ($hasKelas) {
-                    $q->orWhere('kelas', 'like', '%'.$search.'%');
-                }
+            $query->where(function ($q) use ($search) {
+                $q->where('pengguna.nama_pengguna', 'like', '%'.$search.'%')
+                    ->orWhere('pengguna.email', 'like', '%'.$search.'%')
+                    ->orWhere('pengguna.nisn', 'like', '%'.$search.'%');
             });
         }
 
@@ -1350,16 +1339,16 @@ class SiswaController extends Controller
             $kelas = trim((string) $request->input('kelas'));
 
             if (strcasecmp($kelas, 'Umum') === 0) {
-                $query->where(function ($q) {
-                    $q->whereNull('id_jenjang')
-                        ->orWhereHas('jenjang', function ($j) {
-                            $j->whereRaw('LOWER(nama_tipe) = ?', ['umum']);
-                        });
-                });
+                $query->whereNull('pengguna.kode_jenjang');
             } else {
-                $query->whereHas('jenjang', function ($q) use ($kelas) {
-                    $q->where('nama_tipe', $kelas);
-                });
+                $kodeJenjang = $this->resolveJenjangKode($kelas);
+                if ($kodeJenjang) {
+                    $query->where('pengguna.kode_jenjang', $kodeJenjang);
+                } else {
+                    $query->whereHas('jenjang', function ($q) use ($kelas) {
+                        $q->where('nama_referensi', $kelas);
+                    });
+                }
             }
         }
 
@@ -1367,10 +1356,10 @@ class SiswaController extends Controller
             $status = $request->input('status');
 
             $query->where(function ($q) use ($status) {
-                $q->where('status_akun', $status);
+                $q->where('pengguna.status_akun', $status);
 
                 if ($status === 'Aktif') {
-                    $q->orWhereNull('status_akun');
+                    $q->orWhereNull('pengguna.status_akun');
                 }
             });
         }
@@ -1380,20 +1369,25 @@ class SiswaController extends Controller
 
     public function updateStudentJenjangMassal(Request $request)
     {
+        $request->merge([
+            'kode_jenjang' => $this->resolveJenjangKode($request->input('kode_jenjang') ?? $request->input('id_jenjang')),
+            'kode_tingkat_kelas' => $request->input('kode_tingkat_kelas') ?? $request->input('id_tingkat_kelas'),
+        ]);
+
         $data = $request->validate([
-            'id_jenjang' => ['required', 'integer', 'exists:jenjang,id_jenjang'],
-            'id_tingkat_kelas' => [
+            'kode_jenjang' => ['required', 'string', Rule::exists('master_referensi', 'kode_referensi')->where('grup_referensi', 'jenjang')],
+            'kode_tingkat_kelas' => [
                 'required',
-                'integer',
-                Rule::exists('tingkat_kelas', 'id_tingkat')->where(
+                'string',
+                Rule::exists('tingkat_kelas', 'kode_tingkat_kelas')->where(
                     fn ($query) => $query
-                        ->where('id_jenjang', $request->input('id_jenjang'))
-                        ->where('aktif', true)
+                        ->where('kode_jenjang', $request->input('kode_jenjang'))
+                        ->where('status_aktif', true)
                 ),
             ],
             'all_filtered' => ['required', 'boolean'],
             'student_ids' => ['nullable', 'array', 'max:5000'],
-            'student_ids.*' => ['integer', 'distinct', 'exists:user,id_user'],
+            'student_ids.*' => ['string', 'distinct', 'exists:pengguna,id_pengguna'],
             'search' => ['nullable', 'string', 'max:255'],
             'kelas' => ['nullable', 'string', 'max:50'],
             'status' => ['nullable', 'in:Aktif,Nonaktif'],
@@ -1407,95 +1401,88 @@ class SiswaController extends Controller
 
         $query = $data['all_filtered']
             ? $this->filteredStudentsQuery($request)
-            : User::where('id_tipeuser', 3)->whereIn('id_user', $data['student_ids']);
+            : User::where('kode_tipe_pengguna', MasterReferensi::PERAN_SISWA)->whereIn('id_pengguna', $data['student_ids']);
 
         $updatedCount = DB::transaction(function () use ($query, $data) {
             return $query
                 ->where(function ($q) use ($data) {
-                    $q->whereNull('id_jenjang')
-                        ->orWhere('id_jenjang', '!=', $data['id_jenjang'])
-                        ->orWhereNull('id_tingkat_kelas')
-                        ->orWhere('id_tingkat_kelas', '!=', $data['id_tingkat_kelas']);
+                    $q->whereNull('kode_jenjang')
+                        ->orWhere('kode_jenjang', '!=', $data['kode_jenjang'])
+                        ->orWhereNull('kode_tingkat_kelas')
+                        ->orWhere('kode_tingkat_kelas', '!=', $data['kode_tingkat_kelas']);
                 })
                 ->update([
-                    'id_jenjang' => $data['id_jenjang'],
-                    'id_tingkat_kelas' => $data['id_tingkat_kelas'],
+                    'kode_jenjang' => $data['kode_jenjang'],
+                    'kode_tingkat_kelas' => $data['kode_tingkat_kelas'],
                 ]);
         });
 
-        $jenjang = Jenjang::findOrFail($data['id_jenjang']);
-        $tingkatKelas = TingkatKelas::findOrFail($data['id_tingkat_kelas']);
+        $jenjang = MasterReferensi::findOrFail($data['kode_jenjang']);
+        $tingkatKelas = TingkatKelas::findOrFail($data['kode_tingkat_kelas']);
         if ($updatedCount > 0) {
             LogAktivitas::catat(
                 Auth::user(),
-                "Mengubah kelas {$updatedCount} siswa menjadi {$jenjang->nama_tipe} {$tingkatKelas->nama}."
+                "Mengubah kelas {$updatedCount} siswa menjadi {$jenjang->nama_referensi} {$tingkatKelas->nama_tingkat_kelas}."
             );
         }
 
         return redirect()
             ->route('admin.daftar_siswa', $request->only(['search', 'kelas', 'status', 'page']))
-            ->with('success', "Kelas {$jenjang->nama_tipe} {$tingkatKelas->nama} berhasil diterapkan pada {$updatedCount} siswa.");
+            ->with('success', "Kelas {$jenjang->nama_referensi} {$tingkatKelas->nama_tingkat_kelas} berhasil diterapkan pada {$updatedCount} siswa.");
     }
 
     /**
      * Tampilan profil detail siswa untuk admin.
-     *
-     * @suppress PHP6613, PHP0448
-     *
-     * @param  int|string  $id
-     * @return View
      */
-    public function adminLihatProfilSiswa($id)
+    public function adminLihatProfilSiswa($id): View
     {
         /** @var User $siswa */
-        $siswa = User::where('id_tipeuser', 3)
+        $siswa = User::where('kode_tipe_pengguna', MasterReferensi::PERAN_SISWA)
             ->with(['jenjang', 'tipeUser'])
             ->findOrFail($id);
 
-        // Sinkronkan capaian penghargaan siswa sesuai poin yang diperoleh
         if (class_exists(Achievement::class)) {
             Achievement::syncForUser($siswa);
         }
 
-        $idJenjang = $siswa->id_jenjang;
+        $kodeJenjang = $siswa->kode_jenjang;
         $totalPoin = (int) $siswa->total_poin;
 
-        // Leaderboard rank pada jenjang yang sama
-        $peringkat = User::where('id_tipeuser', 3)
-            ->when($idJenjang, fn ($q) => $q->where('id_jenjang', $idJenjang))
-            ->where('total_poin', '>', $totalPoin)
-            ->count() + 1;
+        $betterCount = DB::table('pengguna as u')
+            ->leftJoin('v_total_poin_pengguna as vtp', 'vtp.id_pengguna', '=', 'u.id_pengguna')
+            ->where('u.kode_tipe_pengguna', MasterReferensi::PERAN_SISWA)
+            ->when($kodeJenjang, fn ($q) => $q->where('u.kode_jenjang', $kodeJenjang))
+            ->whereRaw('COALESCE(vtp.total_poin, 0) > ?', [$totalPoin])
+            ->count();
+        $peringkat = $betterCount + 1;
 
-        $totalSiswaJenjang = User::where('id_tipeuser', 3)
-            ->when($idJenjang, fn ($q) => $q->where('id_jenjang', $idJenjang))
+        $totalSiswaJenjang = User::where('kode_tipe_pengguna', MasterReferensi::PERAN_SISWA)
+            ->when($kodeJenjang, fn ($q) => $q->where('kode_jenjang', $kodeJenjang))
             ->count();
 
-        // Modul statistics
         $totalModulJenjang = Modul::published()
-            ->when($idJenjang, fn ($q) => $q->where('id_jenjang', $idJenjang))
+            ->when($kodeJenjang, fn ($q) => $q->where('kode_jenjang', $kodeJenjang))
             ->count();
 
-        // Statistik kuis, modul, dan grafik aktivitas siswa
         $stats = $this->hitungStatistikProfilSiswa($siswa, $totalModulJenjang);
 
-        // Pencapaian / Achievements
         $achievementsUnlocked = PencapaianUser::with('achievement')
-            ->where('id_user', $siswa->id_user)
+            ->where('id_pengguna', $siswa->id_pengguna)
             ->orderByDesc('waktu_pencapaian')
             ->get();
 
-        $allAchievements = Achievement::where('is_active', true)
-            ->orderBy('minimal_poin_achivement')
+        $allAchievements = Achievement::where('status_aktif', true)
+            ->orderBy('minimal_poin_penghargaan')
             ->get();
 
-        // Orang tua terhubung
         $orangtuaList = OrangtuaSiswa::with('orangtua')
-            ->where('id_siswa', $siswa->id_user)
+            ->where('id_siswa', $siswa->id_pengguna)
             ->get();
 
-        // Semua jenjang
-        $jenjangs = Jenjang::orderBy('nama_tipe')->get();
-        $tingkats = Schema::hasTable('tingkat_kelas') ? TingkatKelas::where('aktif', true)->orderBy('urutan')->get() : collect();
+        $jenjangs = MasterReferensi::jenjang()->get();
+        $tingkats = Schema::hasTable('tingkat_kelas')
+            ? TingkatKelas::where('status_aktif', true)->orderBy('urutan_tingkat')->get()
+            : collect();
 
         $viewData = array_merge([
             'siswa' => $siswa,
@@ -1515,22 +1502,20 @@ class SiswaController extends Controller
     /**
      * Hitung agregasi statistik kuis, modul, dan grafik aktivitas siswa.
      *
-     * @suppress PHP6613, PHP0448
-     *
      * @return array<string, mixed>
      */
     private function hitungStatistikProfilSiswa(User $siswa, int $totalModulJenjang): array
     {
         $quizResults = HasilQuizModul::query()
-            ->where('id_user', $siswa->id_user)
+            ->where('id_pengguna', $siswa->id_pengguna)
             ->with('quiz')
-            ->orderByDesc('waktu_dapat')
+            ->orderByDesc('waktu_pengerjaan')
             ->get();
 
         $totalPercobaan = $quizResults->count();
-        $kuisLulus = $quizResults->where('is_lulus', true)->count();
+        $kuisLulus = $quizResults->where('status_lulus', true)->count();
         $kuisGagal = $totalPercobaan - $kuisLulus;
-        $uniqueQuizLulus = $quizResults->where('is_lulus', true)->pluck('id_quiz')->unique()->count();
+        $uniqueQuizLulus = $quizResults->where('status_lulus', true)->pluck('kode_kuis')->unique()->count();
 
         $nilaiList = [];
         foreach ($quizResults as $hasil) {
@@ -1543,38 +1528,35 @@ class SiswaController extends Controller
         $rataRataNilai = $nilaiCollection->isNotEmpty() ? round($nilaiCollection->avg(), 1) : 0;
         $nilaiTertinggi = $nilaiCollection->isNotEmpty() ? $nilaiCollection->max() : 0;
 
-        // Modul selesai berdasarkan kuis modul yang lulus
-        $quizLulusIds = $quizResults->where('is_lulus', true)->pluck('id_quiz')->unique();
-        $modulSelesai = $quizLulusIds->isNotEmpty()
-            ? Modul::whereIn('id_quiz', $quizLulusIds)->distinct()->count('id_modul')
+        $quizLulusCodes = $quizResults->where('status_lulus', true)->pluck('kode_kuis')->unique();
+        $modulSelesai = $quizLulusCodes->isNotEmpty()
+            ? Modul::whereIn('kode_kuis', $quizLulusCodes)->distinct()->count('kode_modul')
             : 0;
 
         $progresModulPersen = $totalModulJenjang > 0
             ? min(100, (int) round(($modulSelesai / $totalModulJenjang) * 100))
             : 0;
 
-        // Data untuk Grafik Tren Nilai (Urut dari waktu terlama ke terbaru)
         $chartDataTrendList = [];
-        $sortedQuizResults = $quizResults->sortBy('waktu_dapat')->values();
+        $sortedQuizResults = $quizResults->sortBy('waktu_pengerjaan')->values();
         foreach ($sortedQuizResults as $hasil) {
             $nilai = (float) $hasil->total_poin > 0
                 ? round(($hasil->poin_didapat / $hasil->total_poin) * 100, 1)
                 : 0.0;
 
             $chartDataTrendList[] = [
-                'judul' => $hasil->quiz?->judul ?? ('Kuis #'.$hasil->id_quiz),
-                'tanggal' => $hasil->waktu_dapat ? Carbon::parse($hasil->waktu_dapat)->format('d M H:i') : '-',
+                'judul' => $hasil->quiz?->judul_kuis ?? ('Kuis #'.$hasil->kode_kuis),
+                'tanggal' => $hasil->waktu_pengerjaan ? Carbon::parse($hasil->waktu_pengerjaan)->format('d M H:i') : '-',
                 'nilai' => $nilai,
                 'poin' => (int) $hasil->poin_didapat,
                 'total_poin' => (int) $hasil->total_poin,
-                'is_lulus' => (bool) $hasil->is_lulus,
+                'status_lulus' => (bool) $hasil->status_lulus,
             ];
         }
 
-        // Data untuk Grafik Aktivitas Harian
         $aktivitasPerTanggal = [];
         foreach ($quizResults as $hasil) {
-            $dateKey = $hasil->waktu_dapat ? Carbon::parse($hasil->waktu_dapat)->toDateString() : 'Lainnya';
+            $dateKey = $hasil->waktu_pengerjaan ? Carbon::parse($hasil->waktu_pengerjaan)->toDateString() : 'Lainnya';
             $aktivitasPerTanggal[$dateKey] = ($aktivitasPerTanggal[$dateKey] ?? 0) + 1;
         }
 
@@ -1608,7 +1590,7 @@ class SiswaController extends Controller
 
     public function updateStudentData(Request $request, $id)
     {
-        $siswa = User::where('id_tipeuser', 3)->find($id);
+        $siswa = User::where('kode_tipe_pengguna', MasterReferensi::PERAN_SISWA)->find($id);
 
         if (! $siswa) {
             return response()->json([
@@ -1617,19 +1599,27 @@ class SiswaController extends Controller
             ], 404);
         }
 
-        $jenjangId = $request->has('id_jenjang')
-            ? $request->input('id_jenjang')
-            : $siswa->id_jenjang;
+        $request->merge([
+            'nama_pengguna' => $request->input('nama_pengguna') ?? $request->input('nama'),
+            'kode_jenjang' => $request->has('kode_jenjang')
+                ? $this->resolveJenjangKode($request->input('kode_jenjang'))
+                : ($request->has('id_jenjang') ? $this->resolveJenjangKode($request->input('id_jenjang')) : $siswa->kode_jenjang),
+            'kode_tingkat_kelas' => $request->has('kode_tingkat_kelas')
+                ? $request->input('kode_tingkat_kelas')
+                : ($request->has('id_tingkat_kelas') ? $request->input('id_tingkat_kelas') : $siswa->kode_tingkat_kelas),
+        ]);
+
+        $jenjangKode = $request->input('kode_jenjang');
 
         try {
             $data = $request->validate([
-                'nama' => ['required', 'string', 'max:255'],
-                'id_jenjang' => ['nullable', 'integer', 'exists:jenjang,id_jenjang'],
-                'id_tingkat_kelas' => [
+                'nama_pengguna' => ['required', 'string', 'max:50'],
+                'kode_jenjang' => ['nullable', 'string', Rule::exists('master_referensi', 'kode_referensi')->where('grup_referensi', 'jenjang')],
+                'kode_tingkat_kelas' => [
                     'nullable',
-                    'integer',
-                    Rule::exists('tingkat_kelas', 'id_tingkat')
-                        ->where(fn ($query) => $query->where('id_jenjang', $jenjangId)),
+                    'string',
+                    Rule::exists('tingkat_kelas', 'kode_tingkat_kelas')
+                        ->where(fn ($query) => $query->where('kode_jenjang', $jenjangKode)),
                 ],
             ]);
         } catch (ValidationException $e) {
@@ -1640,16 +1630,16 @@ class SiswaController extends Controller
         }
 
         try {
-            $jenjangBerubah = array_key_exists('id_jenjang', $data)
-                && (int) $siswa->id_jenjang !== (int) ($data['id_jenjang'] ?? 0);
-            $siswa->nama = $data['nama'];
-            if (array_key_exists('id_jenjang', $data)) {
-                $siswa->id_jenjang = $data['id_jenjang'] ?: null;
+            $jenjangBerubah = array_key_exists('kode_jenjang', $data)
+                && (string) $siswa->kode_jenjang !== (string) ($data['kode_jenjang'] ?? '');
+            $siswa->nama_pengguna = $data['nama_pengguna'];
+            if (array_key_exists('kode_jenjang', $data)) {
+                $siswa->kode_jenjang = $data['kode_jenjang'] ?: null;
             }
-            if (array_key_exists('id_tingkat_kelas', $data)) {
-                $siswa->id_tingkat_kelas = $data['id_tingkat_kelas'] ?: null;
+            if (array_key_exists('kode_tingkat_kelas', $data)) {
+                $siswa->kode_tingkat_kelas = $data['kode_tingkat_kelas'] ?: null;
             } elseif ($jenjangBerubah) {
-                $siswa->id_tingkat_kelas = null;
+                $siswa->kode_tingkat_kelas = null;
             }
             $siswa->save();
             $siswa->load(['jenjang', 'tingkatKelas']);
@@ -1666,18 +1656,18 @@ class SiswaController extends Controller
             'success' => true,
             'message' => 'Data siswa berhasil diperbarui.',
             'siswa' => [
-                'nama' => $siswa->nama,
-                'id_jenjang' => $siswa->id_jenjang,
-                'jenjang' => $siswa->jenjang->nama_tipe ?? $siswa->kelas ?? '-',
-                'id_tingkat_kelas' => $siswa->id_tingkat_kelas,
-                'tingkat_kelas' => $siswa->tingkatKelas->nama ?? null,
+                'nama_pengguna' => $siswa->nama_pengguna,
+                'kode_jenjang' => $siswa->kode_jenjang,
+                'jenjang' => $siswa->jenjang->nama_referensi ?? '-',
+                'kode_tingkat_kelas' => $siswa->kode_tingkat_kelas,
+                'tingkat_kelas' => $siswa->tingkatKelas->nama_tingkat_kelas ?? null,
             ],
         ]);
     }
 
     public function updateStudentJenjang(Request $request, $id)
     {
-        $siswa = User::where('id_tipeuser', 3)->find($id);
+        $siswa = User::where('kode_tipe_pengguna', MasterReferensi::PERAN_SISWA)->find($id);
 
         if (! $siswa) {
             if (! $request->wantsJson() && ! $request->ajax()) {
@@ -1690,18 +1680,25 @@ class SiswaController extends Controller
             ], 404);
         }
 
-        $jenjangId = $request->has('id_jenjang')
-            ? $request->input('id_jenjang')
-            : $siswa->id_jenjang;
+        $request->merge([
+            'kode_jenjang' => $request->has('kode_jenjang')
+                ? $this->resolveJenjangKode($request->input('kode_jenjang'))
+                : ($request->has('id_jenjang') ? $this->resolveJenjangKode($request->input('id_jenjang')) : $siswa->kode_jenjang),
+            'kode_tingkat_kelas' => $request->has('kode_tingkat_kelas')
+                ? $request->input('kode_tingkat_kelas')
+                : ($request->has('id_tingkat_kelas') ? $request->input('id_tingkat_kelas') : $siswa->kode_tingkat_kelas),
+        ]);
+
+        $jenjangKode = $request->input('kode_jenjang');
 
         try {
             $data = $request->validate([
-                'id_jenjang' => ['nullable', 'integer', 'exists:jenjang,id_jenjang'],
-                'id_tingkat_kelas' => [
+                'kode_jenjang' => ['nullable', 'string', Rule::exists('master_referensi', 'kode_referensi')->where('grup_referensi', 'jenjang')],
+                'kode_tingkat_kelas' => [
                     'nullable',
-                    'integer',
-                    Rule::exists('tingkat_kelas', 'id_tingkat')
-                        ->where(fn ($query) => $query->where('id_jenjang', $jenjangId)),
+                    'string',
+                    Rule::exists('tingkat_kelas', 'kode_tingkat_kelas')
+                        ->where(fn ($query) => $query->where('kode_jenjang', $jenjangKode)),
                 ],
             ]);
         } catch (ValidationException $e) {
@@ -1716,15 +1713,15 @@ class SiswaController extends Controller
         }
 
         try {
-            $jenjangBerubah = array_key_exists('id_jenjang', $data)
-                && (int) $siswa->id_jenjang !== (int) ($data['id_jenjang'] ?? 0);
-            if (array_key_exists('id_jenjang', $data)) {
-                $siswa->id_jenjang = $data['id_jenjang'] ?: null;
+            $jenjangBerubah = array_key_exists('kode_jenjang', $data)
+                && (string) $siswa->kode_jenjang !== (string) ($data['kode_jenjang'] ?? '');
+            if (array_key_exists('kode_jenjang', $data)) {
+                $siswa->kode_jenjang = $data['kode_jenjang'] ?: null;
             }
-            if (array_key_exists('id_tingkat_kelas', $data)) {
-                $siswa->id_tingkat_kelas = $data['id_tingkat_kelas'] ?: null;
+            if (array_key_exists('kode_tingkat_kelas', $data)) {
+                $siswa->kode_tingkat_kelas = $data['kode_tingkat_kelas'] ?: null;
             } elseif ($jenjangBerubah) {
-                $siswa->id_tingkat_kelas = null;
+                $siswa->kode_tingkat_kelas = null;
             }
             $siswa->save();
             $siswa->load(['jenjang', 'tingkatKelas']);
@@ -1748,9 +1745,9 @@ class SiswaController extends Controller
         return response()->json([
             'success' => true,
             'message' => 'Jenjang siswa berhasil diperbarui.',
-            'jenjang' => $siswa->jenjang->nama_tipe ?? $siswa->kelas ?? '-',
-            'id_tingkat_kelas' => $siswa->id_tingkat_kelas,
-            'nama_tingkat_kelas' => $siswa->tingkatKelas->nama ?? null,
+            'jenjang' => $siswa->jenjang->nama_referensi ?? '-',
+            'kode_tingkat_kelas' => $siswa->kode_tingkat_kelas,
+            'nama_tingkat_kelas' => $siswa->tingkatKelas->nama_tingkat_kelas ?? null,
         ]);
     }
 
@@ -1767,8 +1764,7 @@ class SiswaController extends Controller
             ], 422);
         }
 
-        // Hanya akun siswa yang boleh diubah lewat endpoint ini.
-        $siswa = User::where('id_tipeuser', 3)->find($id);
+        $siswa = User::where('kode_tipe_pengguna', MasterReferensi::PERAN_SISWA)->find($id);
 
         if (! $siswa) {
             return response()->json([
@@ -1786,12 +1782,11 @@ class SiswaController extends Controller
                 if ($statusSebelumnya !== $data['status']) {
                     LogAktivitas::catat(
                         Auth::user(),
-                        "Mengubah status akun siswa {$siswa->nama} menjadi {$data['status']}."
+                        "Mengubah status akun siswa {$siswa->nama_pengguna} menjadi {$data['status']}."
                     );
                 }
             });
         } catch (Throwable $e) {
-            // Detail error dicatat di log, tidak dikirim ke browser.
             report($e);
 
             return response()->json([
@@ -1802,7 +1797,7 @@ class SiswaController extends Controller
 
         return response()->json([
             'success' => true,
-            'message' => 'Status '.$siswa->nama.' berhasil diubah menjadi '.$siswa->status_akun,
+            'message' => 'Status '.$siswa->nama_pengguna.' berhasil diubah menjadi '.$siswa->status_akun,
         ]);
     }
 
@@ -1815,26 +1810,21 @@ class SiswaController extends Controller
     {
         $user = auth()->user()->fresh()->load('jenjang');
 
-        // Sinkronkan capaian penghargaan siswa sesuai poin yang diperoleh
         Achievement::syncForUser($user);
 
-        $jenjangs = Jenjang::orderBy('nama_tipe')->get();
-        $hasIsLulus = Schema::hasColumn('hasilquizmodul', 'is_lulus');
-        $kuisLulusExpr = $hasIsLulus
-            ? 'COUNT(DISTINCT CASE WHEN is_lulus = 1 THEN id_quiz END) as kuis_lulus'
-            : 'COUNT(DISTINCT id_quiz) as kuis_lulus';
+        $jenjangs = MasterReferensi::jenjang()->get();
 
         $scoreSummary = HasilQuizModul::query()
-            ->where('id_user', $user->id_user)
-            ->selectRaw("COUNT(*) as total_percobaan, {$kuisLulusExpr}, COUNT(*) as jumlah_kuis, COALESCE(SUM(total_poin), 0) as total_poin_maks, COALESCE(SUM(poin_didapat), 0) as poin_didapat")
+            ->where('id_pengguna', $user->id_pengguna)
+            ->selectRaw('COUNT(*) as total_percobaan, COUNT(DISTINCT CASE WHEN status_lulus = 1 THEN kode_kuis END) as kuis_lulus, COUNT(*) as jumlah_kuis, COALESCE(SUM(total_poin), 0) as total_poin_maks, COALESCE(SUM(poin_didapat), 0) as poin_didapat')
             ->first();
 
         $quizResults = HasilQuizModul::query()
-            ->where('id_user', $user->id_user)
-            ->with('quiz:id_quiz,judul')
-            ->orderBy('waktu_dapat')
+            ->where('id_pengguna', $user->id_pengguna)
+            ->with('quiz:kode_kuis,judul_kuis')
+            ->orderBy('waktu_pengerjaan')
             ->orderBy('id_hasil')
-            ->get(['id_hasil', 'id_quiz', 'waktu_dapat', 'total_poin', 'poin_didapat'])
+            ->get(['id_hasil', 'kode_kuis', 'waktu_pengerjaan', 'total_poin', 'poin_didapat'])
             ->map(function ($hasil) {
                 $hasil->nilai = (int) $hasil->total_poin > 0
                     ? round($hasil->poin_didapat / $hasil->total_poin * 100, 1)
@@ -1842,8 +1832,9 @@ class SiswaController extends Controller
 
                 return $hasil;
             });
+
         $scoreTrend = $quizResults->groupBy(function ($hasil) {
-            return Carbon::parse($hasil->waktu_dapat)->toDateString();
+            return Carbon::parse($hasil->waktu_pengerjaan)->toDateString();
         })->map(function ($dailyResults, $date) {
             $tanggal = Carbon::parse($date);
 
@@ -1853,14 +1844,15 @@ class SiswaController extends Controller
                 'jumlah_pengerjaan' => $dailyResults->count(),
             ];
         })->values();
+
         $achievements = PencapaianUser::with('achievement')
-            ->where('id_user', $user->id_user)
+            ->where('id_pengguna', $user->id_pengguna)
             ->orderByDesc('waktu_pencapaian')
             ->take(6)
             ->get();
 
         $qrSvg = null;
-        if (Schema::hasColumn('user', 'qr_token')) {
+        if (Schema::hasColumn('pengguna', 'token_qr')) {
             $renderer = new ImageRenderer(new RendererStyle(280, 1), new SvgImageBackEnd);
             $qrSvg = (new Writer($renderer))->writeString($user->qrPayload());
             $qrSvg = preg_replace('/^<\?xml.*?\?>\s*/s', '', $qrSvg);
@@ -1881,40 +1873,39 @@ class SiswaController extends Controller
     {
         $user = $request->user();
 
+        $request->merge([
+            'nama_akun' => $request->input('nama_akun') ?? $request->input('username'),
+            'kode_tingkat_kelas' => $request->input('kode_tingkat_kelas') ?? $request->input('id_tingkat_kelas'),
+        ]);
+
         $validated = $request->validate([
-            'username' => [
+            'nama_akun' => [
                 'required',
                 'string',
                 'max:50',
-                Rule::unique('user', 'username')->ignore($user->id_user, 'id_user'),
+                Rule::unique('pengguna', 'nama_akun')->ignore($user->id_pengguna, 'id_pengguna'),
             ],
             'nomor_hp' => ['nullable', 'string', 'max:20', 'regex:/^[0-9+\-\s]+$/'],
-            'kelas' => ['nullable', 'string', 'max:50'],
-            'id_tingkat_kelas' => [
+            'kode_tingkat_kelas' => [
                 'nullable',
-                'integer',
-                Rule::exists('tingkat_kelas', 'id_tingkat')
-                    ->where(fn ($query) => $query->where('id_jenjang', $user->id_jenjang)),
+                'string',
+                Rule::exists('tingkat_kelas', 'kode_tingkat_kelas')
+                    ->where(fn ($query) => $query->where('kode_jenjang', $user->kode_jenjang)),
             ],
             'asal_sekolah' => ['nullable', 'string', 'max:255'],
             'foto_profil' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:2048'],
-            // 'nama', 'nisn', dan 'id_jenjang' sengaja dihapus dari validasi
-            // karena bersifat readonly di view siswa dan tidak dikirim via form.
         ]);
 
         $oldPhoto = $user->foto_profil;
 
-        // Isi atribut selain foto_profil
         $user->fill(collect($validated)->except('foto_profil')->all());
 
-        // Handle upload foto profil jika ada berkas baru
         if ($request->hasFile('foto_profil')) {
             $user->foto_profil = $request->file('foto_profil')->store('profil-siswa', 'public');
         }
 
         $user->save();
 
-        // Hapus foto profil lama jika ada foto baru yang berhasil diunggah
         if ($oldPhoto && $request->hasFile('foto_profil')) {
             Storage::disk('public')->delete($oldPhoto);
         }
@@ -1924,16 +1915,20 @@ class SiswaController extends Controller
 
     public function updateHeroTheme(Request $request)
     {
+        $request->merge([
+            'tema_tampilan' => $request->input('tema_tampilan') ?? $request->input('hero_theme'),
+        ]);
+
         $validated = $request->validate([
-            'hero_theme' => ['required', 'string', Rule::in(array_keys(User::HERO_THEMES))],
+            'tema_tampilan' => ['required', 'string', Rule::in(array_keys(User::HERO_THEMES))],
             'redirect_to' => ['nullable', 'string', Rule::in(['dashboard', 'profil'])],
         ]);
 
-        $theme = $validated['hero_theme'];
+        $theme = $validated['tema_tampilan'];
         $user = $request->user();
 
-        if (Schema::hasColumn('user', 'hero_theme')) {
-            $user->hero_theme = $theme;
+        if (Schema::hasColumn('pengguna', 'tema_tampilan')) {
+            $user->tema_tampilan = $theme;
             $user->save();
         } else {
             $request->session()->put('siswa_hero_theme', $theme);
@@ -1961,24 +1956,25 @@ class SiswaController extends Controller
         }
 
         $rawJenjang = $request->input('jenjang');
-        $activeJenjangId = null;
+        $activeJenjangKode = null;
 
         if ($rawJenjang !== null && $rawJenjang !== '' && $rawJenjang !== 'all' && $rawJenjang !== '0') {
-            $activeJenjangId = (int) $rawJenjang;
-        } elseif ($rawJenjang === null && $user && $user->id_jenjang) {
-            $activeJenjangId = (int) $user->id_jenjang;
+            $activeJenjangKode = $this->resolveJenjangKode($rawJenjang);
+        } elseif ($rawJenjang === null && $user && $user->kode_jenjang) {
+            $activeJenjangKode = (string) $user->kode_jenjang;
         }
 
-        $query = User::where('id_tipeuser', 3)
+        $query = User::where('kode_tipe_pengguna', MasterReferensi::PERAN_SISWA)
             ->where(function ($q) {
-                $q->whereNull('status_akun')->orWhere('status_akun', '!=', 'Nonaktif');
+                $q->whereNull('pengguna.status_akun')->orWhere('pengguna.status_akun', '!=', 'Nonaktif');
             })
+            ->withTotalPoin()
             ->with('jenjang')
             ->orderByDesc('total_poin')
-            ->orderBy('nama');
+            ->orderBy('pengguna.nama_pengguna');
 
-        if ($activeJenjangId !== null && $activeJenjangId > 0) {
-            $query->where('id_jenjang', $activeJenjangId);
+        if ($activeJenjangKode !== null && $activeJenjangKode !== '') {
+            $query->where('pengguna.kode_jenjang', $activeJenjangKode);
         }
 
         $students = $query->take(50)->get();
@@ -2002,11 +1998,11 @@ class SiswaController extends Controller
 
             return [
                 'rank' => $rankCounter++,
-                'id_user' => $s->id_user,
-                'nama' => $s->nama,
-                'username' => $s->username,
-                'jenjang' => $s->jenjang->nama_jenjang ?? $s->jenjang->nama_tipe ?? 'SD',
-                'id_jenjang' => $s->id_jenjang,
+                'id_pengguna' => $s->id_pengguna,
+                'nama_pengguna' => $s->nama_pengguna,
+                'nama_akun' => $s->nama_akun,
+                'jenjang' => $s->jenjang->nama_referensi ?? 'SD',
+                'kode_jenjang' => $s->kode_jenjang,
                 'total_poin' => $pts,
                 'tier' => $s->rank_tier['current_rank'] ?? $tierResolver($pts),
                 'tier_badge' => $s->rank_tier['current_badge_url'] ?? null,
@@ -2014,25 +2010,26 @@ class SiswaController extends Controller
             ];
         });
 
-        // Hitung peringkat user yang login
         $myRank = null;
         if ($user) {
             $myPoints = (int) ($user->total_poin ?? 0);
-            $betterCount = User::where('id_tipeuser', 3)
+            $betterCount = DB::table('pengguna as u')
+                ->leftJoin('v_total_poin_pengguna as vtp', 'vtp.id_pengguna', '=', 'u.id_pengguna')
+                ->where('u.kode_tipe_pengguna', MasterReferensi::PERAN_SISWA)
                 ->where(function ($q) {
-                    $q->whereNull('status_akun')->orWhere('status_akun', '!=', 'Nonaktif');
+                    $q->whereNull('u.status_akun')->orWhere('u.status_akun', '!=', 'Nonaktif');
                 })
-                ->when($activeJenjangId !== null && $activeJenjangId > 0, fn ($q) => $q->where('id_jenjang', $activeJenjangId))
-                ->where('total_poin', '>', $myPoints)
+                ->when($activeJenjangKode !== null && $activeJenjangKode !== '', fn ($q) => $q->where('u.kode_jenjang', $activeJenjangKode))
+                ->whereRaw('COALESCE(vtp.total_poin, 0) > ?', [$myPoints])
                 ->count();
 
             $myRank = [
                 'rank' => $betterCount + 1,
-                'id_user' => $user->id_user,
-                'nama' => $user->nama,
-                'username' => $user->username,
-                'jenjang' => $user->jenjang->nama_jenjang ?? $user->jenjang->nama_tipe ?? 'SD',
-                'id_jenjang' => $user->id_jenjang,
+                'id_pengguna' => $user->id_pengguna,
+                'nama_pengguna' => $user->nama_pengguna,
+                'nama_akun' => $user->nama_akun,
+                'jenjang' => $user->jenjang->nama_referensi ?? 'SD',
+                'kode_jenjang' => $user->kode_jenjang,
                 'total_poin' => $myPoints,
                 'tier' => $user->rank_tier['current_rank'] ?? $tierResolver($myPoints),
                 'tier_badge' => $user->rank_tier['current_badge_url'] ?? null,
@@ -2040,14 +2037,10 @@ class SiswaController extends Controller
             ];
         }
 
-        $jenjangList = Schema::hasTable('jenjang')
-            ? Jenjang::orderBy('id_jenjang')->get()
-            : collect();
+        $jenjangList = MasterReferensi::jenjang()->get();
 
-        return view('siswa.leaderboard', compact('leaderboard', 'myRank', 'activeJenjangId', 'jenjangList', 'user'));
+        return view('siswa.leaderboard', compact('leaderboard', 'myRank', 'activeJenjangKode', 'jenjangList', 'user'));
     }
-
-    // Export Data Siswa ke CSV / Excel (Native, Ringan & Tanpa Dependency)
 
     public function exportDataSiswa(Request $request)
     {
@@ -2064,16 +2057,11 @@ class SiswaController extends Controller
         return response()->streamDownload(function () use ($export) {
             $handle = fopen('php://output', 'w');
 
-            // UTF-8 BOM untuk kompatibilitas Excel
             fwrite($handle, "\xEF\xBB\xBF");
-
-            // Meminta Excel menggunakan titik koma sebagai delimiter
             fwrite($handle, "sep=;\r\n");
 
-            // Header kolom
             fputcsv($handle, $export->headings(), ';', '"', '');
 
-            // Data siswa per 250 baris
             $no = 1;
 
             $export->query()->chunk(250, function ($siswaList) use ($handle, $export, &$no) {

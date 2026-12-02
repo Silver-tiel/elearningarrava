@@ -1,8 +1,8 @@
 @php
     $badge = [
-        'active' => ['Aktif', 'bg-green-100 text-green-800'],
-        'closed' => ['Ditutup', 'bg-slate-200 text-slate-700'],
-        'expired' => ['Berakhir', 'bg-amber-100 text-amber-800'],
+        \App\Models\SesiPresensi::STATUS_BUKA => ['Aktif', 'bg-green-100 text-green-800'],
+        \App\Models\SesiPresensi::STATUS_TUTUP => ['Ditutup', 'bg-slate-200 text-slate-700'],
+        \App\Models\SesiPresensi::STATUS_KADALUARSA => ['Berakhir', 'bg-amber-100 text-amber-800'],
     ];
 @endphp
 
@@ -31,23 +31,26 @@
         </thead>
         <tbody class="divide-y divide-gray-100">
             @forelse($sessions as $s)
-                @php $st = $s->effectiveStatus(); @endphp
+                @php
+                    $st = $s->effectiveStatus();
+                    $stBadge = $badge[$st] ?? $badge[\App\Models\SesiPresensi::STATUS_KADALUARSA];
+                @endphp
                 <tr>
-                    <td class="px-4 py-3 font-medium text-slate-800">{{ $s->title }}</td>
+                    <td class="px-4 py-3 font-medium text-slate-800">{{ $s->judul_sesi }}</td>
                     <td class="px-4 py-3 text-slate-600 whitespace-nowrap">
-                        {{ $s->starts_at->format('d M Y H:i') }}<br>
-                        <span class="text-xs text-slate-500">s/d {{ $s->expires_at->format('d M Y H:i') }}</span>
+                        {{ $s->startsAt()->format('d M Y H:i') }}<br>
+                        <span class="text-xs text-slate-500">s/d {{ $s->batas_kadaluarsa?->format('d M Y H:i') }}</span>
                     </td>
-                    <td class="px-4 py-3 text-slate-600">{{ $s->late_after_minutes !== null ? $s->late_after_minutes . ' menit' : '—' }}</td>
-                    <td class="px-4 py-3"><span class="inline-block px-2 py-1 rounded-full text-xs font-semibold {{ $badge[$st][1] }}">{{ $badge[$st][0] }}</span></td>
+                    <td class="px-4 py-3 text-slate-600">{{ $s->toleransi_telat_menit !== null ? $s->toleransi_telat_menit . ' menit' : '—' }}</td>
+                    <td class="px-4 py-3"><span class="inline-block px-2 py-1 rounded-full text-xs font-semibold {{ $stBadge[1] }}">{{ $stBadge[0] }}</span></td>
                     <td class="px-4 py-3 text-center">{{ $s->hadir_count }}</td>
                     <td class="px-4 py-3 text-center">{{ $s->terlambat_count }}</td>
                     <td class="px-4 py-3">
                         <div class="flex flex-wrap items-center justify-end gap-2">
                             <a href="{{ route('admin.attendance.qr', $s) }}" class="h-10 px-3 inline-flex items-center rounded-lg border border-blue-200 text-blue-700 font-medium hover:bg-blue-50">QR</a>
                             <a href="{{ route('admin.attendance.report', $s) }}" class="h-10 px-3 inline-flex items-center rounded-lg border border-slate-300 text-slate-700 font-medium hover:bg-slate-50">Rekap</a>
-                            @if($st === 'active')
-                                <form method="POST" action="{{ route('admin.attendance.close', $s) }}" data-judul="{{ $s->title }}"
+                            @if($st === \App\Models\SesiPresensi::STATUS_BUKA)
+                                <form method="POST" action="{{ route('admin.attendance.close', $s) }}" data-judul="{{ $s->judul_sesi }}"
                                       onsubmit="return confirm('Tutup sesi &quot;' + this.dataset.judul + '&quot;? Mentor tidak bisa check-in lagi.')">
                                     @csrf @method('PATCH')
                                     <button class="h-10 px-3 rounded-lg text-red-600 hover:bg-red-50 font-medium">Tutup</button>

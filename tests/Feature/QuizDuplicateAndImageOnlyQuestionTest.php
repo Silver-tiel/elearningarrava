@@ -2,7 +2,7 @@
 
 namespace Tests\Feature;
 
-use Tests\TestCase;
+use App\Models\MasterReferensi;
 use App\Models\Quiz;
 use App\Models\Soal;
 use App\Models\User;
@@ -10,6 +10,7 @@ use Database\Seeders\MasterDataSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
+use Tests\TestCase;
 
 class QuizDuplicateAndImageOnlyQuestionTest extends TestCase
 {
@@ -23,11 +24,11 @@ class QuizDuplicateAndImageOnlyQuestionTest extends TestCase
         $this->seed(MasterDataSeeder::class);
 
         $this->admin = User::create([
-            'nama' => 'Admin Penguji Duplikat',
+            'nama_pengguna' => 'Admin Penguji Duplikat',
             'email' => 'admin-dup@example.com',
             'nisn' => '8887776665',
             'password' => bcrypt('password123'),
-            'id_tipeuser' => 1,
+            'kode_tipe_pengguna' => MasterReferensi::PERAN_ADMIN,
         ]);
     }
 
@@ -37,10 +38,11 @@ class QuizDuplicateAndImageOnlyQuestionTest extends TestCase
 
         $response = $this->actingAs($this->admin)->post(route('admin.quiz.store'), [
             'action_type' => 'publish',
-            'judul' => 'Kuis Khusus Gambar',
-            'id_jenjang' => 1,
-            'id_tipequiz' => 1,
-            'id_tingkatquiz' => 1,
+            'judul_kuis' => 'Kuis Khusus Gambar',
+            'kode_jenjang' => MasterReferensi::JENJANG_SD,
+            'kode_tingkat_kelas' => 'KLS-01',
+            'kode_tipe_kuis' => MasterReferensi::KUIS_HARIAN,
+            'kode_tingkat_kuis' => MasterReferensi::TINGKAT_MUDAH,
             'mode_pengerjaan' => 'biasa',
             'durasi_total_menit' => 30,
             'soal' => [
@@ -61,7 +63,7 @@ class QuizDuplicateAndImageOnlyQuestionTest extends TestCase
 
         $response->assertRedirect(route('admin.quiz'));
         $soal = Soal::firstOrFail();
-        $this->assertNull($soal->pertanyaan);
+        $this->assertEmpty($soal->teks_pertanyaan);
         $this->assertNotNull($soal->foto_soal);
         Storage::disk('public')->assertExists($soal->foto_soal);
     }
@@ -70,10 +72,11 @@ class QuizDuplicateAndImageOnlyQuestionTest extends TestCase
     {
         $response = $this->actingAs($this->admin)->from(route('admin.quiz.create'))->post(route('admin.quiz.store'), [
             'action_type' => 'publish',
-            'judul' => 'Kuis Soal Kosong',
-            'id_jenjang' => 1,
-            'id_tipequiz' => 1,
-            'id_tingkatquiz' => 1,
+            'judul_kuis' => 'Kuis Soal Kosong',
+            'kode_jenjang' => MasterReferensi::JENJANG_SD,
+            'kode_tingkat_kelas' => 'KLS-01',
+            'kode_tipe_kuis' => MasterReferensi::KUIS_HARIAN,
+            'kode_tingkat_kuis' => MasterReferensi::TINGKAT_MUDAH,
             'mode_pengerjaan' => 'biasa',
             'durasi_total_menit' => 30,
             'soal' => [
@@ -96,10 +99,11 @@ class QuizDuplicateAndImageOnlyQuestionTest extends TestCase
     {
         $response = $this->actingAs($this->admin)->from(route('admin.quiz.create'))->post(route('admin.quiz.store'), [
             'action_type' => 'publish',
-            'judul' => 'Kuis Duplikat Teks',
-            'id_jenjang' => 1,
-            'id_tipequiz' => 1,
-            'id_tingkatquiz' => 1,
+            'judul_kuis' => 'Kuis Duplikat Teks',
+            'kode_jenjang' => MasterReferensi::JENJANG_SD,
+            'kode_tingkat_kelas' => 'KLS-01',
+            'kode_tipe_kuis' => MasterReferensi::KUIS_HARIAN,
+            'kode_tingkat_kuis' => MasterReferensi::TINGKAT_MUDAH,
             'mode_pengerjaan' => 'biasa',
             'durasi_total_menit' => 30,
             'soal' => [
@@ -137,10 +141,11 @@ class QuizDuplicateAndImageOnlyQuestionTest extends TestCase
 
         $response = $this->actingAs($this->admin)->from(route('admin.quiz.create'))->post(route('admin.quiz.store'), [
             'action_type' => 'publish',
-            'judul' => 'Kuis Duplikat Gambar',
-            'id_jenjang' => 1,
-            'id_tipequiz' => 1,
-            'id_tingkatquiz' => 1,
+            'judul_kuis' => 'Kuis Duplikat Gambar',
+            'kode_jenjang' => MasterReferensi::JENJANG_SD,
+            'kode_tingkat_kelas' => 'KLS-01',
+            'kode_tipe_kuis' => MasterReferensi::KUIS_HARIAN,
+            'kode_tingkat_kuis' => MasterReferensi::TINGKAT_MUDAH,
             'mode_pengerjaan' => 'biasa',
             'durasi_total_menit' => 30,
             'soal' => [
@@ -182,10 +187,11 @@ class QuizDuplicateAndImageOnlyQuestionTest extends TestCase
 
         $response = $this->actingAs($this->admin)->from(route('admin.quiz.create'))->post(route('admin.quiz.store'), [
             'action_type' => 'publish',
-            'judul' => 'Kuis Duplikat Identik Penuh',
-            'id_jenjang' => 1,
-            'id_tipequiz' => 1,
-            'id_tingkatquiz' => 1,
+            'judul_kuis' => 'Kuis Duplikat Identik Penuh',
+            'kode_jenjang' => MasterReferensi::JENJANG_SD,
+            'kode_tingkat_kelas' => 'KLS-01',
+            'kode_tipe_kuis' => MasterReferensi::KUIS_HARIAN,
+            'kode_tingkat_kuis' => MasterReferensi::TINGKAT_MUDAH,
             'mode_pengerjaan' => 'biasa',
             'durasi_total_menit' => 30,
             'soal' => [
@@ -223,30 +229,32 @@ class QuizDuplicateAndImageOnlyQuestionTest extends TestCase
     {
         // 1. Buat Kuis Pertama
         $kuisPertama = Quiz::create([
-            'judul' => 'Kuis Sejarah SD Bagian 1',
-            'id_jenjang' => 1,
-            'id_mapel' => 1,
-            'id_tipequiz' => 1,
-            'id_tingkatquiz' => 1,
+            'judul_kuis' => 'Kuis Sejarah SD Bagian 1',
+            'kode_jenjang' => MasterReferensi::JENJANG_SD,
+            'kode_mapel' => 'MTK',
+            'kode_tipe_kuis' => MasterReferensi::KUIS_HARIAN,
+            'kode_tingkat_kuis' => MasterReferensi::TINGKAT_MUDAH,
             'mode_pengerjaan' => 'biasa',
-            'proggressQuiz' => 'Tersedia',
+            'status_kuis' => 'Tersedia',
         ]);
         Soal::create([
-            'id_quiz' => $kuisPertama->id_quiz,
-            'id_jenjang' => 1,
-            'pertanyaan' => 'Kapan proklamasi kemerdekaan Indonesia dibacakan?',
+            'kode_kuis' => $kuisPertama->kode_kuis,
+            'kode_jenjang' => MasterReferensi::JENJANG_SD,
+            'kode_jenis_soal' => MasterReferensi::SOAL_ESAI,
+            'teks_pertanyaan' => 'Kapan proklamasi kemerdekaan Indonesia dibacakan?',
             'jawaban_benar' => '17 Agustus 1945',
-            'poin' => 10,
+            'poin_soal' => 10,
         ]);
 
         // 2. Coba buat kuis kedua dengan mapel & jenjang yang sama dan soal yang sama
         $response = $this->actingAs($this->admin)->from(route('admin.quiz.create'))->post(route('admin.quiz.store'), [
             'action_type' => 'publish',
-            'judul' => 'Kuis Sejarah SD Bagian 2',
-            'id_jenjang' => 1,
-            'id_mapel' => 1,
-            'id_tipequiz' => 1,
-            'id_tingkatquiz' => 1,
+            'judul_kuis' => 'Kuis Sejarah SD Bagian 2',
+            'kode_jenjang' => MasterReferensi::JENJANG_SD,
+            'kode_tingkat_kelas' => 'KLS-01',
+            'kode_mapel' => 'MTK',
+            'kode_tipe_kuis' => MasterReferensi::KUIS_HARIAN,
+            'kode_tingkat_kuis' => MasterReferensi::TINGKAT_MUDAH,
             'mode_pengerjaan' => 'biasa',
             'durasi_total_menit' => 30,
             'soal' => [
@@ -271,28 +279,30 @@ class QuizDuplicateAndImageOnlyQuestionTest extends TestCase
     {
         // Kuis dan soal yang sudah ada
         $quiz = Quiz::create([
-            'judul' => 'Kuis Mandiri Matematika',
-            'id_jenjang' => 1,
-            'id_mapel' => 2,
-            'id_tipequiz' => 1,
-            'id_tingkatquiz' => 1,
+            'judul_kuis' => 'Kuis Mandiri Matematika',
+            'kode_jenjang' => MasterReferensi::JENJANG_SD,
+            'kode_mapel' => 'BIN',
+            'kode_tipe_kuis' => MasterReferensi::KUIS_HARIAN,
+            'kode_tingkat_kuis' => MasterReferensi::TINGKAT_MUDAH,
             'mode_pengerjaan' => 'biasa',
-            'proggressQuiz' => 'Tersedia',
+            'status_kuis' => 'Tersedia',
         ]);
         Soal::create([
-            'id_quiz' => $quiz->id_quiz,
-            'id_jenjang' => 1,
-            'pertanyaan' => 'Berapakah 5 + 5?',
+            'kode_kuis' => $quiz->kode_kuis,
+            'kode_jenjang' => MasterReferensi::JENJANG_SD,
+            'kode_jenis_soal' => MasterReferensi::SOAL_ESAI,
+            'teks_pertanyaan' => 'Berapakah 5 + 5?',
             'jawaban_benar' => '10',
-            'poin' => 10,
+            'poin_soal' => 10,
         ]);
 
         // Kirim update kuis yang sama dengan pertanyaan yang tetap
-        $response = $this->actingAs($this->admin)->put(route('admin.quiz.update', $quiz->id_quiz), [
+        $response = $this->actingAs($this->admin)->put(route('admin.quiz.update', $quiz->kode_kuis), [
             'action_type' => 'publish',
-            'judul' => 'Kuis Mandiri Matematika Diperbarui',
-            'id_jenjang' => 1,
-            'id_mapel' => 2,
+            'judul_kuis' => 'Kuis Mandiri Matematika Diperbarui',
+            'kode_jenjang' => MasterReferensi::JENJANG_SD,
+            'kode_tingkat_kelas' => 'KLS-01',
+            'kode_mapel' => 'BIN',
             'mode_pengerjaan' => 'biasa',
             'durasi_total_menit' => 30,
             'soal' => [

@@ -12,12 +12,31 @@ class SesiPresensiPolicy
         return $user->isAdmin() || $user->isGuru();
     }
 
-    public function view(User $user, SesiPresensi $sesi): bool
+    public function create(User $user): bool
     {
-        return $user->isAdmin() || ($user->isGuru() && (int) $sesi->id_guru === (int) $user->id_user);
+        return $user->isAdmin();
     }
 
-    /** Memindai siswa pada sesi ini (anti-IDOR: guru hanya pada kelas yang ia ampu). */
+    public function view(User $user, SesiPresensi $sesi): bool
+    {
+        return $user->isAdmin() || ($user->isGuru() && (string) $sesi->id_guru === (string) $user->id_pengguna);
+    }
+
+    public function report(User $user, SesiPresensi $sesi): bool
+    {
+        return $user->isAdmin();
+    }
+
+    public function close(User $user, SesiPresensi $sesi): bool
+    {
+        return $user->isAdmin();
+    }
+
+    public function checkIn(User $user): bool
+    {
+        return $user->isGuru();
+    }
+
     public function scan(User $user, SesiPresensi $sesi): bool
     {
         return $this->view($user, $sesi);
@@ -25,7 +44,7 @@ class SesiPresensiPolicy
 
     public function tutup(User $user, SesiPresensi $sesi): bool
     {
-        return $user->isAdmin() || ($user->isGuru() && (int) $sesi->id_guru === (int) $user->id_user);
+        return $user->isAdmin() || ($user->isGuru() && (string) $sesi->id_guru === (string) $user->id_pengguna);
     }
 
     public function update(User $user, SesiPresensi $sesi): bool
@@ -35,6 +54,6 @@ class SesiPresensiPolicy
 
     public function reopen(User $user, SesiPresensi $sesi): bool
     {
-        return $user->isGuru() && (int) $sesi->id_guru === (int) $user->id_user;
+        return $user->isGuru() && (string) $sesi->id_guru === (string) $user->id_pengguna;
     }
 }

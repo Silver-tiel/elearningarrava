@@ -2,6 +2,7 @@
 
 namespace Database\Seeders;
 
+use App\Models\MasterReferensi;
 use App\Models\PilihanSoal;
 use App\Models\Quiz;
 use App\Models\Soal;
@@ -14,6 +15,35 @@ use RuntimeException;
 
 class QuizSeeder extends Seeder
 {
+    private const MAPEL_MAP = [
+        1 => 'MTK',
+        2 => 'BIN',
+        3 => 'BIG',
+        4 => 'IPA',
+        5 => 'IPS',
+        11 => 'FIS',
+        12 => 'KIM',
+        13 => 'BIO',
+    ];
+
+    private const JENJANG_MAP = [
+        1 => MasterReferensi::JENJANG_SD,
+        2 => MasterReferensi::JENJANG_SMP,
+        3 => MasterReferensi::JENJANG_SMA,
+    ];
+
+    private const TIPE_MAP = [
+        1 => MasterReferensi::KUIS_HARIAN,
+        2 => MasterReferensi::KUIS_ULANGAN,
+        3 => MasterReferensi::KUIS_DUNGEON,
+    ];
+
+    private const TINGKAT_MAP = [
+        1 => MasterReferensi::TINGKAT_MUDAH,
+        2 => MasterReferensi::TINGKAT_SEDANG,
+        3 => MasterReferensi::TINGKAT_SULIT,
+    ];
+
     public function run(): void
     {
         if (Schema::hasTable('mapel') && DB::table('mapel')->count() === 0) {
@@ -22,11 +52,11 @@ class QuizSeeder extends Seeder
         if (! Schema::hasTable('tingkat_kelas')) {
             throw new RuntimeException('Tabel tingkat_kelas harus tersedia sebelum menjalankan QuizSeeder.');
         }
-        if (TingkatKelas::where('aktif', true)->whereIn('id_jenjang', [1, 2, 3])->distinct()->count('id_jenjang') < 3) {
+        if (TingkatKelas::where('status_aktif', true)->whereIn('kode_jenjang', array_values(self::JENJANG_MAP))->distinct()->count('kode_jenjang') < 3) {
             $this->call(TingkatKelasSeeder::class);
         }
 
-        $activeMapelIds = [1, 2, 3, 4, 5, 11, 12, 13];
+        $activeMapelIds = array_keys(self::MAPEL_MAP);
         $quizList = array_values(array_filter(
             array_merge(
                 $this->existingCuratedQuizzes(),
@@ -46,7 +76,6 @@ class QuizSeeder extends Seeder
                 if (! in_array($mapelId, $activeMapelIds, true)) {
                     return false;
                 }
-                // SMA (3) memakai Fisika, Kimia, Biologi — bukan IPA/IPS umum
                 if ($jenjangId === 3 && in_array($mapelId, [4, 5], true)) {
                     return false;
                 }
@@ -57,57 +86,72 @@ class QuizSeeder extends Seeder
         $quizList = $this->assignClassLevels($quizList);
 
         DB::transaction(function () use ($quizList) {
-            $hasMapelTable = Schema::hasTable('mapel');
-            $hasPembuat = Schema::hasColumn('quiz', 'id_pembuat');
-            $defaultGuruId = ($hasPembuat && Schema::hasTable('user'))
-                ? User::where('id_tipeuser', 2)->value('id_user')
+            $defaultGuruId = Schema::hasTable('pengguna')
+                ? User::where('kode_tipe_pengguna', MasterReferensi::PERAN_GURU)->value('id_pengguna')
                 : null;
 
             foreach ($quizList as $qData) {
-                $idMapel = null;
-                if (! empty($qData['id_mapel']) && $hasMapelTable) {
-                    if (DB::table('mapel')->where('id_mapel', $qData['id_mapel'])->exists()) {
-                        $idMapel = $qData['id_mapel'];
-                    }
+                $kodeMapel = self::MAPEL_MAP[(int) ($qData['id_mapel'] ?? 0)] ?? null;
+                if ($kodeMapel && ! DB::table('mapel')->where('kode_mapel', $kodeMapel)->exists()) {
+                    $kodeMapel = null;
                 }
 
+                $kodeJenjang = self::JENJANG_MAP[(int) ($qData['id_jenjang'] ?? 2)] ?? MasterReferensi::JENJANG_SMP;
+                $kodeTipe = self::TIPE_MAP[(int) ($qData['id_tipequiz'] ?? 1)] ?? MasterReferensi::KUIS_HARIAN;
+                $kodeTingkat = self::TINGKAT_MAP[(int) ($qData['id_tingkatquiz'] ?? 1)] ?? MasterReferensi::TINGKAT_MUDAH;
+
+                $statusRaw = strtolower(trim((string) ($qData['proggressQuiz'] ?? 'Tersedia')));
+                $statusKuis = match ($statusRaw) {
+                    'draft', 'draf' => 'Draf',
+                    'arsip' => 'Arsip',
+                    default => 'Tersedia',
+                };
+
+                $previewRaw = strtolower(trim((string) ($qData['opsi_preview'] ?? 'lengkap')));
+                $opsiPratinjau = match ($previewRaw) {
+                    'tipe_saja', 'ringkas' => 'ringkas',
+                    'sembunyikan' => 'sembunyikan',
+                    default => 'lengkap',
+                };
+
                 $quizAttributes = [
-                    'deskripsi' => $qData['deskripsi'],
-                    'id_jenjang' => $qData['id_jenjang'],
-                    'id_tingkat_kelas' => $qData['id_tingkat_kelas'],
-                    'id_mapel' => $idMapel,
-                    'id_tipequiz' => $qData['id_tipequiz'],
-                    'id_tingkatquiz' => $qData['id_tingkatquiz'],
-                    'mode_pengerjaan' => $qData['mode_pengerjaan'],
+                    'deskripsi_kuis' => $qData['deskripsi'],
+                    'kode_jenjang' => $kodeJenjang,
+                    'kode_tingkat_kelas' => $qData['kode_tingkat_kelas'] ?? null,
+                    'kode_mapel' => $kodeMapel,
+                    'kode_tipe_kuis' => $kodeTipe,
+                    'kode_tingkat_kuis' => $kodeTingkat,
+                    'mode_pengerjaan' => $qData['mode_pengerjaan'] ?? 'wayground',
                     'durasi_total_menit' => $qData['durasi_total_menit'],
-                    'token' => $qData['token'],
-                    'proggressQuiz' => $qData['proggressQuiz'],
-                    'opsi_preview' => $qData['opsi_preview'] ?? 'lengkap',
+                    'token_kuis' => $qData['token'],
+                    'status_kuis' => $statusKuis,
+                    'opsi_pratinjau' => $opsiPratinjau,
                     'waktu_kadaluarsa' => null,
                 ];
 
                 $quiz = Quiz::updateOrCreate(
-                    ['judul' => $qData['judul']],
+                    ['judul_kuis' => $qData['judul']],
                     $quizAttributes
                 );
 
-                if ($hasPembuat && $defaultGuruId && empty($quiz->id_pembuat)) {
+                if ($defaultGuruId && empty($quiz->id_pembuat)) {
                     $quiz->update(['id_pembuat' => $defaultGuruId]);
                 }
 
-                foreach ($qData['soal'] as $sData) {
+                $kategoriBank = $quiz->isModeUjian() ? 'ujian' : 'umum';
+
+                foreach ($qData['soal'] as $idx => $sData) {
                     $jenis = $sData['jenis'];
-                    $idJenisSoal = 1;
+                    $kodeJenisSoal = MasterReferensi::SOAL_PG;
                     $jawabanBenar = 'A';
 
                     if ($jenis === 'isian') {
-                        $idJenisSoal = 2;
+                        $kodeJenisSoal = MasterReferensi::SOAL_ESAI;
                         $jawabanBenar = mb_strtolower(trim($sData['jawaban_benar']));
                     } elseif ($jenis === 'benar_salah') {
-                        $idJenisSoal = 3;
+                        $kodeJenisSoal = MasterReferensi::SOAL_BS;
                         $jawabanBenar = strtoupper(trim($sData['jawaban_benar']));
                     } else {
-                        $idJenisSoal = 1;
                         foreach ($sData['pilihan'] as $p) {
                             if (! empty($p['is_correct'])) {
                                 $jawabanBenar = strtoupper(trim($p['label']));
@@ -118,14 +162,18 @@ class QuizSeeder extends Seeder
 
                     $soal = Soal::updateOrCreate(
                         [
-                            'id_quiz' => $quiz->id_quiz,
-                            'pertanyaan' => $sData['pertanyaan'],
+                            'kode_kuis' => $quiz->kode_kuis,
+                            'teks_pertanyaan' => $sData['pertanyaan'],
                         ],
                         [
-                            'id_jenjang' => $qData['id_jenjang'],
-                            'id_jenis_soal' => $idJenisSoal,
+                            'kode_jenjang' => $kodeJenjang,
+                            'kode_mapel' => $kodeMapel,
+                            'kode_jenis_soal' => $kodeJenisSoal,
+                            'kategori_bank' => $kategoriBank,
+                            'urutan_soal' => $idx + 1,
+                            'status_aktif' => true,
                             'jawaban_benar' => $jawabanBenar,
-                            'poin' => $sData['poin'] ?? 10,
+                            'poin_soal' => $sData['poin'] ?? 10,
                             'durasi_detik' => $sData['durasi_detik'] ?? 20,
                         ]
                     );
@@ -134,35 +182,35 @@ class QuizSeeder extends Seeder
                         foreach ($sData['pilihan'] as $pChoice) {
                             PilihanSoal::updateOrCreate(
                                 [
-                                    'id_soal' => $soal->id_soal,
-                                    'label' => strtoupper(trim($pChoice['label'])),
+                                    'kode_soal' => $soal->kode_soal,
+                                    'label_pilihan' => strtoupper(trim($pChoice['label'])),
                                 ],
                                 [
                                     'teks_pilihan' => $pChoice['teks_pilihan'],
-                                    'is_correct' => (bool) ($pChoice['is_correct'] ?? false),
+                                    'status_benar' => (bool) ($pChoice['is_correct'] ?? false),
                                 ]
                             );
                         }
                     } elseif ($jenis === 'benar_salah') {
                         $pilihanBS = [
-                            ['label' => 'A', 'teks_pilihan' => 'Benar', 'is_correct' => $jawabanBenar === 'A'],
-                            ['label' => 'B', 'teks_pilihan' => 'Salah', 'is_correct' => $jawabanBenar === 'B'],
+                            ['label_pilihan' => 'A', 'teks_pilihan' => 'Benar', 'status_benar' => $jawabanBenar === 'A'],
+                            ['label_pilihan' => 'B', 'teks_pilihan' => 'Salah', 'status_benar' => $jawabanBenar === 'B'],
                         ];
 
                         foreach ($pilihanBS as $pChoice) {
                             PilihanSoal::updateOrCreate(
                                 [
-                                    'id_soal' => $soal->id_soal,
-                                    'label' => $pChoice['label'],
+                                    'kode_soal' => $soal->kode_soal,
+                                    'label_pilihan' => $pChoice['label_pilihan'],
                                 ],
                                 [
                                     'teks_pilihan' => $pChoice['teks_pilihan'],
-                                    'is_correct' => $pChoice['is_correct'],
+                                    'status_benar' => $pChoice['status_benar'],
                                 ]
                             );
                         }
                     } elseif ($jenis === 'isian') {
-                        PilihanSoal::where('id_soal', $soal->id_soal)->delete();
+                        PilihanSoal::where('kode_soal', $soal->kode_soal)->delete();
                     }
                 }
             }
@@ -171,31 +219,31 @@ class QuizSeeder extends Seeder
 
     private function assignClassLevels(array $quizList): array
     {
-        $gradesByJenjang = TingkatKelas::where('aktif', true)
-            ->orderBy('urutan')
+        $gradesByJenjang = TingkatKelas::where('status_aktif', true)
+            ->orderBy('urutan_tingkat')
             ->get()
-            ->groupBy('id_jenjang');
+            ->groupBy('kode_jenjang');
         $quizIndexes = [];
 
         foreach ($quizList as $index => $quiz) {
-            $quizIndexes[(int) $quiz['id_jenjang']][(int) $quiz['id_mapel']][] = $index;
+            $kodeJenjang = self::JENJANG_MAP[(int) $quiz['id_jenjang']] ?? MasterReferensi::JENJANG_SMP;
+            $quizIndexes[$kodeJenjang][(int) $quiz['id_mapel']][] = $index;
         }
 
-        foreach ($quizIndexes as $jenjangId => $mapelGroups) {
-            $gradeIds = $gradesByJenjang->get($jenjangId, collect())->pluck('id_tingkat')->all();
+        foreach ($quizIndexes as $kodeJenjang => $mapelGroups) {
+            $gradeIds = $gradesByJenjang->get($kodeJenjang, collect())->pluck('kode_tingkat_kelas')->all();
             if ($gradeIds === []) {
-                throw new RuntimeException("Tidak ada tingkat kelas aktif untuk jenjang {$jenjangId}.");
+                throw new RuntimeException("Tidak ada tingkat kelas aktif untuk jenjang {$kodeJenjang}.");
             }
 
             foreach ($mapelGroups as $indexes) {
                 $quizCount = count($indexes);
                 foreach ($indexes as $position => $quizIndex) {
-                    // Sebarkan kuis berurutan pada kelas jenjang; id_tingkatquiz tetap hanya tingkat kesulitan.
                     $gradeIndex = min(
                         count($gradeIds) - 1,
                         (int) floor($position * count($gradeIds) / $quizCount)
                     );
-                    $quizList[$quizIndex]['id_tingkat_kelas'] = $gradeIds[$gradeIndex];
+                    $quizList[$quizIndex]['kode_tingkat_kelas'] = $gradeIds[$gradeIndex];
                 }
             }
         }

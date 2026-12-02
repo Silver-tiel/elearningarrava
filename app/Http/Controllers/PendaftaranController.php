@@ -2,8 +2,8 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\Jenjang;
 use App\Models\LogAktivitas;
+use App\Models\MasterReferensi;
 use App\Models\OrangtuaSiswa;
 use App\Models\User;
 use App\Services\RegistrationOtp;
@@ -17,13 +17,13 @@ use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
-// Controller khusus untuk proses registrasi pengguna baru.
 class PendaftaranController extends Controller
 {
-    // Menampilkan halaman form pendaftaran.
     public function showPendaftaranForm()
     {
-        $jenjang = Jenjang::all();
+        $jenjang = MasterReferensi::jenjang()->with([
+            'tingkatKelas' => fn ($query) => $query->where('status_aktif', true),
+        ])->get();
 
         return view('pendaftaran', ['jenjang' => $jenjang]);
     }
@@ -37,39 +37,45 @@ class PendaftaranController extends Controller
 
     private function startRegistration(Request $request, RegistrationOtp $otp): array
     {
-        // Kompatibilitas fallback: jika input dikirim dengan nama nomor_hp, sinkronkan ke nomor_handphone
         if (! $request->has('nomor_handphone') && $request->has('nomor_hp')) {
             $request->merge(['nomor_handphone' => $request->input('nomor_hp')]);
         }
 
+        if (! $request->has('kode_jenjang') && $request->has('id_jenjang')) {
+            $request->merge(['kode_jenjang' => $request->input('id_jenjang')]);
+        }
+
+        if (! $request->has('kode_tingkat_kelas') && $request->has('id_tingkat_kelas')) {
+            $request->merge(['kode_tingkat_kelas' => $request->input('id_tingkat_kelas')]);
+        }
+
+        if (! $request->has('nama_pengguna') && $request->has('nama')) {
+            $request->merge(['nama_pengguna' => $request->input('nama')]);
+        }
+
         $validated = $request->validate(
             [
-                // Data Siswa (Langkah 1)
-                'nama' => [
+                'nama_pengguna' => [
                     'required',
                     'string',
                     'min:2',
-                    'max:255',
-                    'unique:user,nama',
+                    'max:50',
                     'regex:/^[a-zA-Z\s]+$/',
                 ],
-
                 'email' => [
                     'required',
                     'email',
-                    'unique:user,email',
-                    'max:255',
+                    'unique:pengguna,email',
+                    'max:150',
                 ],
-
                 'nisn' => [
                     'required',
                     'string',
                     'min:10',
                     'max:10',
                     'regex:/^\d+$/',
-                    'unique:user,nisn',
+                    'unique:pengguna,nisn',
                 ],
-
                 'nomor_handphone' => [
                     'required',
                     'string',
@@ -77,7 +83,6 @@ class PendaftaranController extends Controller
                     'max:20',
                     'regex:/^[0-9+\-\s]+$/',
                 ],
-
                 'password' => [
                     'required',
                     'string',
@@ -85,38 +90,34 @@ class PendaftaranController extends Controller
                     'max:255',
                     'confirmed',
                 ],
-
-                'id_jenjang' => [
+                'kode_jenjang' => [
                     'required',
-                    'exists:jenjang,id_jenjang',
+                    'string',
+                    Rule::exists('master_referensi', 'kode_referensi')->where('grup_referensi', MasterReferensi::GRUP_JENJANG),
                 ],
-                'id_tingkat_kelas' => [
+                'kode_tingkat_kelas' => [
                     'required',
-                    'integer',
-                    Rule::exists('tingkat_kelas', 'id_tingkat')->where(
+                    'string',
+                    Rule::exists('tingkat_kelas', 'kode_tingkat_kelas')->where(
                         fn ($query) => $query
-                            ->where('id_jenjang', $request->input('id_jenjang'))
-                            ->where('aktif', true)
+                            ->where('kode_jenjang', $request->input('kode_jenjang'))
+                            ->where('status_aktif', true)
                     ),
                 ],
-
-                // Data Orang Tua / Wali (Langkah 2 - Opsional jika pendaftaran tanpa orang tua)
                 'nama_orangtua' => [
                     'nullable',
                     'required_with:email_orangtua',
                     'string',
                     'min:2',
-                    'max:255',
+                    'max:50',
                 ],
-
                 'email_orangtua' => [
                     'nullable',
                     'required_with:nama_orangtua',
                     'email',
                     'different:email',
-                    'max:255',
+                    'max:150',
                 ],
-
                 'nomor_hp_orangtua' => [
                     'nullable',
                     'required_with:nama_orangtua',
@@ -125,7 +126,6 @@ class PendaftaranController extends Controller
                     'max:20',
                     'regex:/^[0-9+\-\s]+$/',
                 ],
-
                 'password_orangtua' => [
                     'nullable',
                     'string',
@@ -134,45 +134,35 @@ class PendaftaranController extends Controller
                 ],
             ],
             [
-                // Pesan validasi Siswa
-                'nama.required' => 'Nama lengkap siswa wajib diisi.',
-                'nama.unique' => 'Nama siswa sudah terdaftar. Silakan gunakan nama lain.',
-                'nama.regex' => 'Nama siswa hanya boleh berisi huruf dan spasi.',
+                'nama_pengguna.required' => 'Nama lengkap siswa wajib diisi.',
+                'nama_pengguna.regex' => 'Nama siswa hanya boleh berisi huruf dan spasi.',
                 'email.required' => 'Alamat email siswa wajib diisi.',
                 'email.email' => 'Format alamat email siswa tidak valid.',
                 'email.unique' => 'Email siswa sudah terdaftar. Silakan gunakan email lain.',
-
                 'nisn.required' => 'NISN wajib diisi.',
                 'nisn.min' => 'NISN harus terdiri dari 10 digit.',
                 'nisn.max' => 'NISN harus terdiri dari 10 digit.',
                 'nisn.regex' => 'NISN hanya boleh berisi angka.',
                 'nisn.unique' => 'NISN sudah terdaftar. Silakan gunakan NISN lain.',
-
                 'nomor_handphone.required' => 'Nomor handphone siswa wajib diisi.',
                 'nomor_handphone.min' => 'Nomor handphone siswa minimal 10 digit/karakter.',
                 'nomor_handphone.max' => 'Nomor handphone siswa maksimal 20 digit/karakter.',
                 'nomor_handphone.regex' => 'Format nomor handphone siswa tidak valid.',
-
                 'password.required' => 'Kata sandi siswa wajib diisi.',
                 'password.min' => 'Kata sandi minimal 8 karakter.',
                 'password.confirmed' => 'Konfirmasi kata sandi tidak cocok.',
-
-                'id_jenjang.required' => 'Jenjang pendidikan wajib dipilih.',
-                'id_jenjang.exists' => 'Jenjang pendidikan yang dipilih tidak valid.',
-                'id_tingkat_kelas.required' => 'Tingkat kelas wajib dipilih.',
-                'id_tingkat_kelas.exists' => 'Tingkat kelas tidak sesuai dengan jenjang yang dipilih.',
-
-                // Pesan validasi Orang Tua
+                'kode_jenjang.required' => 'Jenjang pendidikan wajib dipilih.',
+                'kode_jenjang.exists' => 'Jenjang pendidikan yang dipilih tidak valid.',
+                'kode_tingkat_kelas.required' => 'Tingkat kelas wajib dipilih.',
+                'kode_tingkat_kelas.exists' => 'Tingkat kelas tidak sesuai dengan jenjang yang dipilih.',
                 'nama_orangtua.required' => 'Nama lengkap orang tua / wali wajib diisi.',
                 'email_orangtua.required' => 'Alamat email orang tua wajib diisi.',
                 'email_orangtua.email' => 'Format email orang tua tidak valid.',
                 'email_orangtua.different' => 'Email orang tua tidak boleh sama dengan email siswa.',
-
                 'nomor_hp_orangtua.required' => 'Nomor handphone orang tua wajib diisi.',
                 'nomor_hp_orangtua.min' => 'Nomor handphone orang tua minimal 10 digit/karakter.',
                 'nomor_hp_orangtua.max' => 'Nomor handphone orang tua maksimal 20 digit/karakter.',
                 'nomor_hp_orangtua.regex' => 'Format nomor handphone orang tua tidak valid.',
-
                 'password_orangtua.min' => 'Kata sandi orang tua minimal 8 karakter.',
             ]
         );
@@ -214,7 +204,6 @@ class PendaftaranController extends Controller
             return redirect()->route('pendaftaran.otp')->withErrors(['resend' => 'Tunggu hingga hitung mundur selesai.']);
         }
 
-        // Pertahankan kode lama jika pengiriman gagal, tetapi tetap hormati jeda percobaan kirim.
         $request->session()->put('registration.otp.resend_at', now()->timestamp + RegistrationOtp::COOLDOWN);
         $pending['otp'] = $otp->send($pending['data']['email'], 'resend', $pending['otp']);
         $request->session()->put('registration', $pending);
@@ -251,18 +240,18 @@ class PendaftaranController extends Controller
 
     public function apiJenjang()
     {
-        $jenjang = Jenjang::with([
-            'tingkatKelas' => fn ($query) => $query->where('aktif', true),
-        ])->orderBy('id_jenjang')->get();
+        $jenjang = MasterReferensi::jenjang()->with([
+            'tingkatKelas' => fn ($query) => $query->where('status_aktif', true),
+        ])->get();
 
         return response()->json([
-            'data' => $jenjang->map(fn (Jenjang $item) => [
-                'id_jenjang' => (int) $item->id_jenjang,
-                'nama_tipe' => $item->nama_tipe,
+            'data' => $jenjang->map(fn (MasterReferensi $item) => [
+                'kode_referensi' => $item->kode_referensi,
+                'nama_referensi' => $item->nama_referensi,
                 'tingkat_kelas' => $item->tingkatKelas->map(fn ($tingkat) => [
-                    'id_tingkat' => (int) $tingkat->id_tingkat,
-                    'nama' => $tingkat->nama,
-                    'urutan' => (int) $tingkat->urutan,
+                    'kode_tingkat_kelas' => $tingkat->kode_tingkat_kelas,
+                    'nama_tingkat_kelas' => $tingkat->nama_tingkat_kelas,
+                    'urutan_tingkat' => (int) $tingkat->urutan_tingkat,
                 ])->values(),
             ])->values(),
         ]);
@@ -403,7 +392,7 @@ class PendaftaranController extends Controller
 
     private function validateParentAccount(array $data): void
     {
-        if (! empty($data['email_orangtua']) && User::where('email', $data['email_orangtua'])->where('id_tipeuser', '!=', 4)->exists()) {
+        if (! empty($data['email_orangtua']) && User::where('email', $data['email_orangtua'])->where('kode_tipe_pengguna', '!=', MasterReferensi::PERAN_ORTU)->exists()) {
             throw ValidationException::withMessages([
                 'email_orangtua' => 'Email ini sudah terdaftar sebagai akun siswa/guru. Gunakan email lain untuk orang tua.',
             ]);
@@ -417,83 +406,63 @@ class PendaftaranController extends Controller
         DB::transaction(function () use ($validated, &$adaOrangtua) {
             $this->validateParentAccount($validated);
             validator($validated, [
-                'nama' => ['unique:user,nama'],
-                'email' => ['unique:user,email'],
-                'nisn' => ['unique:user,nisn'],
-                'id_jenjang' => ['exists:jenjang,id_jenjang'],
-                'id_tingkat_kelas' => [
-                    Rule::exists('tingkat_kelas', 'id_tingkat')->where(
+                'email' => ['unique:pengguna,email'],
+                'nisn' => ['unique:pengguna,nisn'],
+                'kode_jenjang' => [Rule::exists('master_referensi', 'kode_referensi')->where('grup_referensi', MasterReferensi::GRUP_JENJANG)],
+                'kode_tingkat_kelas' => [
+                    Rule::exists('tingkat_kelas', 'kode_tingkat_kelas')->where(
                         fn ($query) => $query
-                            ->where('id_jenjang', $validated['id_jenjang'])
-                            ->where('aktif', true)
+                            ->where('kode_jenjang', $validated['kode_jenjang'])
+                            ->where('status_aktif', true)
                     ),
                 ],
             ])->validate();
 
-            // 1. Simpan Akun Siswa (id_tipeuser = 3)
-            $siswaData = [
+            $siswa = User::create([
                 'nisn' => $validated['nisn'],
-                'nama' => $validated['nama'],
+                'nama_pengguna' => $validated['nama_pengguna'],
                 'email' => $validated['email'],
                 'nomor_hp' => $validated['nomor_handphone'],
                 'password' => $validated['password'],
-                'id_jenjang' => $validated['id_jenjang'],
-                'id_tingkat_kelas' => $validated['id_tingkat_kelas'],
-                'id_tipeuser' => 3, // Siswa
-            ];
-            if (Schema::hasColumn('user', 'status_akun')) {
-                $siswaData['status_akun'] = 'Aktif';
-            }
-            if (Schema::hasColumn('user', 'total_poin')) {
-                $siswaData['total_poin'] = 0;
-            }
-
-            $siswa = User::create($siswaData);
+                'kode_jenjang' => $validated['kode_jenjang'],
+                'kode_tingkat_kelas' => $validated['kode_tingkat_kelas'],
+                'kode_tipe_pengguna' => MasterReferensi::PERAN_SISWA,
+                'status_akun' => 'Aktif',
+            ]);
             LogAktivitas::catat($siswa, 'Mendaftar sebagai siswa.');
 
-            // 2. Hubungkan atau Buat Akun Orang Tua jika data orang tua diisi
             if (! empty($validated['nama_orangtua']) && ! empty($validated['email_orangtua'])) {
                 $adaOrangtua = true;
                 $orangtua = User::where('email', $validated['email_orangtua'])->first();
 
                 if ($orangtua) {
-                    // Jika akun sudah ada, pastikan akun tersebut bertipe orang tua
-                    if ((int) $orangtua->id_tipeuser !== 4) {
+                    if (! $orangtua->isOrangtua()) {
                         throw ValidationException::withMessages([
                             'email_orangtua' => 'Email ini sudah terdaftar sebagai akun siswa/guru. Gunakan email lain untuk orang tua.',
                         ]);
                     }
                 } else {
-                    // Buat akun orang tua baru dengan NISN virtual unik (format OT-XXXX)
-                    $nisnOt = 'OT-'.strtoupper(Str::random(8));
-                    while (User::where('nisn', $nisnOt)->exists()) {
-                        $nisnOt = 'OT-'.strtoupper(Str::random(8));
+                    $kodeOt = 'OT-' . strtoupper(Str::random(8));
+                    while (User::where('kode_identitas_lain', $kodeOt)->exists()) {
+                        $kodeOt = 'OT-' . strtoupper(Str::random(8));
                     }
 
-                    $orangtuaData = [
-                        'nama' => $validated['nama_orangtua'],
+                    $orangtua = User::create([
+                        'nama_pengguna' => $validated['nama_orangtua'],
                         'email' => $validated['email_orangtua'],
-                        'nisn' => $nisnOt,
+                        'kode_identitas_lain' => $kodeOt,
                         'nomor_hp' => $validated['nomor_hp_orangtua'] ?? null,
                         'password' => $validated['password_orangtua'],
-                        'id_jenjang' => $validated['id_jenjang'],
-                        'id_tipeuser' => 4, // Orang Tua
-                    ];
-                    if (Schema::hasColumn('user', 'status_akun')) {
-                        $orangtuaData['status_akun'] = 'Aktif';
-                    }
-                    if (Schema::hasColumn('user', 'total_poin')) {
-                        $orangtuaData['total_poin'] = 0;
-                    }
-
-                    $orangtua = User::create($orangtuaData);
+                        'kode_jenjang' => $validated['kode_jenjang'],
+                        'kode_tipe_pengguna' => MasterReferensi::PERAN_ORTU,
+                        'status_akun' => 'Aktif',
+                    ]);
                 }
 
-                // 3. Hubungkan relasi di tabel orangtua_siswa
                 if (Schema::hasTable('orangtua_siswa')) {
                     OrangtuaSiswa::firstOrCreate([
-                        'id_orangtua' => $orangtua->id_user,
-                        'id_siswa' => $siswa->id_user,
+                        'id_orangtua' => $orangtua->id_pengguna,
+                        'id_siswa' => $siswa->id_pengguna,
                     ]);
                 }
             }

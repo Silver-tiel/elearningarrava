@@ -4,7 +4,7 @@
     $isQuizActive = (request()->routeIs('siswa.quiz*') || request()->routeIs('admin.quiz*') || request()->is('quiz*') || request()->is('siswa/quiz*')) && !request()->is('soal*') && !request()->is('dungeon*');
     $isSoalActive = request()->routeIs('admin.soal*') || request()->routeIs('soal*') || request()->is('soal*') || request()->is('admin/soal*');
     $isDungeonActive = request()->routeIs('dungeon*') || request()->is('dungeon*') || request()->is('admin/dungeon*');
-    $bankCount = !$isSiswa ? \App\Models\Soal::whereNull('id_quiz')->count() : 0;
+    $bankCount = !$isSiswa ? \App\Models\Soal::whereNull('kode_kuis')->whereNull('kode_modul')->count() : 0;
 @endphp
 
 <div class="inline-flex items-center p-1 bg-slate-100/90 rounded-2xl border border-slate-200/90 shadow-xs shrink-0">

@@ -23,8 +23,8 @@
                 {{ ($quiz->mode_pengerjaan ?? 'wayground') === 'biasa' ? 'Mode Waktu Total' : 'Mode Waktu per Soal' }}
             </span>
             <div class="min-w-0">
-                <h1 class="text-sm sm:text-base font-extrabold text-slate-800 leading-tight truncate" title="{{ $quiz->judul }}">
-                    {{ $quiz->judul }}
+                <h1 class="text-sm sm:text-base font-extrabold text-slate-800 leading-tight truncate" title="{{ $quiz->judul_kuis }}">
+                    {{ $quiz->judul_kuis }}
                 </h1>
                 <p class="text-[11px] text-slate-500 font-medium truncate">
                     Total: {{ $quiz->soal->count() }} Pertanyaan
@@ -74,7 +74,7 @@
                 <p class="text-sm text-slate-500 mb-6">Berikut adalah hasil pencapaian Anda</p>
                 
                 <div class="bg-slate-50 rounded-2xl p-6 mb-6">
-                    <div class="text-5xl font-black text-indigo-600 mb-2">{{ session('quiz_result')['poin_diberikan'] ?? (session('quiz_result')['is_lulus'] ? session('quiz_result')['poin_didapat'] : 0) }}</div>
+                    <div class="text-5xl font-black text-indigo-600 mb-2">{{ session('quiz_result')['poin_diberikan'] ?? ((session('quiz_result')['status_lulus'] ?? session('quiz_result')['is_lulus'] ?? false) ? session('quiz_result')['poin_didapat'] : 0) }}</div>
                     <div class="text-xs font-bold text-slate-400 uppercase tracking-wide">Poin Didapat</div>
                 </div>
 
@@ -134,7 +134,7 @@
         <div class="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_300px] gap-6 items-start">
             
             {{-- Main Form Kuis --}}
-            <form id="form-kerjakan-quiz" method="{{ $isPreview ? 'GET' : 'POST' }}" action="{{ $isPreview ? '#' : route('siswa.quiz.submit', $quiz->id_quiz) }}" data-quiz-mode="{{ $quiz->mode_pengerjaan ?? 'wayground' }}" data-preview="{{ $isPreview ? 'true' : 'false' }}" data-total-seconds="{{ $remainingSeconds ?? 0 }}" @if($isPreview) onsubmit="return false;" @endif>
+            <form id="form-kerjakan-quiz" method="{{ $isPreview ? 'GET' : 'POST' }}" action="{{ $isPreview ? '#' : route('siswa.quiz.submit', $quiz->kode_kuis) }}" data-quiz-mode="{{ $quiz->mode_pengerjaan ?? 'wayground' }}" data-preview="{{ $isPreview ? 'true' : 'false' }}" data-total-seconds="{{ $remainingSeconds ?? 0 }}" @if($isPreview) onsubmit="return false;" @endif>
                 <div hidden>
                     @if(!$isPreview)
                         @csrf
@@ -156,9 +156,9 @@
                             </div>
 
                             {{-- Pertanyaan --}}
-                            @if(!empty(trim($soal->pertanyaan ?? '')))
+                            @if(!empty(trim($soal->teks_pertanyaan ?? '')))
                                 <div class="my-4 bg-slate-900 text-white rounded-xl p-5 text-center text-lg font-bold shadow-inner">
-                                    "{{ $soal->pertanyaan }}"
+                                    "{{ $soal->teks_pertanyaan }}"
                                 </div>
                             @endif
 
@@ -173,11 +173,11 @@
                                 <div class="grid grid-cols-1 md:grid-cols-2 gap-3 mt-5">
                                     @foreach ($soal->pilihanSoal as $pIndex => $pilihan)
                                         @php
-                                            $lbl = strtoupper($pilihan->label);
+                                            $lbl = strtoupper($pilihan->label_pilihan);
                                              $style = isset($kahootStyles[$lbl]) ? $kahootStyles[$lbl] : ['bg' => 'bg-indigo-600', 'hover' => 'hover:border-indigo-600', 'icon' => '●'];
                                         @endphp
                                         <label class="group relative flex items-center rounded-xl border-2 border-slate-200 bg-white hover:shadow-md cursor-pointer transition overflow-hidden p-2">
-                                            <input type="radio" name="jawaban[{{ $soal->id_soal }}]" value="{{ $pilihan->label }}" class="peer sr-only">
+                                            <input type="radio" name="jawaban[{{ $soal->kode_soal }}]" value="{{ $pilihan->label_pilihan }}" class="peer sr-only">
                                             
                                             {{-- Shape Badge --}}
                                             <div class="w-10 h-10 {{ $style['bg'] }} text-white rounded-lg flex items-center justify-center font-bold text-base shrink-0 shadow-sm">
@@ -204,7 +204,7 @@
                                     <label class="block text-xs font-bold text-indigo-900 mb-2 uppercase tracking-wider">
                                         ✍️ Ketikkan Jawaban Isian Singkat Anda:
                                     </label>
-                                    <input type="text" name="jawaban[{{ $soal->id_soal }}]" placeholder="Ketikkan jawaban Anda di sini..."
+                                    <input type="text" name="jawaban[{{ $soal->kode_soal }}]" placeholder="Ketikkan jawaban Anda di sini..."
                                         class="w-full bg-white text-slate-800 font-bold text-sm px-4 py-3 rounded-lg border border-indigo-300 focus:outline-none focus:ring-2 focus:ring-indigo-500">
                                 </div>
                             @endif

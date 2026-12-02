@@ -31,11 +31,11 @@
                     <select name="siswa_id" id="siswa_id"
                         class="w-full rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm text-slate-700 focus:border-[#007FBE] focus:outline-none focus:ring-2 focus:ring-[#DDF3FF]">
                         @foreach ($siswaList as $item)
-                        <option value="{{ $item->id_user }}"
-                            {{ (int) $siswa->id_user === (int) $item->id_user ? 'selected' : '' }}>
-                            {{ $item->nama }}
+                        <option value="{{ $item->id_pengguna }}"
+                            {{ (string) $siswa->id_pengguna === (string) $item->id_pengguna ? 'selected' : '' }}>
+                            {{ $item->nama_pengguna }}
                             @if ($item->jenjang)
-                            — {{ $item->jenjang->nama_jenjang }}
+                            — {{ $item->jenjang->nama_referensi }}
                             @endif
                         </option>
                         @endforeach
@@ -74,10 +74,10 @@
         <div>
             <p class="text-sm text-[#007FBE] font-bold">Riwayat kehadiran siswa</p>
             <h2 class="mt-1 text-lg font-bold text-[#082765]">
-                {{ $siswa->nama }}
+                {{ $siswa->nama_pengguna }}
             </h2>
             <p class="mt-1 text-sm text-[#465673]">
-                {{ $siswa->jenjang->nama_jenjang ?? 'Jenjang belum tersedia' }}
+                {{ $siswa->jenjang->nama_referensi ?? 'Jenjang belum tersedia' }}
             </p>
         </div>
 
@@ -265,24 +265,24 @@
                 <tbody class="divide-y divide-slate-100">
                     @foreach ($presensiPaginated as $item)
                     @php
-                        [$statusLabel, $statusClass] = match ($item->status) {
+                        [$statusLabel, $statusClass] = match ($item->status_kehadiran) {
                             'hadir' => ['Hadir', 'bg-emerald-50 text-emerald-700 ring-emerald-600/20'],
                             'izin' => ['Izin', 'bg-amber-50 text-amber-700 ring-amber-600/20'],
                             'sakit' => ['Sakit', 'bg-blue-50 text-blue-700 ring-blue-600/20'],
-                            'alpa' => ['Alpa', 'bg-rose-50 text-rose-700 ring-rose-600/20'],
+                            'alpha', 'alpa' => ['Alpa', 'bg-rose-50 text-rose-700 ring-rose-600/20'],
                             default => ['Belum absen', 'bg-slate-100 text-slate-700 ring-slate-600/20'],
                         };
-                        $isHadir = $item->status === 'hadir';
+                        $isHadir = $item->status_kehadiran === 'hadir';
                     @endphp
                     <tr class="hover:bg-slate-50/60 transition">
                         <td class="px-5 py-4 font-medium text-slate-800">
-                            {{ $item->sesi?->tanggal ? $item->sesi->tanggal->locale('id')->translatedFormat('l, d M Y') : '-' }}
+                            {{ $item->sesi?->tanggal_sesi ? $item->sesi->tanggal_sesi->locale('id')->translatedFormat('l, d M Y') : '-' }}
                         </td>
                         <td class="px-5 py-4 text-slate-600">
-                            {{ $item->sesi?->jenjang?->nama_tipe ?? '-' }} • Kelas {{ $item->sesi?->tingkatKelas?->nama ?? '-' }}
+                            {{ $item->sesi?->jenjang?->nama_referensi ?? '-' }} • Kelas {{ $item->sesi?->tingkatKelas?->nama_tingkat_kelas ?? '-' }}
                         </td>
                         <td class="px-5 py-4 text-slate-600">
-                            {{ $item->sesi?->judul ?? '-' }}
+                            {{ $item->sesi?->judul_sesi ?? '-' }}
                             @if ($item->sesi?->pertemuan_ke)
                             <span class="text-xs text-slate-400 ml-1">(Pertemuan {{ $item->sesi->pertemuan_ke }})</span>
                             @endif
@@ -310,11 +310,11 @@
         <div class="sm:hidden divide-y divide-slate-100">
             @foreach ($presensiPaginated as $item)
             @php
-                [$statusLabel, $statusClass, $borderClass] = match ($item->status) {
+                [$statusLabel, $statusClass, $borderClass] = match ($item->status_kehadiran) {
                     'hadir' => ['Hadir', 'bg-emerald-50 text-emerald-700', 'border-l-emerald-500'],
                     'izin' => ['Izin', 'bg-amber-50 text-amber-700', 'border-l-amber-400'],
                     'sakit' => ['Sakit', 'bg-blue-50 text-blue-700', 'border-l-blue-400'],
-                    'alpa' => ['Alpa', 'bg-rose-50 text-rose-700', 'border-l-rose-400'],
+                    'alpha', 'alpa' => ['Alpa', 'bg-rose-50 text-rose-700', 'border-l-rose-400'],
                     default => ['Belum absen', 'bg-slate-100 text-slate-700', 'border-l-slate-400'],
                 };
             @endphp
@@ -322,11 +322,11 @@
                 <div class="flex items-start justify-between">
                     <div>
                         <p class="font-semibold text-slate-800 text-sm">
-                            {{ $item->sesi?->tanggal ? $item->sesi->tanggal->locale('id')->translatedFormat('l, d M Y') : '-' }}
+                            {{ $item->sesi?->tanggal_sesi ? $item->sesi->tanggal_sesi->locale('id')->translatedFormat('l, d M Y') : '-' }}
                         </p>
                         <p class="text-xs text-slate-500 mt-0.5">
-                            {{ $item->sesi?->jenjang?->nama_tipe ?? '-' }} • Kelas {{ $item->sesi?->tingkatKelas?->nama ?? '-' }}
-                            · {{ $item->sesi?->mapel?->nama_mapel ?? $item->sesi?->judul ?? '-' }}
+                            {{ $item->sesi?->jenjang?->nama_referensi ?? '-' }} • Kelas {{ $item->sesi?->tingkatKelas?->nama_tingkat_kelas ?? '-' }}
+                            · {{ $item->sesi?->mapel?->nama_mapel ?? $item->sesi?->judul_sesi ?? '-' }}
                         </p>
                         <p class="text-xs text-slate-400 mt-1">
                             Scan: {{ $item->waktu_scan ? $item->waktu_scan->format('H:i') : '-' }}

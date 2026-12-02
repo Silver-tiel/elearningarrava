@@ -36,7 +36,7 @@
                 <span>🛡️</span> Portal Administrator Arrava
             </span>
             <h2 class="text-xl sm:text-2xl lg:text-3xl font-heading font-black leading-tight">
-                Selamat datang kembali, {{ Auth::user()->nama ?? 'Admin' }}! 👋
+                Selamat datang kembali, {{ Auth::user()->nama_pengguna ?? 'Admin' }}! 👋
             </h2>
             <p class="text-xs sm:text-sm text-white/90 mt-1.5 max-w-xl font-medium">
                 Arrava adalah platform pembelajaran digital yang mempertemukan siswa dan guru. Siswa dapat mempelajari materi dan mengerjakan kuis, sementara guru mendampingi serta memantau perkembangan belajar.
@@ -543,10 +543,10 @@
                     <div class="flex items-center justify-between p-3 rounded-2xl bg-[#F0F6FF]/60 border border-[#DCEFFF] hover:border-[#007FBE] hover:bg-[#F0F6FF] transition">
                         <div class="flex items-center gap-3 min-w-0">
                             <div class="w-10 h-10 rounded-2xl bg-[#DDF3FF] text-[#007FBE] font-black border border-[#B2E7FC] flex items-center justify-center shrink-0 text-sm">
-                                {{ strtoupper(substr($siswa->nama ?? 'S', 0, 1)) }}
+                                {{ strtoupper(substr($siswa->nama_pengguna ?? 'S', 0, 1)) }}
                             </div>
                             <div class="min-w-0">
-                                <h4 class="text-xs sm:text-sm font-black text-[#082765] leading-tight truncate">{{ $siswa->nama }}</h4>
+                                <h4 class="text-xs sm:text-sm font-black text-[#082765] leading-tight truncate">{{ $siswa->nama_pengguna }}</h4>
                                 <p class="text-[11px] font-bold text-[#72839E] mt-0.5 truncate">{{ $siswa->email ?? 'Siswa' }}</p>
                             </div>
                         </div>
@@ -589,7 +589,7 @@
                         </div>
                         <div class="min-w-0 flex-1">
                             <h4 class="text-xs font-black text-[#082765] leading-tight truncate">{{ $modul->judul_modul }}</h4>
-                            <p class="text-[10px] font-bold text-[#72839E] mt-0.5 truncate">{{ $modul->jenjang?->nama_jenjang ?? $modul->jenjang?->nama_tipe ?? 'Semua Jenjang' }}</p>
+                            <p class="text-[10px] font-bold text-[#72839E] mt-0.5 truncate">{{ $modul->jenjang?->nama_referensi ?? 'Semua Jenjang' }}</p>
                         </div>
                     </div>
                 @empty
@@ -621,12 +621,12 @@
                         @forelse($logAktivitasTerbaru ?? [] as $log)
                             <div class="flex items-start gap-3 p-2.5 rounded-xl bg-[#F0F6FF]/60 border border-[#DCEFFF]">
                                 <div class="w-8 h-8 rounded-lg bg-[#DDF3FF] text-[#007FBE] border border-[#B2E7FC] flex items-center justify-center font-black text-[11px] shrink-0">
-                                    {{ strtoupper(substr($log->user?->nama ?? 'A', 0, 1)) }}
+                                    {{ strtoupper(substr($log->user?->nama_pengguna ?? 'A', 0, 1)) }}
                                 </div>
                                 <div class="min-w-0 flex-1">
-                                    <p class="line-clamp-2 text-xs font-bold text-[#082765] leading-snug" title="{{ $log->kegiatan }}">{{ $log->kegiatan }}</p>
+                                    <p class="line-clamp-2 text-xs font-bold text-[#082765] leading-snug" title="{{ $log->deskripsi_kegiatan }}">{{ $log->deskripsi_kegiatan }}</p>
                                     <p class="text-[10px] font-semibold text-[#72839E] mt-0.5 truncate">
-                                        {{ $log->user?->nama ?? 'Pengguna' }} · {{ $log->waktu_kegiataan?->diffForHumans() ?? '-' }}
+                                        {{ $log->user?->nama_pengguna ?? 'Pengguna' }} · {{ $log->waktu_kegiatan?->diffForHumans() ?? '-' }}
                                     </p>
                                 </div>
                             </div>

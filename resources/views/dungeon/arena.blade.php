@@ -268,7 +268,7 @@
                         {{ $mapel->nama_mapel }}
                     </h2>
                     <p class="mt-1 text-xs sm:text-sm text-white/95 [text-shadow:0_1px_0_#0f3a5f,0_0_8px_rgba(8,30,50,.55)]">
-                        Jenjang {{ $mapel->jenjang->nama_jenjang ?? $mapel->jenjang->nama_tipe ?? 'Umum' }} • Siap Memulai Petualangan?
+                        Jenjang {{ $mapel->jenjang->nama_referensi ?? 'Umum' }} • Siap Memulai Petualangan?
                     </p>
                 </div>
             </div>
@@ -430,13 +430,13 @@
 @include('partials.floor-loader')
 
 <script>
-    const MAPEL_ID = {{ $mapel->id_mapel }};
+    const MAPEL_ID = @json($mapel->kode_mapel);
     const CSRF_TOKEN = '{{ csrf_token() }}';
     let activeQuestion = null;
     let timerInterval = null;
     let remainingSeconds = 0;
     let totalDuration = 20;
-    let currentNyawa = {{ $sesiAktif->nyawa ?? 3 }};
+    let currentNyawa = {{ $sesiAktif->sisa_nyawa ?? 3 }};
     let currentLantai = {{ $sesiAktif->lantai_tertinggi ?? 1 }};
 
     // Heart spritesheet engine
@@ -818,7 +818,7 @@
                 },
                 body: JSON.stringify({
                     uji_coba: {{ request()->boolean('uji_coba') ? 'true' : 'false' }},
-                    id_jenjang: {{ (int) request('jenjang', 0) }}
+                    kode_jenjang: @json(request('jenjang'))
                 })
             });
             const data = await res.json();
@@ -871,10 +871,10 @@
 
     function renderSoal(soal) {
         activeQuestion = soal;
-        updateHUD(soal.nyawa, soal.lantai, soal.multiplier, soal.skor_dungeon);
+        updateHUD(soal.sisa_nyawa ?? soal.nyawa, soal.lantai, soal.multiplier, soal.skor_dungeon);
 
-        document.getElementById('soal-urutan').innerText = `Soal #${soal.urutan} • Tingkat ${soal.tingkat_soal.toUpperCase()}`;
-        document.getElementById('soal-pertanyaan').innerText = soal.pertanyaan;
+        document.getElementById('soal-urutan').innerText = `Soal #${soal.urutan_soal ?? soal.urutan} • Tingkat ${soal.tingkat_soal.toUpperCase()}`;
+        document.getElementById('soal-pertanyaan').innerText = soal.teks_pertanyaan ?? soal.pertanyaan;
 
         if (soal.foto_soal) {
             document.getElementById('soal-foto').src = soal.foto_soal;
@@ -886,7 +886,7 @@
         const container = document.getElementById('soal-opsi-container');
         container.innerHTML = '';
 
-        if (soal.id_jenis_soal === 2) {
+        if (soal.kode_jenis_soal === '{{ \App\Models\MasterReferensi::SOAL_ESAI }}' || soal.id_jenis_soal === 2) {
             // Isian Singkat
             container.innerHTML = `
                 <div class="flex gap-3">
@@ -904,7 +904,7 @@
                 btn.onclick = () => kirimJawaban(p.id_pilihan);
                 btn.innerHTML = `
                     <span class="w-8 h-8 rounded-lg bg-slate-100 dark:bg-slate-700 group-hover:bg-[#007FBE] group-hover:text-white flex items-center justify-center font-bold text-xs transition">
-                        ${p.label}
+                        ${p.label_pilihan ?? p.label}
                     </span>
                     <span>${p.teks_pilihan}</span>
                 `;
@@ -954,7 +954,7 @@
                     'Accept': 'application/json'
                 },
                 body: JSON.stringify({
-                    id_soal: activeQuestion.id_soal,
+                    kode_soal: activeQuestion.kode_soal ?? activeQuestion.id_soal,
                     jawaban: jawaban
                 })
             });
@@ -963,11 +963,11 @@
             if (data.success && data.hasil) {
                 const h = data.hasil;
                 const prevNyawa = currentNyawa;
-                const newNyawa = h.status_sesi.nyawa;
+                const newNyawa = h.status_sesi.sisa_nyawa ?? h.status_sesi.nyawa;
                 const prevLantai = currentLantai;
                 const newLantai = h.status_sesi.lantai;
 
-                if (!h.is_benar) {
+                if (!(h.status_benar ?? h.is_benar)) {
                     playLoseHeartAnimation(prevNyawa, newNyawa, h.is_timeout, () => {
                         updateHUD(newNyawa, newLantai, h.status_sesi.multiplier, h.status_sesi.skor_dungeon);
                         if (h.status_sesi.selesai) {
@@ -1060,7 +1060,7 @@
                     'Accept': 'application/json'
                 },
                 body: JSON.stringify({
-                    id_soal: activeQuestion.id_soal,
+                    kode_soal: activeQuestion.kode_soal ?? activeQuestion.id_soal,
                     alasan: alasan
                 })
             });

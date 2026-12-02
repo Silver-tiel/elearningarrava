@@ -688,10 +688,8 @@ dialog.guru-delete-dlg .btn-dlg.danger:hover {
         <div id="guruGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
             @foreach($gurus as $guru)
                 @php
-                    $guruStatus = $guru->user ? ($guru->user->status_akun ?? 'Aktif') : 'Tanpa Akun';
-                    $guruStatusKey = $guru->user
-                        ? (strcasecmp($guruStatus, 'Nonaktif') === 0 ? 'nonaktif' : 'aktif')
-                        : 'tanpa_akun';
+                    $guruStatus = $guru->status_akun ?? 'Aktif';
+                    $guruStatusKey = strcasecmp($guruStatus, 'Nonaktif') === 0 ? 'nonaktif' : 'aktif';
 
                     $statusBg = match($guruStatusKey) {
                         'aktif' => 'var(--ok)',
@@ -699,7 +697,7 @@ dialog.guru-delete-dlg .btn-dlg.danger:hover {
                         default => '#f59e0b',
                     };
 
-                    $rawTelepon = $guru->no_telepon ? preg_replace('/[^\d]/', '', $guru->no_telepon) : '';
+                    $rawTelepon = $guru->nomor_hp ? preg_replace('/[^\d]/', '', $guru->nomor_hp) : '';
                     $waTelepon = !empty($rawTelepon) ? preg_replace('/^0/', '62', $rawTelepon) : '';
                     $nikRaw = (string) ($guru->nik ?? '');
                     $nikMasked = strlen($nikRaw) >= 8
@@ -708,38 +706,38 @@ dialog.guru-delete-dlg .btn-dlg.danger:hover {
                 @endphp
 
                 <article class="guru-card"
-                         id="guru-card-{{ $guru->id_guru }}"
-                         data-guru-id="{{ $guru->id_guru }}"
-                         data-nama="{{ strtolower($guru->nama) }}"
-                         data-email="{{ strtolower($guru->user?->email ?? '') }}"
+                         id="guru-card-{{ $guru->id_pengguna }}"
+                         data-guru-id="{{ $guru->id_pengguna }}"
+                         data-nama="{{ strtolower($guru->nama_pengguna) }}"
+                         data-email="{{ strtolower($guru->email ?? '') }}"
                          data-nik="{{ strtolower($guru->nik ?? '') }}"
-                         data-telepon="{{ strtolower($guru->no_telepon ?? '') }}"
+                         data-telepon="{{ strtolower($guru->nomor_hp ?? '') }}"
                          data-status="{{ $guruStatusKey }}"
-                         data-has-email="{{ !empty($guru->user?->email) ? '1' : '0' }}"
-                         data-has-telepon="{{ !empty($guru->no_telepon) ? '1' : '0' }}"
-                         aria-label="Kartu data pengajar {{ $guru->nama }}">
+                         data-has-email="{{ !empty($guru->email) ? '1' : '0' }}"
+                         data-has-telepon="{{ !empty($guru->nomor_hp) ? '1' : '0' }}"
+                         aria-label="Kartu data pengajar {{ $guru->nama_pengguna }}">
 
                     <!-- FOTO LATAR (HERO) DENGAN ANTISIPASI FALLBACK -->
                     <header class="hero">
-                        @if(!empty($guru->foto_url))
-                            <img id="foto-{{ $guru->id_guru }}"
-                                 src="{{ $guru->foto_url }}"
-                                 alt="Foto {{ $guru->nama }}"
+                        @if(!empty($guru->foto_profil_url))
+                            <img id="foto-{{ $guru->id_pengguna }}"
+                                 src="{{ $guru->foto_profil_url }}"
+                                 alt="Foto {{ $guru->nama_pengguna }}"
                                  loading="lazy"
                                  class="hero-img"
-                                 onerror="this.style.display='none'; document.getElementById('fallback-{{ $guru->id_guru }}').style.display='flex';">
+                                 onerror="this.style.display='none'; document.getElementById('fallback-{{ $guru->id_pengguna }}').style.display='flex';">
                             <!-- Fallback terselubung jika URL foto gagal memuat -->
-                            <div id="fallback-{{ $guru->id_guru }}" class="hero-fallback" style="display: none;">
+                            <div id="fallback-{{ $guru->id_pengguna }}" class="hero-fallback" style="display: none;">
                                 <div class="hero-fallback-avatar">
-                                    {{ strtoupper(substr($guru->nama ?? 'G', 0, 1)) }}
+                                    {{ strtoupper(substr($guru->nama_pengguna ?? 'G', 0, 1)) }}
                                 </div>
                                 <span class="hero-fallback-badge">Foto Belum Diatur</span>
                             </div>
                         @else
                             <!-- Fallback langsung jika belum ada foto -->
-                            <div id="fallback-{{ $guru->id_guru }}" class="hero-fallback" style="display: flex;">
+                            <div id="fallback-{{ $guru->id_pengguna }}" class="hero-fallback" style="display: flex;">
                                 <div class="hero-fallback-avatar">
-                                    {{ strtoupper(substr($guru->nama ?? 'G', 0, 1)) }}
+                                    {{ strtoupper(substr($guru->nama_pengguna ?? 'G', 0, 1)) }}
                                 </div>
                                 <span class="hero-fallback-badge">Foto Belum Diatur</span>
                             </div>
@@ -760,10 +758,10 @@ dialog.guru-delete-dlg .btn-dlg.danger:hover {
                         </div>
 
                         <!-- TOMBOL CEPAT GANTI FOTO / EDIT PROFIL -->
-                        <a href="{{ route('admin.guru.edit', $guru->id_guru) }}"
+                        <a href="{{ route('admin.guru.edit', $guru->id_pengguna) }}"
                            class="photo-btn"
-                           aria-label="Ganti foto / Edit profil {{ $guru->nama }}"
-                           title="Ganti foto / Edit profil {{ $guru->nama }}">
+                           aria-label="Ganti foto / Edit profil {{ $guru->nama_pengguna }}"
+                           title="Ganti foto / Edit profil {{ $guru->nama_pengguna }}">
                             <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                                 <path d="M4 8h3l2-3h6l2 3h3v11H4z"/>
                                 <circle cx="12" cy="13" r="3.5"/>
@@ -772,14 +770,14 @@ dialog.guru-delete-dlg .btn-dlg.danger:hover {
 
                         <!-- IDENTITAS DASAR: NAMA, WHATSAPP, & TOMBOL BUKA INFO -->
                         <div class="ident">
-                            <h3 title="{{ $guru->nama }}">{{ $guru->nama }}</h3>
+                            <h3 title="{{ $guru->nama_pengguna }}">{{ $guru->nama_pengguna }}</h3>
 
                             @if(!empty($waTelepon))
                                 <a class="mail" href="https://wa.me/{{ $waTelepon }}" target="_blank" rel="noopener" title="Kirim Pesan WhatsApp">
                                     <svg class="w-3.5 h-3.5 text-emerald-400" viewBox="0 0 24 24" fill="currentColor">
                                         <path d="M12.031 6.172c-3.181 0-5.767 2.586-5.768 5.766-.001 1.298.38 2.27 1.019 3.287l-.582 2.128 2.182-.573c.978.58 1.911.928 3.145.929 3.178 0 5.767-2.587 5.768-5.766.001-3.187-2.575-5.77-5.764-5.771zm3.392 8.244c-.144.405-.837.774-1.17.824-.299.045-.677.063-1.092-.069-.252-.08-.575-.187-.988-.365-1.739-.751-2.874-2.502-2.961-2.617-.087-.116-.708-.94-.708-1.793s.448-1.273.607-1.446c.159-.173.346-.217.462-.217l.332.006c.106.005.249-.04.39.298.144.347.491 1.2.534 1.287.043.087.072.188.014.304-.058.116-.087.188-.173.289l-.26.304c-.087.086-.177.18-.076.354.101.174.449.741.964 1.201.662.591 1.221.774 1.394.86.173.086.275.071.376-.043.101-.116.433-.506.549-.68.116-.173.231-.145.39-.087s1.011.477 1.184.564.289.13.332.202c.045.072.045.419-.099.824z"/>
                                     </svg>
-                                    <span>{{ $guru->no_telepon }}</span>
+                                    <span>{{ $guru->nomor_hp }}</span>
                                 </a>
                             @else
                                 <span class="mail text-white/60 text-xs">
@@ -789,9 +787,9 @@ dialog.guru-delete-dlg .btn-dlg.danger:hover {
 
                             <button type="button"
                                     class="toggle btn-open-sheet"
-                                    data-target="sheet-{{ $guru->id_guru }}"
+                                    data-target="sheet-{{ $guru->id_pengguna }}"
                                     aria-expanded="false"
-                                    aria-controls="sheet-{{ $guru->id_guru }}">
+                                    aria-controls="sheet-{{ $guru->id_pengguna }}">
                                 <span>Lihat info lengkap</span>
                                 <svg width="18" height="18" style="width:18px;height:18px;max-width:18px;max-height:18px;flex-shrink:0;" class="w-[18px] h-[18px] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
                                     <path d="m6 15 6-6 6 6"/>
@@ -801,15 +799,15 @@ dialog.guru-delete-dlg .btn-dlg.danger:hover {
                     </header>
 
                     <!-- SCRIM BACKDROP -->
-                    <div class="scrim" id="scrim-{{ $guru->id_guru }}" data-target="sheet-{{ $guru->id_guru }}"></div>
+                    <div class="scrim" id="scrim-{{ $guru->id_pengguna }}" data-target="sheet-{{ $guru->id_pengguna }}"></div>
 
                     <!-- PANEL BOTTOM SHEET INFO LENGKAP -->
-                    <section class="sheet" id="sheet-{{ $guru->id_guru }}" aria-label="Info lengkap {{ $guru->nama }}" inert>
+                    <section class="sheet" id="sheet-{{ $guru->id_pengguna }}" aria-label="Info lengkap {{ $guru->nama_pengguna }}" inert>
                         <button type="button"
                                 class="sheet-head btn-close-sheet"
-                                data-target="sheet-{{ $guru->id_guru }}"
+                                data-target="sheet-{{ $guru->id_pengguna }}"
                                 aria-expanded="true"
-                                aria-controls="sheet-{{ $guru->id_guru }}">
+                                aria-controls="sheet-{{ $guru->id_pengguna }}">
                             <i class="grab"></i>
                             <span>Sembunyikan info</span>
                             <svg width="18" height="18" style="width:18px;height:18px;max-width:18px;max-height:18px;flex-shrink:0;" class="w-[18px] h-[18px] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
@@ -821,9 +819,9 @@ dialog.guru-delete-dlg .btn-dlg.danger:hover {
                             <!-- BARIS EMAIL -->
                             <div class="row">
                                 <span class="k">Email</span>
-                                @if(!empty($guru->user?->email))
-                                    <a class="v mailv" href="mailto:{{ $guru->user->email }}" title="{{ $guru->user->email }}">
-                                        {{ $guru->user->email }}
+                                @if(!empty($guru->email))
+                                    <a class="v mailv" href="mailto:{{ $guru->email }}" title="{{ $guru->email }}">
+                                        {{ $guru->email }}
                                     </a>
                                 @else
                                     <span class="v text-slate-400 font-normal">Belum ada email</span>
@@ -834,7 +832,7 @@ dialog.guru-delete-dlg .btn-dlg.danger:hover {
                             <div class="row">
                                 <span class="k">NIK</span>
                                 <span class="v">
-                                    <span id="nik-text-{{ $guru->id_guru }}"
+                                    <span id="nik-text-{{ $guru->id_pengguna }}"
                                           data-full="{{ $nikRaw }}"
                                           data-masked="{{ $nikMasked }}"
                                           data-shown="false">
@@ -843,7 +841,7 @@ dialog.guru-delete-dlg .btn-dlg.danger:hover {
                                     @if(!empty($nikRaw))
                                         <button type="button"
                                                 class="mini btn-toggle-nik"
-                                                data-target="nik-text-{{ $guru->id_guru }}"
+                                                data-target="nik-text-{{ $guru->id_pengguna }}"
                                                 aria-label="Tampilkan / Sembunyikan NIK"
                                                 title="Lihat / Tutup NIK">
                                             <svg width="15" height="15" class="w-[15px] h-[15px] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -854,7 +852,7 @@ dialog.guru-delete-dlg .btn-dlg.danger:hover {
                                         <button type="button"
                                                 class="mini btn-copy-nik"
                                                 data-full="{{ $nikRaw }}"
-                                                data-nama="{{ $guru->nama }}"
+                                                data-nama="{{ $guru->nama_pengguna }}"
                                                 aria-label="Salin NIK"
                                                 title="Salin NIK">
                                             <svg width="15" height="15" class="w-[15px] h-[15px] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -869,11 +867,11 @@ dialog.guru-delete-dlg .btn-dlg.danger:hover {
                             <!-- 4 STATISTIK UTAMA (MODUL, KUIS, KELAS AKTIF, SISWA) -->
                             <div class="stats">
                                 <div class="stat">
-                                    <b>{{ (int) ($guru->moduls_count ?? 0) }}</b>
+                                    <b>{{ (int) ($guru->moduls_dibuat_count ?? $guru->moduls_count ?? 0) }}</b>
                                     <span>Modul</span>
                                 </div>
                                 <div class="stat">
-                                    <b>{{ (int) ($guru->quizzes_count ?? 0) }}</b>
+                                    <b>{{ (int) ($guru->quizzes_dibuat_count ?? $guru->quizzes_count ?? 0) }}</b>
                                     <span>Kuis</span>
                                 </div>
                                 <div class="stat">
@@ -901,7 +899,7 @@ dialog.guru-delete-dlg .btn-dlg.danger:hover {
 
                             <!-- TOMBOL AKSI: EDIT & HAPUS -->
                             <div class="actions">
-                                <a href="{{ route('admin.guru.edit', $guru->id_guru) }}" class="btn" title="Edit Data Pengajar">
+                                <a href="{{ route('admin.guru.edit', $guru->id_pengguna) }}" class="btn" title="Edit Data Pengajar">
                                     <svg width="18" height="18" style="width:18px;height:18px;max-width:18px;max-height:18px;flex-shrink:0;" class="w-[18px] h-[18px] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                                         <path d="M4 20h4L19 9l-4-4L4 16z"/>
                                         <path d="m13.5 6.5 4 4"/>
@@ -911,10 +909,10 @@ dialog.guru-delete-dlg .btn-dlg.danger:hover {
 
                                 <button type="button"
                                         class="btn del btn-trigger-delete"
-                                        data-guru-id="{{ $guru->id_guru }}"
-                                        data-guru-nama="{{ $guru->nama }}"
-                                        data-delete-url="{{ route('admin.guru.destroy', $guru->id_guru) }}"
-                                        aria-label="Hapus pengajar {{ $guru->nama }}"
+                                        data-guru-id="{{ $guru->id_pengguna }}"
+                                        data-guru-nama="{{ $guru->nama_pengguna }}"
+                                        data-delete-url="{{ route('admin.guru.destroy', $guru->id_pengguna) }}"
+                                        aria-label="Hapus pengajar {{ $guru->nama_pengguna }}"
                                         title="Hapus Pengajar">
                                     <svg width="18" height="18" style="width:18px;height:18px;max-width:18px;max-height:18px;flex-shrink:0;" class="w-[18px] h-[18px] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                                         <path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>

@@ -2,11 +2,11 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\MasterReferensi;
 use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 
-/** Admin: melihat status QR siswa dan men-generate ulang (revoke + regenerate). */
 class QrAdminController extends Controller
 {
     public function index(Request $request)
@@ -15,12 +15,11 @@ class QrAdminController extends Controller
 
         $cari = trim((string) $request->query('q', ''));
 
-        // Hanya kolom non-rahasia yang diambil: token TIDAK pernah ditampilkan.
         $siswa = User::with('jenjang')
-            ->where('id_tipeuser', 3)
-            ->when($cari !== '', fn ($q) => $q->where('nama', 'like', '%' . $cari . '%'))
-            ->orderBy('nama')
-            ->paginate(20, ['id_user', 'nama', 'email', 'nisn', 'foto_profil', 'id_jenjang', 'status_akun', 'qr_dibuat_pada'])
+            ->where('kode_tipe_pengguna', MasterReferensi::PERAN_SISWA)
+            ->when($cari !== '', fn ($q) => $q->where('nama_pengguna', 'like', '%' . $cari . '%'))
+            ->orderBy('nama_pengguna')
+            ->paginate(20, ['id_pengguna', 'nama_pengguna', 'email', 'nisn', 'foto_profil', 'kode_jenjang', 'status_akun', 'waktu_buat_qr'])
             ->withQueryString();
 
         return view('admin.qr.index', ['siswa' => $siswa, 'cari' => $cari]);
@@ -30,9 +29,9 @@ class QrAdminController extends Controller
     {
         Gate::authorize('regenerate-qr');
 
-        $user = User::where('id_tipeuser', 3)->findOrFail($siswa);
+        $user = User::where('kode_tipe_pengguna', MasterReferensi::PERAN_SISWA)->findOrFail($siswa);
         $user->regenerasiQr();
 
-        return back()->with('success', 'QR milik ' . $user->nama . ' berhasil dibuat ulang. QR lama tidak berlaku lagi.');
+        return back()->with('success', 'QR milik ' . $user->nama_pengguna . ' berhasil dibuat ulang. QR lama tidak berlaku lagi.');
     }
 }

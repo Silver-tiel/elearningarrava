@@ -2,77 +2,30 @@
 
 namespace Tests\Feature;
 
+use App\Models\MasterReferensi;
 use App\Models\User;
-use Illuminate\Database\Schema\Blueprint;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Schema;
+use Database\Seeders\MasterDataSeeder;
+use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
 class HeaderSoundSettingsTest extends TestCase
 {
+    use RefreshDatabase;
+
     protected function setUp(): void
     {
         parent::setUp();
-
-        Schema::create('jenjang', function (Blueprint $table) {
-            $table->increments('id_jenjang');
-            $table->string('nama_tipe');
-        });
-
-        Schema::create('tipeuser', function (Blueprint $table) {
-            $table->increments('id_tipeUser');
-            $table->string('nama_tipe');
-            $table->timestamps();
-        });
-
-        Schema::create('user', function (Blueprint $table) {
-            $table->increments('id_user');
-            $table->string('nama');
-            $table->string('email')->unique();
-            $table->string('password');
-            $table->string('nisn')->nullable();
-            $table->string('nomor_hp')->nullable();
-            $table->unsignedInteger('id_jenjang')->nullable();
-            $table->unsignedInteger('id_tipeuser')->default(3);
-            $table->string('status_akun')->default('Aktif');
-            $table->integer('total_poin')->default(0);
-            $table->rememberToken();
-            $table->timestamps();
-        });
-
-        Schema::create('modul', function (Blueprint $table) {
-            $table->increments('id_modul');
-            $table->string('judul_modul');
-            $table->unsignedInteger('id_jenjang');
-            $table->string('status')->default('published');
-            $table->timestamps();
-        });
-
-        Schema::create('quiz', function (Blueprint $table) {
-            $table->increments('id_quiz');
-            $table->string('judul_quiz');
-            $table->unsignedInteger('id_jenjang');
-            $table->string('status')->default('published');
-            $table->timestamps();
-        });
-
-        DB::table('jenjang')->insert(['nama_tipe' => 'SMA']);
-        DB::table('tipeuser')->insert([
-            ['id_tipeUser' => 1, 'nama_tipe' => 'admin'],
-            ['id_tipeUser' => 2, 'nama_tipe' => 'guru'],
-            ['id_tipeUser' => 3, 'nama_tipe' => 'siswa'],
-            ['id_tipeUser' => 4, 'nama_tipe' => 'orangtua'],
-        ]);
+        $this->seed(MasterDataSeeder::class);
     }
 
     public function test_header_siswa_memiliki_komponen_pengaturan_suara(): void
     {
         $siswa = User::create([
-            'nama' => 'Siswa Test',
+            'nama_pengguna' => 'Siswa Test',
             'email' => 'siswa@example.com',
             'password' => bcrypt('password123'),
-            'id_jenjang' => 1,
-            'id_tipeuser' => 3,
+            'kode_jenjang' => MasterReferensi::JENJANG_SMA,
+            'kode_tipe_pengguna' => MasterReferensi::PERAN_SISWA,
         ]);
 
         $response = $this->actingAs($siswa)->get('/siswa/dashboard');

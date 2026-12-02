@@ -19,7 +19,7 @@
         <span class="hidden sm:inline">Panduan</span>
     </button>
     {{-- Notifikasi Presensi khusus Dashboard Siswa --}}
-    <x-notifikasi-presensi :notifikasi="$notifikasiPresensi ?? []" :user-id="$user->id_user ?? 0" role="siswa" />
+    <x-notifikasi-presensi :notifikasi="$notifikasiPresensi ?? []" :user-id="$user->id_pengguna ?? ''" role="siswa" />
 @endsection
 
 @section('content')
@@ -201,8 +201,8 @@
                 @forelse($moduls ?? [] as $index => $modul)
                     @php
                         /** @var \App\Models\Modul $modul */
-                        $isVideo = ($modul->id_tipemodul == 1 || !empty($modul->youtube_id));
-                        $targetUrl = route('siswa.modul.materi', $modul->id_modul);
+                        $isVideo = ($modul->kode_tipe_modul === \App\Models\MasterReferensi::MODUL_VIDEO || !empty($modul->youtube_id));
+                        $targetUrl = route('siswa.modul.materi', $modul->kode_modul);
                     @endphp
                     <div class="group flex flex-col justify-between rounded-[22px] border-2 border-[#DCEFFF] bg-white p-4 shadow-[0_4px_0_#B2E7FC] transition-all duration-200 hover:-translate-y-1 hover:border-[#007FBE] hover:shadow-[0_6px_0_#007FBE]">
                         <!-- Banner Cover / Thumbnail Media -->
@@ -227,12 +227,12 @@
                             <div class="absolute top-2.5 left-2.5 right-2.5 flex items-center justify-between gap-2 pointer-events-none">
                                 <span class="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[10px] font-black shadow-xs backdrop-blur-md {{ $isVideo ? 'bg-red-500/95 text-white' : 'bg-[#007FBE]/95 text-white' }}">
                                     <span>{{ $isVideo ? '🎬' : '📄' }}</span>
-                                    <span>{{ $isVideo ? 'Video' : ($modul->tipeModul?->nama_tipe ?? 'Dokumen') }}</span>
+                                    <span>{{ $isVideo ? 'Video' : ($modul->tipeModul?->nama_referensi ?? 'Dokumen') }}</span>
                                 </span>
                                 <span class="inline-flex items-center gap-1 rounded-full bg-white/95 px-2.5 py-1 text-[10px] font-black text-[#082765] shadow-xs border border-[#DCEFFF]">
                                     <span>🎓</span>
-                                    {{ $modul->id_tingkat_kelas && $modul->tingkatKelas
-                                        ? ($modul->jenjang?->nama_tipe ?? $modul->jenjang?->nama_jenjang ?? 'Jenjang') . ' • ' . $modul->tingkatKelas->nama
+                                    {{ $modul->kode_tingkat_kelas && $modul->tingkatKelas
+                                        ? ($modul->jenjang?->nama_referensi ?? 'Jenjang') . ' • ' . $modul->tingkatKelas->nama_tingkat_kelas
                                         : 'Semua kelas / belum diatur' }}
                                 </span>
                             </div>
@@ -256,7 +256,7 @@
                                 </h3>
 
                                 <p class="mt-1 text-xs text-[#72839E] line-clamp-2 leading-relaxed">
-                                    {{ $modul->deskripsi ? strip_tags($modul->deskripsi) : 'Pelajari materi interaktif ini untuk meningkatkan pemahaman dan raih poin EXP belajar.' }}
+                                    Pelajari materi interaktif ini untuk meningkatkan pemahaman dan raih poin EXP belajar.
                                 </p>
                             </div>
 
@@ -321,7 +321,7 @@
                     @foreach($riwayatKuis as $riwayat)
                         @php
                             /** @var \App\Models\HasilQuizModul $riwayat */
-                            $isLulus = (bool) ($riwayat->is_lulus ?? false);
+                            $isLulus = (bool) ($riwayat->status_lulus ?? false);
                             $nilai = (int) ($riwayat->total_poin ?? 0) > 0
                                 ? round(($riwayat->poin_didapat / $riwayat->total_poin) * 100)
                                 : 0;
@@ -335,19 +335,19 @@
                                 </div>
 
                                 <div class="min-w-0">
-                                    <h4 class="text-xs sm:text-sm font-extrabold text-[#12233F] truncate group-hover:text-[#007FBE] transition" title="{{ $riwayat->quiz?->judul ?? 'Kuis Pembelajaran' }}">
-                                        {{ $riwayat->quiz?->judul ?? 'Kuis Pembelajaran' }}
+                                    <h4 class="text-xs sm:text-sm font-extrabold text-[#12233F] truncate group-hover:text-[#007FBE] transition" title="{{ $riwayat->quiz?->judul_kuis ?? 'Kuis Pembelajaran' }}">
+                                        {{ $riwayat->quiz?->judul_kuis ?? 'Kuis Pembelajaran' }}
                                     </h4>
                                     <div class="mt-0.5 flex items-center gap-2 text-[11px] font-semibold text-[#72839E]">
-                                        <span>{{ $riwayat->waktu_dapat ? \Illuminate\Support\Carbon::parse($riwayat->waktu_dapat)->diffForHumans() : ($riwayat->created_at?->diffForHumans() ?? '-') }}</span>
+                                        <span>{{ $riwayat->waktu_pengerjaan ? \Illuminate\Support\Carbon::parse($riwayat->waktu_pengerjaan)->diffForHumans() : ($riwayat->created_at?->diffForHumans() ?? '-') }}</span>
                                         <span>•</span>
                                         <span class="font-bold {{ $isLulus ? 'text-[#059669]' : 'text-[#D97706]' }}">{{ $riwayat->poin_didapat ?? 0 }}/{{ $riwayat->total_poin ?? 0 }} XP</span>
                                     </div>
                                 </div>
                             </div>
 
-                            @if($riwayat->id_quiz)
-                                <a href="{{ route('siswa.quiz.detail', $riwayat->id_quiz) }}"
+                            @if($riwayat->kode_kuis)
+                                <a href="{{ route('siswa.quiz.detail', $riwayat->kode_kuis) }}"
                                    class="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-white border border-[#DCEFFF] text-[#72839E] shadow-xs group-hover:border-[#007FBE] group-hover:text-[#007FBE] group-hover:scale-105 transition"
                                    title="Buka Kuis">
                                     <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">

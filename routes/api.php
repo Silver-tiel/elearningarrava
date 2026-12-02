@@ -66,9 +66,9 @@ Route::middleware(['auth:sanctum', 'active.student'])->group(function () {
         Route::middleware('role:admin')->group(function () {
             Route::get('/sessions', [\App\Http\Controllers\Api\MentorAttendanceApiController::class, 'index']);
             Route::post('/sessions', [\App\Http\Controllers\Api\MentorAttendanceApiController::class, 'store']);
-            Route::get('/sessions/{id}', [\App\Http\Controllers\Api\MentorAttendanceApiController::class, 'show'])->whereNumber('id');
-            Route::get('/sessions/{id}/report', [\App\Http\Controllers\Api\MentorAttendanceApiController::class, 'report'])->whereNumber('id');
-            Route::patch('/sessions/{id}/close', [\App\Http\Controllers\Api\MentorAttendanceApiController::class, 'close'])->whereNumber('id');
+            Route::get('/sessions/{id}', [\App\Http\Controllers\Api\MentorAttendanceApiController::class, 'show']);
+            Route::get('/sessions/{id}/report', [\App\Http\Controllers\Api\MentorAttendanceApiController::class, 'report']);
+            Route::patch('/sessions/{id}/close', [\App\Http\Controllers\Api\MentorAttendanceApiController::class, 'close']);
         });
 
         Route::middleware('role:guru')->group(function () {
@@ -82,9 +82,9 @@ Route::middleware(['auth:sanctum', 'active.student'])->group(function () {
         Route::get('/', [\App\Http\Controllers\Api\KelasApiController::class, 'index']);
         Route::get('/options', [\App\Http\Controllers\Api\KelasApiController::class, 'options']);
         Route::post('/', [\App\Http\Controllers\Api\KelasApiController::class, 'store']);
-        Route::put('/{id}', [\App\Http\Controllers\Api\KelasApiController::class, 'update'])->whereNumber('id');
-        Route::post('/{id}/guru', [\App\Http\Controllers\Api\KelasApiController::class, 'tambahGuru'])->whereNumber('id');
-        Route::delete('/{id}/guru/{guru}', [\App\Http\Controllers\Api\KelasApiController::class, 'hapusGuru'])->whereNumber(['id', 'guru']);
+        Route::put('/{id}', [\App\Http\Controllers\Api\KelasApiController::class, 'update']);
+        Route::post('/{id}/guru', [\App\Http\Controllers\Api\KelasApiController::class, 'tambahGuru']);
+        Route::delete('/{id}/guru/{guru}', [\App\Http\Controllers\Api\KelasApiController::class, 'hapusGuru']);
     });
 
     // Dungeon API

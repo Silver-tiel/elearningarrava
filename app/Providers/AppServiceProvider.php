@@ -31,21 +31,18 @@ class AppServiceProvider extends ServiceProvider
         Gate::policy(Soal::class, SoalPolicy::class);
         Gate::policy(SesiPresensi::class, SesiPresensiPolicy::class);
 
-        // Pengelolaan user, role, kelas, penugasan, QR: hanya admin.
         Gate::define('kelola-sistem', fn (User $user) => $user->isAdmin());
         Gate::define('kelola-dungeon-bank', fn (User $user) => $user->isAdmin() || $user->isGuru());
 
-        // QR hanya boleh dilihat/diunduh oleh siswa pemiliknya sendiri.
         Gate::define('lihat-qr', fn (User $user, User $siswa) =>
-            $user->isSiswa() && (int) $user->id_user === (int) $siswa->id_user
+            $user->isSiswa() && (string) $user->id_pengguna === (string) $siswa->id_pengguna
         );
 
         Gate::define('regenerate-qr', fn (User $user) => $user->isAdmin());
 
-        // Rate limit endpoint scan QR (brute force). Batas kegagalan dipasang di controller.
         RateLimiter::for('scan-qr', function (Request $request) {
             return [
-                Limit::perMinute(60)->by('scan-user:' . ($request->user()?->id_user ?? 'tamu')),
+                Limit::perMinute(60)->by('scan-user:' . ($request->user()?->id_pengguna ?? 'tamu')),
                 Limit::perMinute(120)->by('scan-ip:' . $request->ip()),
             ];
         });

@@ -16,7 +16,7 @@
                 <span class="text-slate-300">•</span>
                 <span class="text-xs text-slate-500">Profil Siswa</span>
             </div>
-            <h1 class="text-lg font-bold text-slate-900 leading-tight">{{ $siswa->nama }}</h1>
+            <h1 class="text-lg font-bold text-slate-900 leading-tight">{{ $siswa->nama_pengguna }}</h1>
         </div>
     </div>
 
@@ -76,8 +76,8 @@
                 <div class="relative shrink-0">
                     <div class="w-24 h-24 sm:w-28 sm:h-28 rounded-2xl p-1 bg-gradient-to-br from-cyan-400 via-blue-500 to-indigo-600 shadow-lg shadow-cyan-500/25">
                         <img class="w-full h-full rounded-xl object-cover bg-slate-900"
-                             src="{{ !empty($siswa->foto_profil) ? \Illuminate\Support\Facades\Storage::url($siswa->foto_profil) : 'https://ui-avatars.com/api/?name=' . urlencode($siswa->nama) . '&background=0f172a&color=38bdf8&size=200' }}"
-                             alt="{{ $siswa->nama }}">
+                             src="{{ !empty($siswa->foto_profil) ? \Illuminate\Support\Facades\Storage::url($siswa->foto_profil) : 'https://ui-avatars.com/api/?name=' . urlencode($siswa->nama_pengguna) . '&background=0f172a&color=38bdf8&size=200' }}"
+                             alt="{{ $siswa->nama_pengguna }}">
                     </div>
                     <!-- Status Pulse Pill -->
                     <div class="absolute -bottom-2 left-1/2 -translate-x-1/2 px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider flex items-center gap-1.5 shadow-md {{ $isAktif ? 'bg-emerald-500/90 text-white border border-emerald-300' : 'bg-rose-500/90 text-white border border-rose-300' }}">
@@ -90,10 +90,10 @@
                 <div class="space-y-2">
                     <div class="flex flex-wrap items-center justify-center sm:justify-start gap-2">
                         <span class="px-2.5 py-0.5 rounded-md text-[10px] font-mono tracking-widest font-bold bg-cyan-950/80 text-cyan-400 border border-cyan-800/80 shadow-xs">
-                            ID: #USR-{{ str_pad($siswa->id_user, 5, '0', STR_PAD_LEFT) }}
+                            ID: {{ $siswa->id_pengguna }}
                         </span>
                         <span class="px-2.5 py-0.5 rounded-md text-[10px] font-semibold bg-indigo-950/80 text-indigo-300 border border-indigo-800/80">
-                            Jenjang: {{ $siswa->jenjang->nama_tipe ?? 'Umum' }}
+                            Jenjang: {{ $siswa->jenjang->nama_referensi ?? 'Umum' }}
                         </span>
                         @if($siswa->nisn)
                             <span class="px-2.5 py-0.5 rounded-md text-[10px] font-mono bg-slate-800/80 text-slate-300 border border-slate-700">
@@ -103,9 +103,9 @@
                     </div>
 
                     <h2 class="text-2xl sm:text-3xl font-extrabold tracking-tight text-white flex items-center justify-center sm:justify-start gap-2">
-                        <span>{{ $siswa->nama }}</span>
-                        @if($siswa->username)
-                            <span class="text-sm font-normal text-slate-400">({{ '@' . $siswa->username }})</span>
+                        <span>{{ $siswa->nama_pengguna }}</span>
+                        @if($siswa->nama_akun)
+                            <span class="text-sm font-normal text-slate-400">({{ '@' . $siswa->nama_akun }})</span>
                         @endif
                     </h2>
 
@@ -184,7 +184,7 @@
             <div class="mt-3">
                 <h3 class="text-2xl font-black text-slate-900 tracking-tight">{{ number_format($siswa->total_poin ?? 0) }}</h3>
                 <p class="text-xs text-slate-500 mt-1 flex items-center gap-1">
-                    <span class="text-cyan-600 font-bold">Top #{{ $peringkat }}</span> se-jenjang {{ $siswa->jenjang->nama_tipe ?? '' }}
+                    <span class="text-cyan-600 font-bold">Top #{{ $peringkat }}</span> se-jenjang {{ $siswa->jenjang->nama_referensi ?? '' }}
                 </p>
             </div>
             <div class="absolute bottom-0 left-0 right-0 h-1 bg-gradient-to-r from-cyan-400 to-blue-500 transform scale-x-0 group-hover:scale-x-100 transition-transform origin-left duration-300"></div>
@@ -357,14 +357,14 @@
                         @forelse($quizResults as $hasil)
                             @php
                                 $nilai = (float) $hasil->total_poin > 0 ? round(($hasil->poin_didapat / $hasil->total_poin) * 100, 1) : 0;
-                                $isLulus = (bool) $hasil->is_lulus;
+                                $isLulus = (bool) $hasil->status_lulus;
                             @endphp
                             <tr class="hover:bg-slate-50/70 transition">
                                 <td class="py-3 px-3 font-semibold text-slate-800">
-                                    {{ $hasil->quiz?->judul ?? ('Kuis #' . $hasil->id_quiz) }}
+                                    {{ $hasil->quiz?->judul_kuis ?? ('Kuis ' . $hasil->kode_kuis) }}
                                 </td>
                                 <td class="py-3 px-3 text-slate-500">
-                                    {{ $hasil->waktu_dapat ? \Illuminate\Support\Carbon::parse($hasil->waktu_dapat)->translatedFormat('d M Y, H:i') : '-' }}
+                                    {{ $hasil->waktu_pengerjaan ? \Illuminate\Support\Carbon::parse($hasil->waktu_pengerjaan)->translatedFormat('d M Y, H:i') : '-' }}
                                 </td>
                                 <td class="py-3 px-3 text-center font-bold {{ $nilai >= 70 ? 'text-emerald-600' : 'text-rose-600' }}">
                                     {{ $nilai }}%
@@ -384,8 +384,8 @@
                                     @endif
                                 </td>
                                 <td class="py-3 px-3 text-center">
-                                    @if($hasil->id_quiz)
-                                        <a href="{{ route('admin.quiz.preview', $hasil->id_quiz) }}" target="_blank"
+                                    @if($hasil->kode_kuis)
+                                        <a href="{{ route('admin.quiz.preview', $hasil->kode_kuis) }}" target="_blank"
                                            class="text-blue-600 hover:text-blue-800 font-semibold hover:underline"
                                            title="Pratinjau Kuis">
                                             Lihat Kuis
@@ -425,23 +425,23 @@
                 <div class="grid grid-cols-2 gap-3">
                     @forelse($allAchievements as $ach)
                         @php
-                            $unlocked = $achievementsUnlocked->firstWhere('id_achievement', $ach->id_achievement);
+                            $unlocked = $achievementsUnlocked->firstWhere('kode_penghargaan', $ach->kode_penghargaan);
                         @endphp
                         <div class="p-3 rounded-2xl border transition-all duration-300 {{ $unlocked ? 'bg-gradient-to-br from-amber-50/70 to-yellow-50/40 border-amber-200 text-amber-900 shadow-xs' : 'bg-slate-50/60 border-slate-200/60 text-slate-400 opacity-60' }}">
                             <div class="flex items-center gap-2.5">
                                 <div class="w-10 h-10 rounded-xl flex items-center justify-center shrink-0 {{ $unlocked ? 'bg-amber-100 text-amber-600 shadow-xs' : 'bg-slate-200 text-slate-400' }}">
                                     @if($ach->gambar_url)
-                                        <img src="{{ $ach->gambar_url }}" alt="{{ $ach->nama_achivement }}" class="w-7 h-7 object-contain {{ $unlocked ? '' : 'grayscale' }}">
+                                        <img src="{{ $ach->gambar_url }}" alt="{{ $ach->nama_penghargaan }}" class="w-7 h-7 object-contain {{ $unlocked ? '' : 'grayscale' }}">
                                     @else
                                         <span class="text-base">★</span>
                                     @endif
                                 </div>
                                 <div class="min-w-0 flex-1">
                                     <p class="font-bold text-xs truncate {{ $unlocked ? 'text-slate-900' : 'text-slate-500' }}">
-                                        {{ $ach->nama_achivement }}
+                                        {{ $ach->nama_penghargaan }}
                                     </p>
                                     <p class="text-[10px] text-slate-500 mt-0.5">
-                                        {{ $ach->minimal_poin_achivement }} EXP
+                                        {{ $ach->minimal_poin_penghargaan }} EXP
                                     </p>
                                     @if($unlocked)
                                         <span class="inline-block mt-1 text-[9px] font-bold text-emerald-700 bg-emerald-100/70 px-1.5 py-0.2 rounded">
@@ -476,12 +476,8 @@
                         <span class="font-semibold text-slate-700">{{ $siswa->created_at ? $siswa->created_at->translatedFormat('d F Y, H:i') : '-' }}</span>
                     </div>
                     <div class="flex justify-between py-1.5 border-b border-slate-100">
-                        <span class="text-slate-400">Kelas</span>
-                        <span class="font-semibold text-slate-700">{{ $siswa->kelas ?: '-' }}</span>
-                    </div>
-                    <div class="flex justify-between py-1.5 border-b border-slate-100">
                         <span class="text-slate-400">Tingkat Kelas</span>
-                        <span class="font-semibold text-blue-600">{{ $siswa->tingkatKelas->nama ?? '-' }}</span>
+                        <span class="font-semibold text-blue-600">{{ $siswa->tingkatKelas->nama_tingkat_kelas ?? '-' }}</span>
                     </div>
                     <div class="flex justify-between py-1.5 border-b border-slate-100">
                         <span class="text-slate-400">Akun Orang Tua Terkait</span>
@@ -489,7 +485,7 @@
                             @if($orangtuaList->isNotEmpty())
                                 @foreach($orangtuaList as $ot)
                                     <span class="inline-block bg-slate-100 px-2 py-0.5 rounded text-[11px] text-slate-800">
-                                        {{ $ot->orangtua->nama ?? ('ID #' . $ot->id_orangtua) }}
+                                        {{ $ot->orangtua->nama_pengguna ?? ('ID #' . $ot->id_orangtua) }}
                                     </span>
                                 @endforeach
                             @else
@@ -507,7 +503,7 @@
                         <span class="text-blue-600">📱</span>
                         <span>QR Presensi Siswa</span>
                     </h3>
-                    @if($siswa->qr_dibuat_pada)
+                    @if($siswa->waktu_buat_qr)
                         <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
                             <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
                             <span>QR Aktif</span>
@@ -526,12 +522,12 @@
                     </div>
                     <div class="flex justify-between py-1.5 border-b border-slate-100">
                         <span class="text-slate-400">Terakhir Dibuat</span>
-                        <span class="font-semibold text-slate-700">{{ $siswa->qr_dibuat_pada ? $siswa->qr_dibuat_pada->translatedFormat('d F Y, H:i') : 'Belum pernah dibuat' }}</span>
+                        <span class="font-semibold text-slate-700">{{ $siswa->waktu_buat_qr ? $siswa->waktu_buat_qr->translatedFormat('d F Y, H:i') : 'Belum pernah dibuat' }}</span>
                     </div>
                 </div>
 
-                <form method="POST" action="{{ route('admin.qr.regenerate', $siswa->id_user) }}"
-                      onsubmit="return confirm('Buat ulang QR untuk {{ addslashes($siswa->nama) }}? QR lama tidak akan berlaku lagi.')"
+                <form method="POST" action="{{ route('admin.qr.regenerate', $siswa->id_pengguna) }}"
+                      onsubmit="return confirm('Buat ulang QR untuk {{ addslashes($siswa->nama_pengguna) }}? QR lama tidak akan berlaku lagi.')"
                       class="pt-1">
                     @csrf
                     <button type="submit"
@@ -560,25 +556,25 @@
         </div>
 
         <!-- Form Ubah Jenjang -->
-        <form action="{{ route('admin.siswa.jenjang', $siswa->id_user) }}" method="POST" class="space-y-3">
+        <form action="{{ route('admin.siswa.jenjang', $siswa->id_pengguna) }}" method="POST" class="space-y-3">
             @csrf
             @method('PATCH')
             <div>
                 <label class="block text-xs font-bold text-slate-700 mb-1">Jenjang Pendidikan</label>
-                <select name="id_jenjang" id="profile_modal_jenjang" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs bg-white focus:ring-2 focus:ring-blue-500 focus:outline-none mb-2.5">
+                <select name="kode_jenjang" id="profile_modal_jenjang" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs bg-white focus:ring-2 focus:ring-blue-500 focus:outline-none mb-2.5">
                     <option value="">-- Belum Ditentukan --</option>
                     @foreach ($jenjangs as $j)
-                        <option value="{{ $j->id_jenjang }}" {{ $siswa->id_jenjang == $j->id_jenjang ? 'selected' : '' }}>{{ $j->nama_tipe }}</option>
+                        <option value="{{ $j->kode_referensi }}" {{ $siswa->kode_jenjang == $j->kode_referensi ? 'selected' : '' }}>{{ $j->nama_referensi }}</option>
                     @endforeach
                 </select>
 
                 <label class="block text-xs font-bold text-slate-700 mb-1">Tingkat Kelas</label>
-                <select name="id_tingkat_kelas" id="profile_modal_tingkat" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs bg-white focus:ring-2 focus:ring-blue-500 focus:outline-none mb-3">
+                <select name="kode_tingkat_kelas" id="profile_modal_tingkat" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs bg-white focus:ring-2 focus:ring-blue-500 focus:outline-none mb-3">
                     <option value="">-- Semua / Belum Ditentukan --</option>
                     @if(isset($tingkats))
                         @foreach ($tingkats as $tk)
-                            <option value="{{ $tk->id_tingkat }}" data-jenjang="{{ $tk->id_jenjang }}" {{ $siswa->id_tingkat_kelas == $tk->id_tingkat ? 'selected' : '' }}>
-                                {{ $tk->nama }}
+                            <option value="{{ $tk->kode_tingkat_kelas }}" data-jenjang="{{ $tk->kode_jenjang }}" {{ $siswa->kode_tingkat_kelas == $tk->kode_tingkat_kelas ? 'selected' : '' }}>
+                                {{ $tk->nama_tingkat_kelas }}
                             </option>
                         @endforeach
                     @endif
@@ -591,7 +587,7 @@
         </form>
 
         <!-- Form Ubah Status Akun -->
-        <form action="{{ route('admin.siswa.status', $siswa->id_user) }}" method="POST" class="space-y-3 pt-3 border-t border-slate-100" data-student-name="{{ $siswa->nama }}" onsubmit="return confirmStudentStatusChange(this)">
+        <form action="{{ route('admin.siswa.status', $siswa->id_pengguna) }}" method="POST" class="space-y-3 pt-3 border-t border-slate-100" data-student-name="{{ $siswa->nama_pengguna }}" onsubmit="return confirmStudentStatusChange(this)">
             @csrf
             @method('PATCH')
             <div>
@@ -710,7 +706,7 @@
                                 label: function(context) {
                                     if (context.datasetIndex === 1) return 'Ambang Kelulusan: 70%';
                                     const item = chartData[context.dataIndex];
-                                    return `Nilai: ${item.nilai}% (${item.poin}/${item.total_poin} poin) - ${item.is_lulus ? 'LULUS' : 'REMEDIAL'}`;
+                                    return `Nilai: ${item.nilai}% (${item.poin}/${item.total_poin} poin) - ${item.status_lulus ? 'LULUS' : 'REMEDIAL'}`;
                                 }
                             }
                         }

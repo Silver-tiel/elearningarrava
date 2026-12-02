@@ -1,4 +1,4 @@
-@extends((int) auth()->user()->id_tipeuser === 4 ? 'layouts.orangtua' : 'layouts.app')
+@extends(auth()->user()->isOrangtua() ? 'layouts.orangtua' : 'layouts.app')
 
 @section('content')
     <div class="flex-1 flex flex-col h-screen overflow-hidden">
@@ -8,17 +8,17 @@
             <div>
                 <h1 class="text-xl font-bold text-gray-900">Detail Modul: {{ $modul->judul_modul }}</h1>
                 <p class="text-xs text-gray-500 mt-0.5">
-                    {{ optional($modul->jenjang)->nama_tipe ?? 'Umum' }} &bull;
-                    Kategori: {{ optional($modul->tipeModul)->nama_tipe ?? 'Materi' }}
+                    {{ optional($modul->jenjang)->nama_referensi ?? 'Umum' }} &bull;
+                    Kategori: {{ optional($modul->tipeModul)->nama_referensi ?? 'Materi' }}
                 </p>
             </div>
-            @if(auth()->check() && in_array(auth()->user()->id_tipeuser, [1, 2]))
+            @if(auth()->check() && (auth()->user()->isAdmin() || auth()->user()->isGuru()))
                 <a href="{{ route('admin.modul') }}"
                     class="px-4 py-2 text-sm font-medium text-gray-600 bg-gray-100 rounded-lg hover:bg-gray-200 transition">
                     &larr; Kembali
                 </a>
-            @elseif((int) auth()->user()->id_tipeuser === 4)
-                <a href="{{ route('orangtua.materi-pembelajaran', ['siswa_id' => $siswa->id_user]) }}"
+            @elseif(auth()->user()->isOrangtua())
+                <a href="{{ route('orangtua.materi-pembelajaran', ['siswa_id' => $siswa->id_pengguna]) }}"
                     class="px-4 py-2 text-sm font-medium text-gray-600 bg-gray-100 rounded-lg hover:bg-gray-200 transition">
                     &larr; Kembali
                 </a>
@@ -45,14 +45,14 @@
                         </span>
                         <span id="scroll-status"
                             class="text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-full border border-emerald-200">
-                            {{ (int) auth()->user()->id_tipeuser === 4 ? 'Pratinjau materi anak' : '▶ Tonton video untuk menyelesaikan materi' }}
+                            {{ auth()->user()->isOrangtua() ? 'Pratinjau materi anak' : '▶ Tonton video untuk menyelesaikan materi' }}
                         </span>
                     @else
                         <span>File Materi: <strong
-                                class="text-gray-700">{{ basename($modul->file_materi ?? '') }}</strong></span>
+                                class="text-gray-700">{{ basename($modul->berkas_materi ?? '') }}</strong></span>
                         <span id="scroll-status"
                             class="text-amber-600 bg-amber-50 px-2.5 py-1 rounded-full border border-amber-200">
-                            {{ (int) auth()->user()->id_tipeuser === 4 ? 'Pratinjau materi anak' : '📖 Buka hingga halaman terakhir untuk menyelesaikan modul' }}
+                            {{ auth()->user()->isOrangtua() ? 'Pratinjau materi anak' : '📖 Buka hingga halaman terakhir untuk menyelesaikan modul' }}
                         </span>
                     @endif
                 </div>
@@ -70,10 +70,10 @@
                                 allowfullscreen>
                             </iframe>
                         </div>
-                    @elseif($modul->tipe_file === 'link')
+                    @elseif($modul->tipe_berkas === 'tautan')
                         <div class="w-full h-full flex flex-col items-center justify-center bg-white rounded-lg p-8 text-center">
                             <h3 class="text-lg font-bold text-gray-800 mb-2">Materi Tautan Eksternal</h3>
-                            <a href="{{ $modul->file_materi }}" target="_blank" id="external-link-btn"
+                            <a href="{{ $modul->berkas_materi }}" target="_blank" id="external-link-btn"
                                 class="px-6 py-2.5 bg-blue-600 text-white rounded-lg font-medium text-sm hover:bg-blue-700 transition">
                                 Buka Tautan Materi &rarr;
                             </a>
@@ -81,7 +81,7 @@
                     @else
                         <div class="w-full h-full flex flex-col justify-center">
                             <x-custom-pdf-viewer 
-                                :url="asset('storage/' . $modul->file_materi)" 
+                                :url="asset('storage/' . $modul->berkas_materi)" 
                                 :title="$modul->judul_modul" 
                                 height="h-[620px]" 
                                 onComplete="enableButton" />
@@ -91,16 +91,16 @@
 
                 <!-- Footer Aksi (Pemisah Admin & Siswa) -->
                 <div class="bg-white px-6 py-4 border-t border-gray-200 flex items-center justify-between">
-                    @if(auth()->check() && in_array(auth()->user()->id_tipeuser, [1, 2]))
+                    @if(auth()->check() && (auth()->user()->isAdmin() || auth()->user()->isGuru()))
                         <span class="text-xs text-blue-600 font-medium">ℹ️ Anda sedang berada dalam Mode Pratinjau
                             (Admin)</span>
                         <a href="{{ route('admin.modul') }}"
                             class="px-6 py-2.5 bg-gray-800 text-white font-semibold text-sm rounded-lg hover:bg-gray-700 transition">
                             Kembali ke Daftar Modul
                         </a>
-                    @elseif((int) auth()->user()->id_tipeuser === 4)
-                        <span class="text-xs text-blue-600 font-medium">Materi pembelajaran {{ $siswa->nama }} — hanya baca.</span>
-                        <a href="{{ route('orangtua.materi-pembelajaran', ['siswa_id' => $siswa->id_user]) }}"
+                    @elseif(auth()->user()->isOrangtua())
+                        <span class="text-xs text-blue-600 font-medium">Materi pembelajaran {{ $siswa->nama_pengguna }} — hanya baca.</span>
+                        <a href="{{ route('orangtua.materi-pembelajaran', ['siswa_id' => $siswa->id_pengguna]) }}"
                             class="px-6 py-2.5 bg-gray-800 text-white font-semibold text-sm rounded-lg hover:bg-gray-700 transition">
                             Kembali ke Daftar Modul
                         </a>
@@ -108,7 +108,7 @@
                         <span class="text-xs text-gray-400">Pastikan Anda telah membaca seluruh materi pembelajaran dengan
                             teliti.</span>
 
-                        @if($modul->id_quiz)
+                        @if($modul->kode_kuis)
                             <button id="btn-selesai" disabled
                                 class="px-6 py-2.5 bg-gray-300 text-gray-500 font-semibold text-sm rounded-lg cursor-not-allowed transition flex items-center space-x-2">
                                 <span>Selesai & Lanjut ke Kuis</span>
@@ -174,11 +174,13 @@
         }
         window.enableButton = enableButton;
 
+        @if(!auth()->user()?->isOrangtua() && !auth()->user()?->isAdmin() && !auth()->user()?->isGuru() && !empty($modul->kode_kuis))
         if (btnSelesai) {
             btnSelesai.addEventListener('click', function () {
                 if (!isCompleted) return;
-                window.location.href = "{{ route('siswa.quiz.detail', $modul->id_quiz ?? 0) }}";
+                window.location.href = "{{ route('siswa.quiz.detail', $modul->kode_kuis) }}";
             });
         }
+        @endif
     </script>
 @endsection

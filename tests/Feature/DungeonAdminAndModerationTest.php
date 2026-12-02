@@ -3,15 +3,11 @@
 namespace Tests\Feature;
 
 use App\Models\DungeonLaporanSoal;
-use App\Models\DungeonSesi;
-use App\Models\JenisSoal;
-use App\Models\Jenjang;
 use App\Models\Mapel;
+use App\Models\MasterReferensi;
 use App\Models\OrangtuaSiswa;
 use App\Models\Quiz;
 use App\Models\Soal;
-use App\Models\TipeQuiz;
-use App\Models\TingkatQuiz;
 use App\Models\User;
 use Database\Seeders\MasterDataSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -36,87 +32,81 @@ class DungeonAdminAndModerationTest extends TestCase
         parent::setUp();
         $this->seed(MasterDataSeeder::class);
 
-        $tipeDungeon = TipeQuiz::firstOrCreate(['nama_tipe' => 'Dungeon']);
-        $tipeHarian = TipeQuiz::where('nama_tipe', '!=', 'Dungeon')->first() ?? TipeQuiz::create(['nama_tipe' => 'Harian']);
-        $tingkat = TingkatQuiz::first();
-        $jenisPG = JenisSoal::first();
-
-        $jenjang = Jenjang::where('id_jenjang', 1)->first() ?? Jenjang::create(['nama_tipe' => 'SD']);
-        $this->mapel = Mapel::first() ?? Mapel::create(['nama_mapel' => 'Matematika', 'id_jenjang' => 1]);
+        $this->mapel = Mapel::first() ?? Mapel::create(['kode_mapel' => 'MTK', 'nama_mapel' => 'Matematika', 'kode_jenjang' => MasterReferensi::JENJANG_SD]);
 
         $this->admin = User::create([
-            'nama' => 'Admin Dungeon',
+            'nama_pengguna' => 'Admin Dungeon',
             'email' => 'admin-mod@example.com',
             'nisn' => 'ADM777',
             'password' => Hash::make('password'),
-            'id_tipeuser' => 1,
+            'kode_tipe_pengguna' => MasterReferensi::PERAN_ADMIN,
             'status_akun' => 'Aktif',
         ]);
 
         $this->guru = User::create([
-            'nama' => 'Guru Dungeon',
+            'nama_pengguna' => 'Guru Dungeon',
             'email' => 'guru-mod@example.com',
             'nisn' => 'GRU777',
             'password' => Hash::make('password'),
-            'id_tipeuser' => 2,
-            'id_jenjang' => 1,
+            'kode_tipe_pengguna' => MasterReferensi::PERAN_GURU,
+            'kode_jenjang' => MasterReferensi::JENJANG_SD,
             'status_akun' => 'Aktif',
         ]);
 
         $this->siswa = User::create([
-            'nama' => 'Siswa Dungeon',
+            'nama_pengguna' => 'Siswa Dungeon',
             'email' => 'siswa-mod@example.com',
             'nisn' => 'SIS777',
             'password' => Hash::make('password'),
-            'id_tipeuser' => 3,
-            'id_jenjang' => 1,
+            'kode_tipe_pengguna' => MasterReferensi::PERAN_SISWA,
+            'kode_jenjang' => MasterReferensi::JENJANG_SD,
             'status_akun' => 'Aktif',
         ]);
 
         $this->orangtua = User::create([
-            'nama' => 'Orangtua Siswa',
+            'nama_pengguna' => 'Orangtua Siswa',
             'email' => 'ortu-mod@example.com',
             'nisn' => 'ORT777',
             'password' => Hash::make('password'),
-            'id_tipeuser' => 4,
+            'kode_tipe_pengguna' => MasterReferensi::PERAN_ORTU,
             'status_akun' => 'Aktif',
         ]);
 
         OrangtuaSiswa::create([
-            'id_orangtua' => $this->orangtua->id_user,
-            'id_siswa' => $this->siswa->id_user,
+            'id_orangtua' => $this->orangtua->id_pengguna,
+            'id_siswa' => $this->siswa->id_pengguna,
         ]);
 
         $this->dungeonQuiz = Quiz::create([
-            'judul' => 'Dungeon Matematika SD',
-            'id_tipequiz' => $tipeDungeon->id_tipequiz,
-            'id_tingkatquiz' => $tingkat->id_tingkatquiz,
-            'id_jenjang' => 1,
-            'id_mapel' => $this->mapel->id_mapel,
-            'id_pembuat' => $this->admin->id_user,
+            'judul_kuis' => 'Dungeon Matematika SD',
+            'kode_tipe_kuis' => MasterReferensi::KUIS_DUNGEON,
+            'kode_tingkat_kuis' => MasterReferensi::TINGKAT_MUDAH,
+            'kode_jenjang' => MasterReferensi::JENJANG_SD,
+            'kode_mapel' => $this->mapel->kode_mapel,
+            'id_pembuat' => $this->admin->id_pengguna,
             'durasi_total_menit' => 0,
-            'proggressQuiz' => 'Tersedia',
+            'status_kuis' => 'Tersedia',
         ]);
 
         $this->regularQuiz = Quiz::create([
-            'judul' => 'Kuis Harian Biasa',
-            'id_tipequiz' => $tipeHarian->id_tipequiz,
-            'id_tingkatquiz' => $tingkat->id_tingkatquiz,
-            'id_jenjang' => 1,
-            'id_mapel' => $this->mapel->id_mapel,
-            'id_pembuat' => $this->guru->id_user,
+            'judul_kuis' => 'Kuis Harian Biasa',
+            'kode_tipe_kuis' => MasterReferensi::KUIS_HARIAN,
+            'kode_tingkat_kuis' => MasterReferensi::TINGKAT_MUDAH,
+            'kode_jenjang' => MasterReferensi::JENJANG_SD,
+            'kode_mapel' => $this->mapel->kode_mapel,
+            'id_pembuat' => $this->guru->id_pengguna,
             'durasi_total_menit' => 10,
-            'proggressQuiz' => 'Tersedia',
+            'status_kuis' => 'Tersedia',
         ]);
 
         $this->soal = Soal::create([
-            'id_quiz' => $this->dungeonQuiz->id_quiz,
-            'id_jenis_soal' => $jenisPG->id_jenis_soal,
-            'pertanyaan' => 'Pertanyaan yang akan dilaporkan',
+            'kode_kuis' => $this->dungeonQuiz->kode_kuis,
+            'kode_jenis_soal' => MasterReferensi::SOAL_PG,
+            'teks_pertanyaan' => 'Pertanyaan yang akan dilaporkan',
             'tingkat_soal' => 'mudah',
             'jawaban_benar' => 'A',
-            'id_penulis' => $this->admin->id_user,
-            'aktif' => true,
+            'id_penulis' => $this->admin->id_pengguna,
+            'status_aktif' => true,
         ]);
     }
 
@@ -134,7 +124,7 @@ class DungeonAdminAndModerationTest extends TestCase
         $resGuru->assertStatus(200);
 
         // Guru dan Admin juga langsung melihat panel manajemen soal di halaman /dungeon.
-        $resDungeonGuru = $this->get('/dungeon?jenjang=1');
+        $resDungeonGuru = $this->get('/dungeon?jenjang=' . MasterReferensi::JENJANG_SD);
         $resDungeonGuru->assertStatus(200);
         $resDungeonGuru->assertSee('Kelola Soal');
         $resDungeonGuru->assertSee('Mudah');
@@ -154,47 +144,52 @@ class DungeonAdminAndModerationTest extends TestCase
     {
         $this->actingAs($this->admin);
 
-        $laporan = DungeonLaporanSoal::create([
-            'id_soal' => $this->soal->id_soal,
-            'id_user' => $this->siswa->id_user,
-            'alasan' => 'Ada kesalahan kunci',
-            'status' => 'menunggu',
+        DungeonLaporanSoal::create([
+            'kode_soal' => $this->soal->kode_soal,
+            'id_pengguna' => $this->siswa->id_pengguna,
+            'alasan_laporan' => 'Ada kesalahan kunci',
+            'status_laporan' => 'menunggu',
         ]);
 
+        $idLaporan = "{$this->soal->kode_soal}__{$this->siswa->id_pengguna}";
+
         // Nonaktifkan
-        $response = $this->postJson("/admin/dungeon/laporan/{$laporan->id}/putuskan", [
+        $response = $this->postJson("/admin/dungeon/laporan/{$idLaporan}/putuskan", [
             'tindakan' => 'nonaktifkan',
             'catatan' => 'Disetujui untuk dinonaktifkan',
         ]);
 
         $response->assertStatus(200)->assertJsonPath('success', true);
-        $this->assertEquals('diterima', $laporan->fresh()->status);
-        $this->assertFalse((bool) $this->soal->fresh()->aktif);
+        $laporanFresh = DungeonLaporanSoal::where('kode_soal', $this->soal->kode_soal)
+            ->where('id_pengguna', $this->siswa->id_pengguna)
+            ->firstOrFail();
+        $this->assertEquals('selesai', $laporanFresh->status_laporan);
+        $this->assertFalse((bool) $this->soal->fresh()->status_aktif);
 
         // Pulihkan
-        $resPulihkan = $this->postJson("/admin/dungeon/laporan/{$laporan->id}/putuskan", [
+        $resPulihkan = $this->postJson("/admin/dungeon/laporan/{$idLaporan}/putuskan", [
             'tindakan' => 'pulihkan',
         ]);
         $resPulihkan->assertStatus(200)->assertJsonPath('success', true);
-        $this->assertEquals('dipulihkan', $laporan->fresh()->status);
-        $this->assertTrue((bool) $this->soal->fresh()->aktif);
+        $this->assertEquals('selesai', $laporanFresh->fresh()->status_laporan);
+        $this->assertTrue((bool) $this->soal->fresh()->status_aktif);
     }
 
     public function test_admin_can_toggle_soal_status(): void
     {
         $this->actingAs($this->admin);
 
-        $this->assertTrue((bool) $this->soal->aktif);
+        $this->assertTrue((bool) $this->soal->status_aktif);
 
         // Toggle to false
-        $res = $this->postJson("/admin/dungeon/soal/{$this->soal->id_soal}/toggle");
+        $res = $this->postJson("/admin/dungeon/soal/{$this->soal->kode_soal}/toggle");
         $res->assertStatus(200)->assertJsonPath('aktif', false);
-        $this->assertFalse((bool) $this->soal->fresh()->aktif);
+        $this->assertFalse((bool) $this->soal->fresh()->status_aktif);
 
         // Toggle back to true
-        $res2 = $this->postJson("/admin/dungeon/soal/{$this->soal->id_soal}/toggle");
+        $res2 = $this->postJson("/admin/dungeon/soal/{$this->soal->kode_soal}/toggle");
         $res2->assertStatus(200)->assertJsonPath('aktif', true);
-        $this->assertTrue((bool) $this->soal->fresh()->aktif);
+        $this->assertTrue((bool) $this->soal->fresh()->status_aktif);
     }
 
     public function test_parent_dashboard_excludes_dungeon_from_available_quizzes(): void

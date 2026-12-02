@@ -8,7 +8,7 @@
             class="inline-flex items-center gap-1.5 text-xs font-bold text-slate-600 bg-white hover:bg-slate-50 px-3 py-1.5 rounded-xl border border-slate-200 transition shadow-xs">
             <span>← Bank Soal</span>
         </a>
-        <h1 class="text-lg font-extrabold text-slate-900">Edit Soal: {{ $soal->kode_soal ?? '#' . $soal->id_soal }}</h1>
+        <h1 class="text-lg font-extrabold text-slate-900">Edit Soal: {{ $soal->kode_soal }}</h1>
     </div>
 @endsection
 
@@ -21,7 +21,7 @@
                 <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                     <path stroke-linecap="round" stroke-linejoin="round" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" />
                 </svg>
-                <span>{{ $soal->id_quiz ? 'Soal Kuis' : 'Bank Soal Mandiri' }}</span>
+                <span>{{ $soal->kode_kuis ? 'Soal Kuis' : 'Bank Soal Mandiri' }}</span>
             </div>
             <h2 class="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">
                 Perbarui Pertanyaan
@@ -31,7 +31,7 @@
             </p>
         </div>
 
-        <form action="{{ route('soal.destroy', $soal->id_soal) }}" method="POST"
+        <form action="{{ route('soal.destroy', $soal->kode_soal) }}" method="POST"
             onsubmit="return confirm('Apakah Anda yakin ingin menghapus soal ini?');">
             @csrf
             @method('DELETE')
@@ -68,11 +68,11 @@
     @endif
 
     @php
-        $currentJenisId = (int) old('id_jenis_soal', $soal->id_jenis_soal ?? 1);
+        $currentJenisKode = (string) old('kode_jenis_soal', old('id_jenis_soal', $soal->kode_jenis_soal ?? \App\Models\MasterReferensi::SOAL_PG));
         $isDungeonQuiz = $soal->quiz && $soal->quiz->isDungeon();
     @endphp
 
-    <form action="{{ route('soal.update', $soal->id_soal) }}" method="POST" enctype="multipart/form-data" class="space-y-6">
+    <form action="{{ route('soal.update', $soal->kode_soal) }}" method="POST" enctype="multipart/form-data" class="space-y-6">
         @csrf
         @method('PUT')
 
@@ -94,12 +94,12 @@
                         <option value="">-- [Bank Soal - Standalone] --</option>
                         @foreach($quizList as $q)
                             @php $isDng = $q->isDungeon(); @endphp
-                            <option value="{{ $q->id_quiz }}"
+                            <option value="{{ $q->kode_kuis }}"
                                 data-is-dungeon="{{ $isDng ? '1' : '0' }}"
-                                data-mapel="{{ $q->id_mapel }}"
-                                data-jenjang="{{ $q->id_jenjang }}"
-                                @selected(old('id_quiz', $soal->id_quiz) == $q->id_quiz)>
-                                {{ $q->judul }} {{ $isDng ? '🛡️ [Dungeon]' : '' }}
+                                data-mapel="{{ $q->kode_mapel }}"
+                                data-jenjang="{{ $q->kode_jenjang }}"
+                                @selected(old('id_quiz', $soal->kode_kuis) == $q->kode_kuis)>
+                                {{ $q->judul_kuis }} {{ $isDng ? '🛡️ [Dungeon]' : '' }}
                             </option>
                         @endforeach
                     </select>
@@ -114,7 +114,7 @@
                         class="w-full px-4 py-3 rounded-2xl border-2 border-slate-200 bg-white text-sm font-bold text-slate-800 focus:outline-none focus:border-[#007FBE]">
                         <option value="">-- Pilih Mata Pelajaran --</option>
                         @foreach($mapelList as $mapel)
-                            <option value="{{ $mapel->id_mapel }}" data-jenjang="{{ $mapel->id_jenjang ?? '' }}" data-name="{{ $mapel->nama_mapel }}" @selected(old('id_mapel', $soal->id_mapel ?? $soal->quiz?->id_mapel) == $mapel->id_mapel)>
+                            <option value="{{ $mapel->kode_mapel }}" data-jenjang="{{ $mapel->kode_jenjang ?? '' }}" data-name="{{ $mapel->nama_mapel }}" @selected(old('id_mapel', $soal->kode_mapel ?? $soal->quiz?->kode_mapel) == $mapel->kode_mapel)>
                                 {{ $mapel->nama_mapel }}
                             </option>
                         @endforeach
@@ -130,8 +130,8 @@
                         class="w-full px-4 py-3 rounded-2xl border-2 border-slate-200 bg-white text-sm font-bold text-slate-800 focus:outline-none focus:border-[#007FBE]">
                         <option value="">-- Pilih Jenjang (SD/SMP/SMA) --</option>
                         @foreach($jenjangList as $jenjang)
-                            <option value="{{ $jenjang->id_jenjang }}" @selected(old('id_jenjang', $soal->id_jenjang ?? $soal->quiz?->id_jenjang) == $jenjang->id_jenjang)>
-                                {{ $jenjang->nama_tipe ?? $jenjang->nama_jenjang }}
+                            <option value="{{ $jenjang->kode_referensi }}" @selected(old('id_jenjang', $soal->kode_jenjang ?? $soal->quiz?->kode_jenjang) == $jenjang->kode_referensi)>
+                                {{ $jenjang->nama_referensi }}
                             </option>
                         @endforeach
                     </select>
@@ -162,9 +162,9 @@
                     </label>
                     <select id="id_jenis_soal" name="id_jenis_soal" required
                         class="w-full px-4 py-3 rounded-2xl border-2 border-slate-200 bg-white text-sm font-bold text-slate-800 focus:outline-none focus:border-[#007FBE]">
-                        <option value="1" @selected($currentJenisId === 1)>Pilihan Ganda (A, B, C, D)</option>
-                        <option value="3" @selected($currentJenisId === 3)>Benar / Salah</option>
-                        <option value="2" @selected($currentJenisId === 2)>Isian Singkat (Essay)</option>
+                        <option value="{{ \App\Models\MasterReferensi::SOAL_PG }}" @selected($currentJenisKode === \App\Models\MasterReferensi::SOAL_PG)>Pilihan Ganda (A, B, C, D)</option>
+                        <option value="{{ \App\Models\MasterReferensi::SOAL_BS }}" @selected($currentJenisKode === \App\Models\MasterReferensi::SOAL_BS)>Benar / Salah</option>
+                        <option value="{{ \App\Models\MasterReferensi::SOAL_ESAI }}" @selected($currentJenisKode === \App\Models\MasterReferensi::SOAL_ESAI)>Isian Singkat (Essay)</option>
                     </select>
                 </div>
             </div>
@@ -201,7 +201,7 @@
                 </label>
                 <textarea id="pertanyaan" name="pertanyaan" rows="4" required
                     placeholder="Tuliskan pertanyaan di sini..."
-                    class="w-full px-4 py-3 rounded-2xl border-2 border-slate-200 bg-white text-sm font-bold text-slate-800 focus:outline-none focus:border-[#007FBE] transition">{{ old('pertanyaan', $soal->pertanyaan) }}</textarea>
+                    class="w-full px-4 py-3 rounded-2xl border-2 border-slate-200 bg-white text-sm font-bold text-slate-800 focus:outline-none focus:border-[#007FBE] transition">{{ old('pertanyaan', $soal->teks_pertanyaan) }}</textarea>
                 @error('pertanyaan') <p class="text-xs text-rose-600 font-bold mt-1.5">{{ $message }}</p> @enderror
             </div>
 
@@ -251,7 +251,7 @@
             </p>
 
             @php
-                $choicesFromDb = $soal->pilihanSoal->keyBy('label');
+                $choicesFromDb = $soal->pilihanSoal->keyBy('label_pilihan');
                 $correctChoiceValue = old('correct_choice', $soal->jawaban_benar ?? 'A');
             @endphp
 
@@ -333,7 +333,7 @@
                         Poin Soal
                     </label>
                     <input type="number" id="poin" name="poin" min="0" max="1000"
-                        value="{{ old('poin', $soal->poin ?? 10) }}"
+                        value="{{ old('poin', $soal->poin_soal ?? 10) }}"
                         class="w-full px-4 py-3 rounded-2xl border-2 border-slate-200 bg-white text-sm font-bold text-slate-800 focus:outline-none focus:border-[#007FBE]">
                 </div>
 
@@ -348,7 +348,7 @@
             </div>
 
             @php
-                $cloneCount = \Illuminate\Support\Facades\Schema::hasColumn('soal', 'parent_soal_id')
+                $cloneCount = \Illuminate\Support\Facades\Schema::hasColumn('soal', 'kode_soal_induk')
                     ? $soal->clonedSoal()->count()
                     : 0;
             @endphp
@@ -407,30 +407,30 @@ document.addEventListener('DOMContentLoaded', function () {
 
     function applyJenjangMapelFilter(jenjangSelectEl, mapelSelectEl) {
         if (!jenjangSelectEl || !mapelSelectEl) return;
-        const jenjangId = parseInt(jenjangSelectEl.value) || 0;
+        const jenjangCode = (jenjangSelectEl.value || '').trim().toUpperCase();
         const currentVal = mapelSelectEl.value;
         let currentValid = false;
-        const smaOnlyIds = [11, 12, 13];
-        const ipaUmumId = 4;
+        const smaOnlyCodes = ['FIS', 'KIM', 'BIO'];
+        const ipaIpsCodes = ['IPA', 'IPS'];
 
         Array.from(mapelSelectEl.options).forEach(opt => {
             if (!opt.value) {
                 opt.hidden = false;
                 return;
             }
-            const mapelId = parseInt(opt.value);
-            const mapelJenjang = opt.getAttribute('data-jenjang') ? parseInt(opt.getAttribute('data-jenjang')) : null;
+            const mapelCode = opt.value.trim().toUpperCase();
+            const mapelJenjang = (opt.getAttribute('data-jenjang') || '').trim().toUpperCase();
             const mapelName = (opt.getAttribute('data-name') || opt.text || '').toLowerCase();
             let visible = true;
 
-            const isSmaOnly = mapelJenjang === 3 || smaOnlyIds.includes(mapelId) ||
+            const isSmaOnly = mapelJenjang === 'JNJ-SMA' || smaOnlyCodes.includes(mapelCode) ||
                 mapelName.includes('fisika') || mapelName.includes('kimia') || mapelName.includes('biologi');
-            const isIpaIpsUmum = mapelId === 4 || mapelId === 5 ||
+            const isIpaIpsUmum = ipaIpsCodes.includes(mapelCode) ||
                 mapelName.includes('ilmu pengetahuan alam') || mapelName.includes('ilmu pengetahuan sosial');
 
-            if (jenjangId === 1 || jenjangId === 2) {
+            if (jenjangCode === 'JNJ-SD' || jenjangCode === 'JNJ-SMP') {
                 if (isSmaOnly) visible = false;
-            } else if (jenjangId === 3) {
+            } else if (jenjangCode === 'JNJ-SMA') {
                 if (isIpaIpsUmum) visible = false;
             }
 
@@ -472,7 +472,7 @@ document.addEventListener('DOMContentLoaded', function () {
         }
 
         const currentJenis = jenisSelect.value;
-        if (isDungeon && currentJenis === '3') {
+        if (isDungeon && currentJenis === '{{ \App\Models\MasterReferensi::SOAL_BS }}') {
             tingkatSelect.value = 'mudah';
             Array.from(tingkatSelect.options).forEach(opt => {
                 if (opt.value === 'sedang' || opt.value === 'sulit') opt.disabled = true;
@@ -487,7 +487,7 @@ document.addEventListener('DOMContentLoaded', function () {
     function updateJenisSoalUI() {
         const currentJenis = jenisSelect.value;
 
-        if (currentJenis === '1') {
+        if (currentJenis === '{{ \App\Models\MasterReferensi::SOAL_PG }}') {
             // Pilihan Ganda (A, B, C, D)
             choicesList.classList.remove('hidden');
             essayInputContainer.classList.add('hidden');
@@ -501,7 +501,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 textInput.readOnly = false;
                 row.querySelector('.choice-fixed-label').classList.remove('hidden');
             });
-        } else if (currentJenis === '3') {
+        } else if (currentJenis === '{{ \App\Models\MasterReferensi::SOAL_BS }}') {
             // Benar / Salah (A = Benar, B = Salah)
             choicesList.classList.remove('hidden');
             essayInputContainer.classList.add('hidden');

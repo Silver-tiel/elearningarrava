@@ -4,10 +4,10 @@ namespace Tests\Feature;
 
 use App\Models\HasilQuizModul;
 use App\Models\Kelas;
+use App\Models\MasterReferensi;
 use App\Models\Modul;
 use App\Models\OrangtuaSiswa;
 use App\Models\Presensi;
-use App\Models\PresensiSiswa;
 use App\Models\ProgresModulSiswa;
 use App\Models\Quiz;
 use App\Models\SesiPresensi;
@@ -39,81 +39,85 @@ class NotifikasiPresensiTest extends TestCase
         parent::setUp();
 
         $this->seed(MasterDataSeeder::class);
-        $this->tingkatKelas = TingkatKelas::create([
-            'id_jenjang' => 1,
-            'nama' => 'Kelas 1',
-            'urutan' => 1,
-            'aktif' => true,
-        ]);
+        $this->tingkatKelas = TingkatKelas::firstOrCreate(
+            ['kode_tingkat_kelas' => 'KLS-01'],
+            [
+                'kode_jenjang' => MasterReferensi::JENJANG_SD,
+                'nama_tingkat_kelas' => 'Kelas 1',
+                'urutan_tingkat' => 1,
+                'status_aktif' => true,
+            ]
+        );
 
-        // 1. Buat User Siswa (id_jenjang = 1)
+        // 1. Buat User Siswa (kode_jenjang = JNJ-SD)
         $this->siswa = User::create([
-            'nama' => 'Budi Siswa',
-            'username' => 'budi_siswa',
+            'nama_pengguna' => 'Budi Siswa',
+            'nama_akun' => 'budi_siswa',
             'email' => 'budi@test.com',
             'nisn' => '1234567890',
             'password' => bcrypt('password'),
-            'id_tipeuser' => 3,
-            'id_jenjang' => 1,
-            'id_tingkat_kelas' => $this->tingkatKelas->id_tingkat,
+            'kode_tipe_pengguna' => MasterReferensi::PERAN_SISWA,
+            'kode_jenjang' => MasterReferensi::JENJANG_SD,
+            'kode_tingkat_kelas' => $this->tingkatKelas->kode_tingkat_kelas,
             'status_akun' => 'Aktif',
         ]);
 
-        // 2. Buat User Orang Tua (id_tipeuser = 4)
+        // 2. Buat User Orang Tua (PERAN-ORTU)
         $this->orangtua = User::create([
-            'nama' => 'Pak Joko',
-            'username' => 'pak_joko',
+            'nama_pengguna' => 'Pak Joko',
+            'nama_akun' => 'pak_joko',
             'email' => 'joko@test.com',
-            'nisn' => '9876543210',
+            'kode_identitas_lain' => 'OT-9876543210',
             'password' => bcrypt('password'),
-            'id_tipeuser' => 4,
+            'kode_tipe_pengguna' => MasterReferensi::PERAN_ORTU,
             'status_akun' => 'Aktif',
         ]);
 
         // Hubungkan orang tua dengan siswa
         OrangtuaSiswa::create([
-            'id_orangtua' => $this->orangtua->id_user,
-            'id_siswa' => $this->siswa->id_user,
+            'id_orangtua' => $this->orangtua->id_pengguna,
+            'id_siswa' => $this->siswa->id_pengguna,
         ]);
 
         // 3. Buat User Admin
         $this->admin = User::create([
-            'nama' => 'Admin Arrava',
-            'username' => 'admin_arrava',
+            'nama_pengguna' => 'Admin Arrava',
+            'nama_akun' => 'admin_arrava',
             'email' => 'admin@test.com',
-            'nisn' => '1122334455',
+            'kode_identitas_lain' => 'ADM-1122334455',
             'password' => bcrypt('password'),
-            'id_tipeuser' => 1,
+            'kode_tipe_pengguna' => MasterReferensi::PERAN_ADMIN,
             'status_akun' => 'Aktif',
         ]);
 
-        // 4. Buat Kelas Aktif Hari Ini (hari = empty string / null = setiap hari)
+        // 4. Buat Kelas Aktif Hari Ini
         $this->kelas = Kelas::create([
-            'nama' => 'Kelas 1 SD - Matematika',
-            'id_jenjang' => 1,
+            'nama_kelas' => 'Kelas 1 SD - Matematika',
+            'kode_jenjang' => MasterReferensi::JENJANG_SD,
+            'kode_tingkat_kelas' => $this->tingkatKelas->kode_tingkat_kelas,
             'tahun_ajaran' => '2026/2027',
-            'aktif' => true,
-            'hari' => null, // setiap hari aktif
+            'status_aktif' => true,
+            'hari_jadwal' => null, // setiap hari aktif
             'jam_batas' => '08:00',
         ]);
     }
 
-    private function createSessionWithAttendance(string $date, string $attendanceStatus, ?int $gradeId = null): SesiPresensi
+    private function createSessionWithAttendance(string $date, string $attendanceStatus, ?string $gradeKode = null): SesiPresensi
     {
         $session = SesiPresensi::create([
-            'id_jenjang' => 1,
-            'id_tingkat_kelas' => $gradeId ?? $this->tingkatKelas->id_tingkat,
-            'id_guru' => $this->admin->id_user,
-            'judul' => 'Presensi Siswa',
+            'kode_jenjang' => MasterReferensi::JENJANG_SD,
+            'kode_tingkat_kelas' => $gradeKode ?? $this->tingkatKelas->kode_tingkat_kelas,
+            'id_guru' => $this->admin->id_pengguna,
+            'judul_sesi' => 'Presensi Siswa',
             'pertemuan_ke' => 1,
-            'tanggal' => $date,
-            'status' => 'buka',
+            'tanggal_sesi' => $date,
+            'status_sesi' => 'buka',
         ]);
 
-        PresensiSiswa::create([
-            'id_sesi_presensi' => $session->id_sesi,
-            'id_siswa' => $this->siswa->id_user,
-            'status' => $attendanceStatus,
+        Presensi::create([
+            'kode_sesi' => $session->kode_sesi,
+            'id_siswa' => $this->siswa->id_pengguna,
+            'status_kehadiran' => $attendanceStatus,
         ]);
 
         return $session;
@@ -142,7 +146,7 @@ class NotifikasiPresensiTest extends TestCase
 
     public function test_notifikasi_melewatkan_absensi_muncul_jika_sesi_kemarin_tidak_dihadiri(): void
     {
-        $this->createSessionWithAttendance(now()->subDay()->toDateString(), 'alpa');
+        $this->createSessionWithAttendance(now()->subDay()->toDateString(), 'alpha');
 
         $notifs = NotifikasiPresensiService::untukSiswa($this->siswa);
         $terlewatNotif = collect($notifs)->firstWhere('kategori', 'terlewat');
@@ -154,14 +158,17 @@ class NotifikasiPresensiTest extends TestCase
 
     public function test_riwayat_notifikasi_tidak_berubah_saat_siswa_naik_kelas(): void
     {
-        $this->createSessionWithAttendance(now()->subDay()->toDateString(), 'alpa');
-        $tingkatBaru = TingkatKelas::create([
-            'id_jenjang' => 1,
-            'nama' => 'Kelas 2',
-            'urutan' => 2,
-            'aktif' => true,
-        ]);
-        $this->siswa->update(['id_tingkat_kelas' => $tingkatBaru->id_tingkat]);
+        $this->createSessionWithAttendance(now()->subDay()->toDateString(), 'alpha');
+        $tingkatBaru = TingkatKelas::firstOrCreate(
+            ['kode_tingkat_kelas' => 'KLS-02'],
+            [
+                'kode_jenjang' => MasterReferensi::JENJANG_SD,
+                'nama_tingkat_kelas' => 'Kelas 2',
+                'urutan_tingkat' => 2,
+                'status_aktif' => true,
+            ]
+        );
+        $this->siswa->update(['kode_tingkat_kelas' => $tingkatBaru->kode_tingkat_kelas]);
 
         $notifs = NotifikasiPresensiService::untukSiswa($this->siswa);
 
@@ -174,7 +181,7 @@ class NotifikasiPresensiTest extends TestCase
         $notifs = NotifikasiPresensiService::untukOrangtua($this->orangtua);
 
         $this->assertNotEmpty($notifs);
-        $notifAnak = collect($notifs)->firstWhere('anak_id', $this->siswa->id_user);
+        $notifAnak = collect($notifs)->firstWhere('anak_id', $this->siswa->id_pengguna);
         $this->assertNotNull($notifAnak);
         $this->assertStringContainsString('Budi Siswa', $notifAnak['judul']);
     }
@@ -202,12 +209,12 @@ class NotifikasiPresensiTest extends TestCase
     public function test_dashboard_orangtua_tanpa_siswa_terhubung_berhasil_render(): void
     {
         $orangtuaBaru = User::create([
-            'nama' => 'Orangtua Tanpa Anak',
-            'username' => 'orangtua_tanpa_anak',
+            'nama_pengguna' => 'Orangtua Tanpa Anak',
+            'nama_akun' => 'orangtua_tanpa_anak',
             'email' => 'orangtua.alone@example.com',
-            'nisn' => '9998887776',
+            'kode_identitas_lain' => 'OT-9998887776',
             'password' => bcrypt('password'),
-            'id_tipeuser' => 4,
+            'kode_tipe_pengguna' => MasterReferensi::PERAN_ORTU,
             'status_akun' => 'Aktif',
         ]);
 
@@ -237,7 +244,7 @@ class NotifikasiPresensiTest extends TestCase
             $this->actingAs($this->admin)->get(route('admin'))->assertOk();
             $overviewQueries = strtolower(implode(' ', array_column(DB::getQueryLog(), 'query')));
 
-            $this->assertStringNotContainsString('hasilquizmodul', $overviewQueries);
+            $this->assertStringNotContainsString('hasil_kuis', $overviewQueries);
             $this->assertStringNotContainsString('progres_modul_siswa', $overviewQueries);
             $this->assertStringNotContainsString('sesi_presensi', $overviewQueries);
 
@@ -245,7 +252,7 @@ class NotifikasiPresensiTest extends TestCase
             $this->actingAs($this->admin)->get(route('admin', ['view' => 'siswa']))->assertOk();
             $studentQueries = strtolower(implode(' ', array_column(DB::getQueryLog(), 'query')));
 
-            $this->assertStringContainsString('hasilquizmodul', $studentQueries);
+            $this->assertStringContainsString('hasil_kuis', $studentQueries);
             $this->assertStringContainsString('progres_modul_siswa', $studentQueries);
             $this->assertStringContainsString('sesi_presensi', $studentQueries);
         } finally {
@@ -259,10 +266,10 @@ class NotifikasiPresensiTest extends TestCase
 
         try {
             $quiz = Quiz::create([
-                'judul' => 'Kuis Grafik Mingguan',
-                'id_tipequiz' => 1,
-                'id_tingkatquiz' => 1,
-                'id_jenjang' => 1,
+                'judul_kuis' => 'Kuis Grafik Mingguan',
+                'kode_tipe_kuis' => MasterReferensi::KUIS_HARIAN,
+                'kode_tingkat_kuis' => MasterReferensi::TINGKAT_MUDAH,
+                'kode_jenjang' => MasterReferensi::JENJANG_SD,
             ]);
 
             foreach ([
@@ -273,12 +280,12 @@ class NotifikasiPresensiTest extends TestCase
                 ['user' => $this->orangtua, 'waktu' => '2026-11-17 10:00:00'],
             ] as $hasil) {
                 HasilQuizModul::create([
-                    'id_user' => $hasil['user']->id_user,
-                    'id_quiz' => $quiz->id_quiz,
+                    'id_pengguna' => $hasil['user']->id_pengguna,
+                    'kode_kuis' => $quiz->kode_kuis,
                     'total_poin' => 10,
                     'poin_didapat' => 8,
-                    'is_lulus' => true,
-                    'waktu_dapat' => $hasil['waktu'],
+                    'status_lulus' => true,
+                    'waktu_pengerjaan' => $hasil['waktu'],
                 ]);
             }
 
@@ -289,14 +296,14 @@ class NotifikasiPresensiTest extends TestCase
             ] as $item) {
                 $modul = Modul::create([
                     'judul_modul' => $item['judul'],
-                    'id_tipemodul' => 1,
-                    'id_jenjang' => 1,
+                    'kode_tipe_modul' => MasterReferensi::MODUL_VIDEO,
+                    'kode_jenjang' => MasterReferensi::JENJANG_SD,
                 ]);
 
                 ProgresModulSiswa::create([
-                    'id_user' => $this->siswa->id_user,
-                    'id_modul' => $modul->id_modul,
-                    'is_tuntas' => true,
+                    'id_siswa' => $this->siswa->id_pengguna,
+                    'kode_modul' => $modul->kode_modul,
+                    'status_tuntas' => true,
                     'waktu_tuntas' => $item['waktu'],
                 ]);
             }
@@ -337,20 +344,20 @@ class NotifikasiPresensiTest extends TestCase
             ])->save();
 
             $siswaKedua = User::create([
-                'nama' => 'Siswa Kedua',
-                'username' => 'siswa_kedua',
+                'nama_pengguna' => 'Siswa Kedua',
+                'nama_akun' => 'siswa_kedua',
                 'email' => 'siswa.kedua@test.com',
                 'nisn' => '1234567891',
                 'password' => bcrypt('password'),
-                'id_tipeuser' => 3,
-                'id_jenjang' => 1,
+                'kode_tipe_pengguna' => MasterReferensi::PERAN_SISWA,
+                'kode_jenjang' => MasterReferensi::JENJANG_SD,
                 'status_akun' => 'Aktif',
             ]);
             $quiz = Quiz::create([
-                'judul' => 'Kuis Statistik Dashboard',
-                'id_tipequiz' => 1,
-                'id_tingkatquiz' => 1,
-                'id_jenjang' => 1,
+                'judul_kuis' => 'Kuis Statistik Dashboard',
+                'kode_tipe_kuis' => MasterReferensi::KUIS_HARIAN,
+                'kode_tingkat_kuis' => MasterReferensi::TINGKAT_MUDAH,
+                'kode_jenjang' => MasterReferensi::JENJANG_SD,
             ]);
 
             foreach ([
@@ -359,55 +366,55 @@ class NotifikasiPresensiTest extends TestCase
                 ['siswa' => $siswaKedua, 'nilai' => 60, 'lulus' => false],
             ] as $hasil) {
                 HasilQuizModul::create([
-                    'id_user' => $hasil['siswa']->id_user,
-                    'id_quiz' => $quiz->id_quiz,
+                    'id_pengguna' => $hasil['siswa']->id_pengguna,
+                    'kode_kuis' => $quiz->kode_kuis,
                     'total_poin' => 100,
                     'poin_didapat' => $hasil['nilai'],
-                    'is_lulus' => $hasil['lulus'],
-                    'waktu_dapat' => now()->subDay(),
+                    'status_lulus' => $hasil['lulus'],
+                    'waktu_pengerjaan' => now()->subDay(),
                 ]);
             }
 
             $modulPertama = Modul::create([
                 'judul_modul' => 'Modul Tuntas Statistik',
-                'id_tipemodul' => 1,
-                'id_jenjang' => 1,
-                'progressModul' => 'Tersedia',
+                'kode_tipe_modul' => MasterReferensi::MODUL_VIDEO,
+                'kode_jenjang' => MasterReferensi::JENJANG_SD,
+                'status_modul' => 'Tersedia',
             ]);
             Modul::create([
                 'judul_modul' => 'Modul Belum Tuntas Statistik',
-                'id_tipemodul' => 1,
-                'id_jenjang' => 1,
-                'progressModul' => 'Tersedia',
+                'kode_tipe_modul' => MasterReferensi::MODUL_VIDEO,
+                'kode_jenjang' => MasterReferensi::JENJANG_SD,
+                'status_modul' => 'Tersedia',
             ]);
             ProgresModulSiswa::create([
-                'id_user' => $this->siswa->id_user,
-                'id_modul' => $modulPertama->id_modul,
-                'is_tuntas' => true,
+                'id_siswa' => $this->siswa->id_pengguna,
+                'kode_modul' => $modulPertama->kode_modul,
+                'status_tuntas' => true,
                 'waktu_tuntas' => now()->subDay(),
             ]);
 
             $sesiSelesai = SesiPresensi::create([
-                'id_kelas' => $this->kelas->id_kelas,
-                'id_guru' => $this->admin->id_user,
-                'judul' => 'Sesi Selesai',
+                'kode_kelas' => $this->kelas->kode_kelas,
+                'id_guru' => $this->admin->id_pengguna,
+                'judul_sesi' => 'Sesi Selesai',
                 'pertemuan_ke' => 1,
-                'tanggal' => now()->subDay()->toDateString(),
-                'status' => 'tutup',
+                'tanggal_sesi' => now()->subDay()->toDateString(),
+                'status_sesi' => 'tutup',
             ]);
             SesiPresensi::create([
-                'id_kelas' => $this->kelas->id_kelas,
-                'id_guru' => $this->admin->id_user,
-                'judul' => 'Sesi Belum Selesai',
+                'kode_kelas' => $this->kelas->kode_kelas,
+                'id_guru' => $this->admin->id_pengguna,
+                'judul_sesi' => 'Sesi Belum Selesai',
                 'pertemuan_ke' => 2,
-                'tanggal' => now()->toDateString(),
-                'status' => 'buka',
+                'tanggal_sesi' => now()->toDateString(),
+                'status_sesi' => 'buka',
             ]);
             Presensi::create([
-                'id_sesi' => $sesiSelesai->id_sesi,
-                'id_siswa' => $this->siswa->id_user,
-                'id_guru_pemindai' => $this->admin->id_user,
-                'status' => 'hadir',
+                'kode_sesi' => $sesiSelesai->kode_sesi,
+                'id_siswa' => $this->siswa->id_pengguna,
+                'id_guru_pemindai' => $this->admin->id_pengguna,
+                'status_kehadiran' => 'hadir',
                 'waktu_scan' => now()->subDay(),
             ]);
 

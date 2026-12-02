@@ -79,7 +79,7 @@
 
 <body class="h-screen flex flex-col overflow-hidden text-gray-800">
 
-    <form id="form-quiz" action="{{ isset($quiz) ? route('admin.quiz.update', $quiz->id_quiz) : route('admin.quiz.store') }}" method="POST" enctype="multipart/form-data" class="h-full flex flex-col">
+    <form id="form-quiz" action="{{ isset($quiz) ? route('admin.quiz.update', $quiz->kode_kuis) : route('admin.quiz.store') }}" method="POST" enctype="multipart/form-data" class="h-full flex flex-col">
         @csrf
         @if(isset($quiz))
             @method('PUT')
@@ -97,7 +97,7 @@
         @endif
 
         {{-- Hidden fields for form submissions --}}
-        <input type="hidden" name="id_tipequiz" value="{{ old('id_tipequiz', $quiz->id_tipequiz ?? 1) }}">
+        <input type="hidden" name="id_tipequiz" value="{{ old('id_tipequiz', $quiz->kode_tipe_kuis ?? 'KUIS-HARIAN') }}">
         <input type="hidden" name="action_type" id="input-action-type" value="publish">
 
         {{-- ==================== TOP BAR ==================== --}}
@@ -113,7 +113,7 @@
                 </div>
 
                 <div class="flex items-center bg-gray-100 rounded-lg p-1 border border-gray-200">
-                    <input type="text" id="judul-quiz" name="judul" value="{{ old('judul', $quiz->judul ?? '') }}" required placeholder="Masukkan judul kuis..."
+                    <input type="text" id="judul-quiz" name="judul" value="{{ old('judul', $quiz->judul_kuis ?? '') }}" required placeholder="Masukkan judul kuis..."
                         class="bg-transparent px-3 py-1 text-sm font-semibold text-gray-800 placeholder-gray-400 w-48 sm:w-64">
                 </div>
 
@@ -466,16 +466,15 @@
                             </label>
                             <select name="id_jenjang" id="select-jenjang" required
                                 class="w-full bg-white border border-blue-200 rounded-lg px-3 py-2 text-xs font-bold text-blue-950 focus:ring-2 focus:ring-blue-500">
-                                <option value="" disabled @selected(!old('id_jenjang', $quiz->id_jenjang ?? null))>-- Pilih Jenjang (Wajib) --</option>
+                                <option value="" disabled @selected(!old('id_jenjang', $quiz->kode_jenjang ?? null))>-- Pilih Jenjang (Wajib) --</option>
                                 @if(isset($jenjangList) && count($jenjangList) > 0)
                                     @foreach($jenjangList as $j)
-                                        <option value="{{ $j->id_jenjang }}" @selected(old('id_jenjang', $quiz->id_jenjang ?? null) == $j->id_jenjang)>{{ $j->nama_tipe }}</option>
+                                        <option value="{{ $j->kode_referensi }}" @selected(old('id_jenjang', $quiz->kode_jenjang ?? null) == $j->kode_referensi)>{{ $j->nama_referensi }}</option>
                                     @endforeach
                                 @else
-                                    <option value="1" @selected(old('id_jenjang', $quiz->id_jenjang ?? null) == 1)>SD / Sederajat</option>
-                                    <option value="2" @selected(old('id_jenjang', $quiz->id_jenjang ?? null) == 2)>SMP / Sederajat</option>
-                                    <option value="3" @selected(old('id_jenjang', $quiz->id_jenjang ?? null) == 3)>SMA / SMK / Sederajat</option>
-                                    <option value="4" @selected(old('id_jenjang', $quiz->id_jenjang ?? null) == 4)>Umum / Perguruan Tinggi</option>
+                                    <option value="JNJ-SD" @selected(old('id_jenjang', $quiz->kode_jenjang ?? null) === 'JNJ-SD')>SD / Sederajat</option>
+                                    <option value="JNJ-SMP" @selected(old('id_jenjang', $quiz->kode_jenjang ?? null) === 'JNJ-SMP')>SMP / Sederajat</option>
+                                    <option value="JNJ-SMA" @selected(old('id_jenjang', $quiz->kode_jenjang ?? null) === 'JNJ-SMA')>SMA / SMK / Sederajat</option>
                                 @endif
                             </select>
                         </div>
@@ -492,18 +491,18 @@
                             </label>
                             <select name="id_tingkat_kelas" id="select-tingkat-kelas" required
                                 class="w-full bg-white border border-blue-200 rounded-lg px-3 py-2 text-xs font-bold text-blue-950 focus:ring-2 focus:ring-blue-500">
-                                <option value="" disabled @selected(!old('id_tingkat_kelas', $quiz->id_tingkat_kelas ?? null))>-- Pilih Tingkat Kelas --</option>
+                                <option value="" disabled @selected(!old('id_tingkat_kelas', $quiz->kode_tingkat_kelas ?? null))>-- Pilih Tingkat Kelas --</option>
                                 @if(isset($tingkatKelasList) && count($tingkatKelasList) > 0)
                                     @foreach($tingkatKelasList as $tk)
-                                        <option value="{{ $tk->id_tingkat }}"
-                                            data-jenjang="{{ $tk->id_jenjang }}"
-                                            @selected(old('id_tingkat_kelas', $quiz->id_tingkat_kelas ?? null) == $tk->id_tingkat)>
-                                            {{ $tk->nama }}
+                                        <option value="{{ $tk->kode_tingkat_kelas }}"
+                                            data-jenjang="{{ $tk->kode_jenjang }}"
+                                            @selected(old('id_tingkat_kelas', $quiz->kode_tingkat_kelas ?? null) == $tk->kode_tingkat_kelas)>
+                                            {{ $tk->nama_tingkat_kelas }}
                                         </option>
                                     @endforeach
                                 @endif
                             </select>
-                            @if(isset($quiz) && !$quiz->id_tingkat_kelas)
+                            @if(isset($quiz) && !$quiz->kode_tingkat_kelas)
                                 <p class="mt-1 text-[10px] font-semibold text-amber-700">Kuis lama ini belum memiliki tingkat kelas. Pilih kelas yang sesuai sebelum menyimpan.</p>
                             @endif
                         </div>
@@ -524,11 +523,11 @@
                                 <option value="">-- Pilih Mata Pelajaran --</option>
                                 @if(isset($mapelList) && count($mapelList) > 0)
                                     @foreach($mapelList as $m)
-                                        <option value="{{ $m->id_mapel }}"
-                                            data-jenjang="{{ $m->id_jenjang ?? '' }}"
+                                        <option value="{{ $m->kode_mapel }}"
+                                            data-jenjang="{{ $m->kode_jenjang ?? '' }}"
                                             data-name="{{ $m->nama_mapel }}"
-                                            @selected(old('id_mapel', $quiz->id_mapel ?? null) == $m->id_mapel)>
-                                            {{ $m->nama_mapel }}{{ $m->jenjang ? ' (' . $m->jenjang->nama_tipe . ')' : '' }}
+                                            @selected(old('id_mapel', $quiz->kode_mapel ?? null) == $m->kode_mapel)>
+                                            {{ $m->nama_mapel }}{{ $m->jenjang ? ' (' . $m->jenjang->nama_referensi . ')' : '' }}
                                         </option>
                                     @endforeach
                                 @endif
@@ -546,8 +545,8 @@
                                     class="w-full bg-white border border-blue-200 rounded-lg px-3 py-2 text-xs font-bold text-blue-950 focus:ring-2 focus:ring-blue-500">
                                     <option value="">{{ isset($quiz) ? '-- Umum / Tanpa Pemilik Guru --' : '-- Otomatis Akun Saat Ini --' }}</option>
                                     @foreach($guruUsers as $gUser)
-                                        <option value="{{ $gUser->id_user }}" @selected(old('id_pembuat', $quiz->id_pembuat ?? null) == $gUser->id_user)>
-                                            {{ $gUser->nama }} ({{ $gUser->email }})
+                                        <option value="{{ $gUser->id_pengguna }}" @selected(old('id_pembuat', $quiz->id_pembuat ?? null) == $gUser->id_pengguna)>
+                                            {{ $gUser->nama_pengguna }} ({{ $gUser->email }})
                                         </option>
                                     @endforeach
                                 </select>
@@ -563,12 +562,12 @@ Tingkat Quiz
                                 class="w-full bg-white border border-blue-200 rounded-lg px-3 py-2 text-xs font-bold text-blue-950 focus:ring-2 focus:ring-blue-500">
                                 @if(isset($tingkatQuizList) && count($tingkatQuizList) > 0)
                                     @foreach($tingkatQuizList as $t)
-                                        <option value="{{ $t->id_tingkatquiz }}" @selected(old('id_tingkatquiz', $quiz->id_tingkatquiz ?? null) == $t->id_tingkatquiz)>{{ $t->nama_tingkat }}</option>
+                                        <option value="{{ $t->kode_referensi }}" @selected(old('id_tingkatquiz', $quiz->kode_tingkat_kuis ?? null) == $t->kode_referensi)>{{ $t->nama_referensi }}</option>
                                     @endforeach
                                 @else
-                                    <option value="1" @selected(old('id_tingkatquiz', $quiz->id_tingkatquiz ?? 1) == 1)>Mudah</option>
-                                    <option value="2" @selected(old('id_tingkatquiz', $quiz->id_tingkatquiz ?? 1) == 2)>Sedang</option>
-                                    <option value="3" @selected(old('id_tingkatquiz', $quiz->id_tingkatquiz ?? 1) == 3)>Sulit</option>
+                                    <option value="TKT-MUDAH" @selected(old('id_tingkatquiz', $quiz->kode_tingkat_kuis ?? 'TKT-MUDAH') === 'TKT-MUDAH')>Mudah</option>
+                                    <option value="TKT-SEDANG" @selected(old('id_tingkatquiz', $quiz->kode_tingkat_kuis ?? 'TKT-MUDAH') === 'TKT-SEDANG')>Sedang</option>
+                                    <option value="TKT-SULIT" @selected(old('id_tingkatquiz', $quiz->kode_tingkat_kuis ?? 'TKT-MUDAH') === 'TKT-SULIT')>Sulit</option>
                                 @endif
                             </select>
                         </div>
@@ -598,7 +597,7 @@ Tingkat Quiz
                             <div class="space-y-1.5">
                                 <label class="flex items-start gap-2.5 p-2 rounded-lg bg-white border border-indigo-200/70 hover:border-indigo-400 cursor-pointer transition select-none">
                                     <input type="radio" name="opsi_preview" value="lengkap"
-                                        @checked(old('opsi_preview', $quiz->opsi_preview ?? 'lengkap') === 'lengkap')
+                                        @checked(old('opsi_preview', $quiz->opsi_pratinjau ?? 'lengkap') === 'lengkap')
                                         class="mt-0.5 text-indigo-600 focus:ring-indigo-500">
                                     <div class="text-xs">
                                         <span class="font-bold text-slate-800 block">Preview Soal Lengkap</span>
@@ -607,7 +606,7 @@ Tingkat Quiz
                                 </label>
                                 <label class="flex items-start gap-2.5 p-2 rounded-lg bg-white border border-indigo-200/70 hover:border-indigo-400 cursor-pointer transition select-none">
                                     <input type="radio" name="opsi_preview" value="tipe_saja"
-                                        @checked(old('opsi_preview', $quiz->opsi_preview ?? 'lengkap') === 'tipe_saja')
+                                        @checked(in_array(old('opsi_preview', $quiz->opsi_pratinjau ?? 'lengkap'), ['tipe_saja', 'ringkas'], true))
                                         class="mt-0.5 text-indigo-600 focus:ring-indigo-500">
                                     <div class="text-xs">
                                         <span class="font-bold text-slate-800 block">Hanya Tipe Soal Saja</span>
@@ -702,7 +701,7 @@ Tingkat Quiz
 
                         {{-- MODE UJIAN (TOKEN & PENGAMANAN UJIAN) --}}
                         @php
-                            $examChecked = old('use_token', isset($quiz) && ($quiz->token || $quiz->isModeUjian()));
+                            $examChecked = old('use_token', isset($quiz) && ($quiz->token_kuis || $quiz->isModeUjian()));
                         @endphp
                         <div class="bg-purple-50/70 p-3 rounded-xl border border-purple-200">
                             <label class="block text-xs font-bold text-purple-950 mb-1.5 flex items-center justify-between">
@@ -724,7 +723,7 @@ Tingkat Quiz
                                 <div class="flex items-center gap-2">
                                     <div class="relative flex-1">
                                         <input type="text" name="token" id="input-token"
-                                            value="{{ old('token', $quiz->token ?? '') }}"
+                                            value="{{ old('token', $quiz->token_kuis ?? '') }}"
                                             placeholder="Contoh: UJIAN26"
                                             maxlength="50"
                                             class="w-full uppercase font-mono tracking-wider bg-white border border-purple-300 rounded-lg px-3 py-1.5 text-xs font-bold text-purple-950 focus:ring-2 focus:ring-purple-500">
@@ -827,10 +826,10 @@ Tingkat Quiz
                             <option value="">Semua Mapel</option>
                             @if(isset($mapelList))
                                 @foreach($mapelList as $mpl)
-                                    <option value="{{ $mpl->id_mapel }}"
-                                        data-jenjang="{{ $mpl->id_jenjang ?? '' }}"
+                                    <option value="{{ $mpl->kode_mapel }}"
+                                        data-jenjang="{{ $mpl->kode_jenjang ?? '' }}"
                                         data-name="{{ $mpl->nama_mapel }}"
-                                        @selected(isset($quiz) && $quiz->id_mapel == $mpl->id_mapel)>{{ $mpl->nama_mapel }}</option>
+                                        @selected(isset($quiz) && $quiz->kode_mapel == $mpl->kode_mapel)>{{ $mpl->nama_mapel }}</option>
                                 @endforeach
                             @endif
                         </select>
@@ -840,7 +839,7 @@ Tingkat Quiz
                             <option value="">Semua Jenjang</option>
                             @if(isset($jenjangList))
                                 @foreach($jenjangList as $jj)
-                                    <option value="{{ $jj->id_jenjang }}" @selected(isset($quiz) && $quiz->id_jenjang == $jj->id_jenjang)>{{ $jj->nama_tipe ?? $jj->nama_jenjang }}</option>
+                                    <option value="{{ $jj->kode_referensi }}" @selected(isset($quiz) && $quiz->kode_jenjang == $jj->kode_referensi)>{{ $jj->nama_referensi }}</option>
                                 @endforeach
                             @endif
                         </select>
@@ -1754,10 +1753,11 @@ Tingkat Quiz
 
             let html = '';
             bankSoalData.forEach(item => {
+                const itemId = String(item.kode_soal ?? item.id_soal ?? '');
                 const itemTextLower = (item.pertanyaan || '').trim().toLowerCase();
                 const isAlreadyInQuiz = (itemTextLower && existingQuestionTexts.has(itemTextLower))
-                    || existingParentIds.has(item.id_soal);
-                const isChecked = selectedBankSoal.has(item.id_soal);
+                    || existingParentIds.has(itemId);
+                const isChecked = selectedBankSoal.has(itemId);
 
                 const jenisBadge = item.jenis_soal === 'true_false'
                     ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-amber-50 text-amber-700 border border-amber-200">Benar/Salah</span>'
@@ -1772,7 +1772,7 @@ Tingkat Quiz
                         <div class="pt-0.5 shrink-0">
                             <input type="checkbox"
                                 class="bank-item-checkbox rounded text-[#007FBE] focus:ring-0 w-4 h-4 cursor-pointer"
-                                data-id="${item.id_soal}"
+                                data-id="${itemId}"
                                 ${isAlreadyInQuiz ? 'disabled' : ''}
                                 ${isChecked ? 'checked' : ''}>
                         </div>
@@ -1805,7 +1805,7 @@ Tingkat Quiz
             // Bind checkbox events
             bankModalListContainer.querySelectorAll('.bank-item-checkbox:not(:disabled)').forEach(cb => {
                 cb.addEventListener('change', function () {
-                    const id = parseInt(this.dataset.id);
+                    const id = String(this.dataset.id);
                     if (this.checked) {
                         selectedBankSoal.add(id);
                     } else {
@@ -1867,7 +1867,7 @@ Tingkat Quiz
             btnImportBankSubmit.addEventListener('click', function () {
                 if (selectedBankSoal.size === 0) return;
 
-                const selectedItems = bankSoalData.filter(item => selectedBankSoal.has(item.id_soal));
+                const selectedItems = bankSoalData.filter(item => selectedBankSoal.has(String(item.kode_soal ?? item.id_soal ?? '')));
 
                 // Jika soalList saat ini hanya berisi 1 soal default yang kosong total, gantikan item pertama
                 const isSingleBlank = soalList.length === 1
@@ -1878,7 +1878,7 @@ Tingkat Quiz
                 if (isSingleBlank && selectedItems.length > 0) {
                     const first = selectedItems[0];
                     soalList[0] = {
-                        parent_soal_id: first.id_soal,
+                        parent_soal_id: String(first.kode_soal ?? first.id_soal ?? ''),
                         jenis_soal: first.jenis_soal,
                         tingkat_soal: first.tingkat_soal || 'sedang',
                         pertanyaan: first.pertanyaan,
@@ -1904,7 +1904,7 @@ Tingkat Quiz
                     const item = selectedItems[i];
                     const newIdx = soalList.length;
                     const newEntry = {
-                        parent_soal_id: item.id_soal,
+                        parent_soal_id: String(item.kode_soal ?? item.id_soal ?? ''),
                         jenis_soal: item.jenis_soal,
                         tingkat_soal: item.tingkat_soal || 'sedang',
                         pertanyaan: item.pertanyaan,
@@ -1935,14 +1935,12 @@ Tingkat Quiz
         // Filter Mapel berdasarkan Jenjang
         function applyJenjangMapelFilter(jenjangSelect, mapelSelect) {
             if (!jenjangSelect || !mapelSelect) return;
-            const jenjangId = parseInt(jenjangSelect.value) || 0;
+            const jenjangCode = (jenjangSelect.value || '').trim().toUpperCase();
             const currentVal = mapelSelect.value;
             let currentValid = false;
 
-            // ID Mapel SMA khusus: 11 (Fisika), 12 (Kimia), 13 (Biologi)
-            const smaOnlyIds = [11, 12, 13];
-            // ID Mapel IPA Umum: 4
-            const ipaUmumId = 4;
+            const smaOnlyCodes = ['FIS', 'KIM', 'BIO'];
+            const ipaIpsCodes = ['IPA', 'IPS'];
 
             Array.from(mapelSelect.options).forEach(opt => {
                 if (!opt.value) {
@@ -1950,20 +1948,20 @@ Tingkat Quiz
                     return;
                 }
 
-                const mapelId = parseInt(opt.value);
-                const mapelJenjang = opt.getAttribute('data-jenjang') ? parseInt(opt.getAttribute('data-jenjang')) : null;
+                const mapelCode = opt.value.trim().toUpperCase();
+                const mapelJenjang = (opt.getAttribute('data-jenjang') || '').trim().toUpperCase();
                 const mapelName = (opt.getAttribute('data-name') || opt.text || '').toLowerCase();
                 let visible = true;
 
-                const isSmaOnly = mapelJenjang === 3 || smaOnlyIds.includes(mapelId) ||
+                const isSmaOnly = mapelJenjang === 'JNJ-SMA' || smaOnlyCodes.includes(mapelCode) ||
                     mapelName.includes('fisika') || mapelName.includes('kimia') || mapelName.includes('biologi');
-                const isIpaIpsUmum = mapelId === 4 || mapelId === 5 ||
+                const isIpaIpsUmum = ipaIpsCodes.includes(mapelCode) ||
                     mapelName.includes('ilmu pengetahuan alam') || mapelName.includes('ilmu pengetahuan sosial');
 
-                if (jenjangId === 1 || jenjangId === 2) {
+                if (jenjangCode === 'JNJ-SD' || jenjangCode === 'JNJ-SMP') {
                     // SD & SMP: Sembunyikan mapel SMA (Fisika, Kimia, Biologi)
                     if (isSmaOnly) visible = false;
-                } else if (jenjangId === 3) {
+                } else if (jenjangCode === 'JNJ-SMA') {
                     // SMA: Sembunyikan IPA umum & IPS umum (karena IPA dipecah Fisika/Kimia/Biologi, IPS untuk SD/SMP)
                     if (isIpaIpsUmum) visible = false;
                 }
@@ -1984,7 +1982,7 @@ Tingkat Quiz
         // Filter Tingkat Kelas berdasarkan Jenjang
         function applyJenjangTingkatKelasFilter(jenjangSelect, tingkatSelect) {
             if (!jenjangSelect || !tingkatSelect) return;
-            const jenjangId = parseInt(jenjangSelect.value) || 0;
+            const jenjangCode = (jenjangSelect.value || '').trim().toUpperCase();
             const currentVal = tingkatSelect.value;
             let currentValid = false;
 
@@ -1993,8 +1991,8 @@ Tingkat Quiz
                     opt.hidden = false;
                     return;
                 }
-                const optJenjang = opt.getAttribute('data-jenjang') ? parseInt(opt.getAttribute('data-jenjang')) : null;
-                const visible = (jenjangId === 0) || (optJenjang === jenjangId);
+                const optJenjang = (opt.getAttribute('data-jenjang') || '').trim().toUpperCase();
+                const visible = (!jenjangCode) || (optJenjang === jenjangCode);
                 opt.hidden = !visible;
                 opt.disabled = !visible;
                 if (opt.value === currentVal && visible) {

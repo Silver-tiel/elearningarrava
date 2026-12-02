@@ -3,66 +3,49 @@
 namespace App\Models;
 
 use App\Models\Concerns\MemilikiPembuat;
+use App\Support\KodeGenerator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
-use Illuminate\Support\Str;
 
-#[\AllowDynamicProperties]
 /**
- * Class Quiz
- *
- * @property int $id_quiz
- * @property string $kode_quiz
- * @property string $judul
- * @property string|null $deskripsi
- * @property int|null $id_tipequiz
- * @property int|null $id_tingkatquiz
- * @property int|null $id_jenjang
- * @property int|null $id_tingkat_kelas
- * @property int|null $id_mapel
- * @property int|null $id_pembuat
- * @property Carbon|null $waktu_kadaluarsa
+ * @property string $kode_kuis
+ * @property string $judul_kuis
+ * @property string|null $deskripsi_kuis
+ * @property string $kode_tipe_kuis
+ * @property string $kode_tingkat_kuis
+ * @property string $kode_jenjang
+ * @property string|null $kode_tingkat_kelas
+ * @property string|null $kode_mapel
  * @property Carbon|null $waktu_mulai
- * @property string|null $mode_pengerjaan
- * @property int|null $durasi_total_menit
- * @property string|null $token
- * @property string|null $hasil_quiz
- * @property string|null $proggressQuiz
- * @property string|null $foto_quiz
- * @property string|null $opsi_preview
+ * @property Carbon|null $waktu_kadaluarsa
+ * @property string $status_kuis
+ * @property string|null $foto_kuis
+ * @property string $mode_pengerjaan
+ * @property string $opsi_pratinjau
  * @property bool $acak_soal
  * @property int|null $batas_percobaan
  * @property bool $tampilkan_hasil_ujian
- * @property Carbon|null $created_at
- * @property Carbon|null $updated_at
- * @property-read string $cover_url
- * @property-read Jenjang|null $jenjang
- * @property-read Mapel|null $mapel
- * @property-read TipeQuiz|null $tipeQuiz
- * @property-read TingkatQuiz|null $tingkatQuiz
- * @property-read User|null $pembuat
- * @property-read Collection<int, Soal> $soal
- * @property-read Collection<int, HasilQuizModul> $hasil
- *
- * @method static Builder<Quiz> published()
- * @method static Builder<Quiz> draft()
- * @method static Builder<Quiz> belumKadaluarsa()
- * @method static Builder<Quiz> bukanDungeon()
- * @mixin Builder<Quiz>
+ * @property int|null $durasi_total_menit
+ * @property string|null $token_kuis
+ * @property string|null $id_pembuat
  */
 class Quiz extends Model
 {
     use MemilikiPembuat;
 
-    protected $table = 'quiz';
-    protected $primaryKey = 'id_quiz';
+    protected $table = 'kuis';
+    protected $primaryKey = 'kode_kuis';
+    public $incrementing = false;
+    protected $keyType = 'string';
     public $timestamps = true;
 
     protected $casts = [
-        'waktu_kadaluarsa' => 'datetime',
         'waktu_mulai' => 'datetime',
+        'waktu_kadaluarsa' => 'datetime',
         'durasi_total_menit' => 'integer',
         'acak_soal' => 'boolean',
         'batas_percobaan' => 'integer',
@@ -70,28 +53,50 @@ class Quiz extends Model
     ];
 
     protected $fillable = [
-        'kode_quiz',
-        'judul',
-        'deskripsi',
-        'id_tipequiz',
-        'id_tingkatquiz',
-        'id_jenjang',
-        'id_tingkat_kelas',
-        'id_mapel',
-        'id_pembuat',
-        'waktu_kadaluarsa',
+        'kode_kuis',
+        'judul_kuis',
+        'deskripsi_kuis',
+        'kode_tipe_kuis',
+        'kode_tingkat_kuis',
+        'kode_jenjang',
+        'kode_tingkat_kelas',
+        'kode_mapel',
         'waktu_mulai',
+        'waktu_kadaluarsa',
+        'status_kuis',
+        'foto_kuis',
         'mode_pengerjaan',
-        'durasi_total_menit',
-        'token',
-        'hasil_quiz',
-        'proggressQuiz',
-        'foto_quiz',
-        'opsi_preview',
+        'opsi_pratinjau',
         'acak_soal',
         'batas_percobaan',
         'tampilkan_hasil_ujian',
+        'durasi_total_menit',
+        'token_kuis',
+        'id_pembuat',
     ];
+
+    protected static function boot(): void
+    {
+        parent::boot();
+
+        static::creating(function (Quiz $quiz) {
+            if (empty($quiz->kode_jenjang)) {
+                $quiz->kode_jenjang = MasterReferensi::JENJANG_SMP;
+            }
+
+            if (empty($quiz->kode_tipe_kuis)) {
+                $quiz->kode_tipe_kuis = MasterReferensi::KUIS_HARIAN;
+            }
+
+            if (empty($quiz->kode_tingkat_kuis)) {
+                $quiz->kode_tingkat_kuis = MasterReferensi::TINGKAT_MUDAH;
+            }
+
+            if (empty($quiz->kode_kuis)) {
+                $quiz->kode_kuis = KodeGenerator::acakDenganTanggal('kuis', 'kode_kuis', 'KUIS-');
+            }
+        });
+    }
 
     public function isPreviewLengkap(): bool
     {
@@ -99,30 +104,27 @@ class Quiz extends Model
             return false;
         }
 
-        return ($this->opsi_preview ?? 'lengkap') === 'lengkap';
+        return ($this->opsi_pratinjau ?? 'lengkap') === 'lengkap';
     }
 
     public function perluToken(): bool
     {
-        return !empty($this->token);
+        return !empty($this->token_kuis);
     }
 
-    /**
-     * Kuis bertoken atau bertipe Ulangan/Ujian otomatis diperlakukan sebagai Mode Ujian.
-     */
     public function isModeUjian(): bool
     {
         if ($this->perluToken()) {
             return true;
         }
 
-        if (!\Illuminate\Support\Facades\Schema::hasTable('tipequiz')) {
-            return false;
+        if ($this->kode_tipe_kuis === MasterReferensi::KUIS_ULANGAN) {
+            return true;
         }
 
         $namaTipe = $this->relationLoaded('tipeQuiz') && $this->tipeQuiz
-            ? $this->tipeQuiz->nama_tipe
-            : $this->tipeQuiz()->value('nama_tipe');
+            ? $this->tipeQuiz->nama_referensi
+            : $this->tipeQuiz()->value('nama_referensi');
 
         return in_array(strtolower(trim((string) $namaTipe)), ['ulangan', 'ujian', 'evaluasi'], true);
     }
@@ -147,16 +149,16 @@ class Quiz extends Model
 
     public function jumlahPercobaanUser(?User $user): int
     {
-        if (!$user || !\Illuminate\Support\Facades\Schema::hasTable('hasilquizmodul')) {
+        if (!$user) {
             return 0;
         }
 
         if ($this->relationLoaded('hasil')) {
-            return $this->hasil->where('id_user', $user->id_user)->count();
+            return $this->hasil->where('id_pengguna', $user->id_pengguna)->count();
         }
 
-        return HasilQuizModul::where('id_quiz', $this->id_quiz)
-            ->where('id_user', $user->id_user)
+        return HasilQuizModul::where('kode_kuis', $this->kode_kuis)
+            ->where('id_pengguna', $user->id_pengguna)
             ->count();
     }
 
@@ -196,22 +198,19 @@ class Quiz extends Model
         return true;
     }
 
-    /**
-     * Mengembalikan koleksi soal dengan pengacakan deterministik per (quiz, user) saat Mode Ujian / acak aktif.
-     */
-    public function getOrderedSoalForUser(?int $userId = null): Collection
+    public function getOrderedSoalForUser(?string $userId = null): Collection
     {
         $soalList = $this->soal->values();
         if (!$this->shouldAcakSoal() || $soalList->count() <= 1) {
             return $soalList;
         }
 
-        $seed = crc32('quiz-' . $this->id_quiz . '-user-' . ($userId ?? 0));
+        $seed = crc32('quiz-' . $this->kode_kuis . '-user-' . ($userId ?? '0'));
         $items = $soalList->all();
 
         usort($items, function (Soal $a, Soal $b) use ($seed) {
-            $hashA = crc32($seed . '-' . $a->id_soal);
-            $hashB = crc32($seed . '-' . $b->id_soal);
+            $hashA = crc32($seed . '-' . $a->kode_soal);
+            $hashB = crc32($seed . '-' . $b->kode_soal);
             return $hashA <=> $hashB;
         });
 
@@ -220,51 +219,51 @@ class Quiz extends Model
 
     public function getCoverUrlAttribute(): string
     {
-        if (!empty($this->foto_quiz) && !str_starts_with($this->foto_quiz, 'soal/foto/')) {
-            return asset('storage/' . $this->foto_quiz);
+        if (!empty($this->foto_kuis) && !str_starts_with($this->foto_kuis, 'soal/foto/')) {
+            return asset('storage/' . $this->foto_kuis);
         }
 
         return asset('assets/widget/latarQuizDefault.webp');
     }
 
-    public function jenjang()
+    public function jenjang(): BelongsTo
     {
-        return $this->belongsTo(Jenjang::class, 'id_jenjang', 'id_jenjang');
+        return $this->belongsTo(MasterReferensi::class, 'kode_jenjang', 'kode_referensi');
     }
 
-    public function tingkatKelas()
+    public function tingkatKelas(): BelongsTo
     {
-        return $this->belongsTo(TingkatKelas::class, 'id_tingkat_kelas', 'id_tingkat');
+        return $this->belongsTo(TingkatKelas::class, 'kode_tingkat_kelas', 'kode_tingkat_kelas');
     }
 
-    public function mapel()
+    public function mapel(): BelongsTo
     {
-        return $this->belongsTo(Mapel::class, 'id_mapel', 'id_mapel');
+        return $this->belongsTo(Mapel::class, 'kode_mapel', 'kode_mapel');
     }
 
-    public function tipeQuiz()
+    public function tipeQuiz(): BelongsTo
     {
-        return $this->belongsTo(TipeQuiz::class, 'id_tipequiz', 'id_tipequiz');
+        return $this->belongsTo(MasterReferensi::class, 'kode_tipe_kuis', 'kode_referensi');
     }
 
-    public function tingkatQuiz()
+    public function tingkatQuiz(): BelongsTo
     {
-        return $this->belongsTo(TingkatQuiz::class, 'id_tingkatquiz', 'id_tingkatquiz');
+        return $this->belongsTo(MasterReferensi::class, 'kode_tingkat_kuis', 'kode_referensi');
     }
 
-    public function soal()
+    public function soal(): HasMany
     {
-        return $this->hasMany(Soal::class, 'id_quiz', 'id_quiz');
+        return $this->hasMany(Soal::class, 'kode_kuis', 'kode_kuis')->orderBy('urutan_soal');
     }
 
-    public function hasil()
+    public function hasil(): HasMany
     {
-        return $this->hasMany(HasilQuizModul::class, 'id_quiz', 'id_quiz');
+        return $this->hasMany(HasilQuizModul::class, 'kode_kuis', 'kode_kuis');
     }
 
     public function isDraft(): bool
     {
-        return strtolower((string) ($this->proggressQuiz ?? '')) === 'draft';
+        return in_array(strtolower((string) ($this->status_kuis ?? '')), ['draf', 'draft'], true);
     }
 
     public function isPublished(): bool
@@ -275,41 +274,35 @@ class Quiz extends Model
     public function scopePublished(Builder $query): Builder
     {
         return $query->where(function (Builder $sub) {
-            $sub->where('proggressQuiz', '!=', 'Draft')
-                ->orWhereNull('proggressQuiz');
+            $sub->whereNotIn('status_kuis', ['Draf', 'Draft', 'Arsip'])
+                ->orWhereNull('status_kuis');
         });
     }
 
     public function scopeDraft(Builder $query): Builder
     {
-        return $query->whereRaw("LOWER(COALESCE(proggressQuiz, '')) = ?", ['draft']);
+        return $query->whereIn('status_kuis', ['Draf', 'Draft']);
     }
 
     public function scopeBukanDungeon(Builder $query): Builder
     {
-        if (!\Illuminate\Support\Facades\Schema::hasTable('tipequiz')) {
-            return $query;
-        }
-
         return $query->where(function (Builder $sub) {
-            $sub->whereNull('id_tipequiz')
-                ->orWhereDoesntHave('tipeQuiz', function (Builder $q) {
-                    $q->whereRaw("LOWER(COALESCE(nama_tipe, '')) = ?", ['dungeon']);
-                });
+            $sub->whereNull('kode_tipe_kuis')
+                ->orWhere('kode_tipe_kuis', '!=', MasterReferensi::KUIS_DUNGEON);
         });
     }
 
     public function isDungeon(): bool
     {
-        if (!\Illuminate\Support\Facades\Schema::hasTable('tipequiz')) {
-            return false;
+        if ($this->kode_tipe_kuis === MasterReferensi::KUIS_DUNGEON) {
+            return true;
         }
 
         if ($this->relationLoaded('tipeQuiz') && $this->tipeQuiz) {
-            return strtolower((string) $this->tipeQuiz->nama_tipe) === 'dungeon';
+            return strtolower((string) $this->tipeQuiz->nama_referensi) === 'dungeon';
         }
 
-        return strtolower((string) ($this->tipeQuiz()->value('nama_tipe') ?? '')) === 'dungeon';
+        return strtolower((string) ($this->tipeQuiz()->value('nama_referensi') ?? '')) === 'dungeon';
     }
 
     public function scopeBelumKadaluarsa(Builder $query): Builder
@@ -324,37 +317,5 @@ class Quiz extends Model
     {
         return $this->waktu_kadaluarsa !== null
             && now()->greaterThanOrEqualTo($this->waktu_kadaluarsa);
-    }
-
-    protected static function boot()
-    {
-        parent::boot();
-
-        static::creating(function ($quiz) {
-            if (is_null($quiz->id_jenjang) && \Illuminate\Support\Facades\Schema::hasColumn($quiz->getTable(), 'id_jenjang')) {
-                $quiz->id_jenjang = 2;
-            }
-
-            if (\Illuminate\Support\Facades\Schema::hasTable($quiz->getTable()) && !\Illuminate\Support\Facades\Schema::hasColumn($quiz->getTable(), 'kode_quiz')) {
-                return;
-            }
-
-            if (\Illuminate\Support\Facades\Schema::hasColumn($quiz->getTable(), 'id_jenjang') && empty($quiz->id_jenjang)) {
-                $quiz->id_jenjang = 2;
-            }
-
-            if (empty($quiz->kode_quiz)) {
-                do {
-                    $code = 'QZ-' . date('Ymd') . '-' . strtoupper(Str::random(6));
-                } while (static::where('kode_quiz', $code)->exists());
-
-                $quiz->kode_quiz = $code;
-            }
-        });
-    }
-
-    public function getRouteKeyName()
-    {
-        return 'kode_quiz';
     }
 }

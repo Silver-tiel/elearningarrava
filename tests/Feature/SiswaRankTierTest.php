@@ -3,127 +3,82 @@
 namespace Tests\Feature;
 
 use App\Models\Achievement;
+use App\Models\HasilQuizModul;
+use App\Models\MasterReferensi;
+use App\Models\Quiz;
 use App\Models\User;
-use Illuminate\Database\Schema\Blueprint;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Schema;
+use Database\Seeders\MasterDataSeeder;
+use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
 class SiswaRankTierTest extends TestCase
 {
+    use RefreshDatabase;
+
+    private Quiz $quiz;
+
     protected function setUp(): void
     {
         parent::setUp();
+        $this->seed(MasterDataSeeder::class);
+        Achievement::query()->delete();
 
-        Schema::create('jenjang', function (Blueprint $table) {
-            $table->increments('id_jenjang');
-            $table->string('nama_tipe');
-        });
-
-        Schema::create('tipeuser', function (Blueprint $table) {
-            $table->increments('id_tipeuser');
-            $table->string('nama_tipe');
-        });
-
-        Schema::create('user', function (Blueprint $table) {
-            $table->increments('id_user');
-            $table->string('nama');
-            $table->string('username', 50)->nullable()->unique();
-            $table->string('email')->unique();
-            $table->string('password');
-            $table->string('nisn')->nullable();
-            $table->string('nomor_hp')->nullable();
-            $table->string('kelas', 50)->nullable();
-            $table->string('asal_sekolah')->nullable();
-            $table->unsignedInteger('id_tipeuser')->default(3);
-            $table->unsignedInteger('id_jenjang')->nullable();
-            $table->integer('total_poin')->default(0);
-            $table->string('status_akun')->default('Aktif');
-            $table->unsignedInteger('id_modul')->nullable();
-            $table->string('foto_profil')->nullable();
-            $table->timestamps();
-        });
-
-        Schema::create('achievements', function (Blueprint $table) {
-            $table->increments('id_achievement');
-            $table->string('nama_achivement', 255);
-            $table->unsignedInteger('minimal_poin_achivement')->default(0);
-            $table->string('gambar_achivement', 255)->nullable();
-            $table->text('deskripsi')->nullable();
-            $table->boolean('is_active')->default(true);
-            $table->timestamps();
-        });
-
-        Schema::create('pencapaianuser', function (Blueprint $table) {
-            $table->increments('id_pencapaian');
-            $table->unsignedInteger('id_user');
-            $table->unsignedInteger('id_achievement')->nullable();
-            $table->string('nama');
-            $table->dateTime('waktu_pencapaian');
-            $table->timestamps();
-        });
-
-        Schema::create('modul', function (Blueprint $table) {
-            $table->increments('id_modul');
-            $table->string('judul_modul');
-            $table->text('deskripsi')->nullable();
-            $table->unsignedInteger('id_tipemodul')->nullable();
-            $table->unsignedInteger('id_jenjang')->nullable();
-            $table->string('foto_modul')->nullable();
-            $table->string('youtube_id')->nullable();
-            $table->timestamps();
-        });
-
-        Schema::create('tipemodul', function (Blueprint $table) {
-            $table->increments('id_tipemodul');
-            $table->string('nama_tipe');
-        });
-
-        Schema::create('quiz', function (Blueprint $table) {
-            $table->increments('id_quiz');
-            $table->string('judul_quiz');
-            $table->timestamps();
-        });
-
-        Schema::create('hasilquizmodul', function (Blueprint $table) {
-            $table->increments('id_hasil');
-            $table->unsignedInteger('id_user');
-            $table->unsignedInteger('id_quiz')->default(1);
-            $table->integer('total_poin')->default(0);
-            $table->integer('poin_didapat')->default(0);
-            $table->boolean('is_lulus')->default(false);
-            $table->dateTime('waktu_dapat')->nullable();
-            $table->timestamps();
-        });
-
-        DB::table('jenjang')->insert(['id_jenjang' => 1, 'nama_tipe' => 'SMA']);
+        $this->quiz = Quiz::create([
+            'kode_kuis' => 'KUIS-RANK-TEST',
+            'judul_kuis' => 'Kuis Rank Test',
+            'kode_jenjang' => MasterReferensi::JENJANG_SMA,
+            'kode_tipe_kuis' => MasterReferensi::KUIS_HARIAN,
+            'kode_tingkat_kuis' => MasterReferensi::TINGKAT_MUDAH,
+            'kode_mapel' => 'MTK',
+            'status_kuis' => 'Tersedia',
+        ]);
 
         // Seed 3 active achievements for testing tiers
         Achievement::create([
-            'nama_achivement' => 'Lower Beginner',
-            'minimal_poin_achivement' => 20,
-            'is_active' => true,
+            'nama_penghargaan' => 'Lower Beginner',
+            'minimal_poin_penghargaan' => 20,
+            'status_aktif' => true,
         ]);
         Achievement::create([
-            'nama_achivement' => 'Upper Beginner',
-            'minimal_poin_achivement' => 100,
-            'is_active' => true,
+            'nama_penghargaan' => 'Upper Beginner',
+            'minimal_poin_penghargaan' => 100,
+            'status_aktif' => true,
         ]);
         Achievement::create([
-            'nama_achivement' => 'Advance',
-            'minimal_poin_achivement' => 500,
-            'is_active' => true,
+            'nama_penghargaan' => 'Advance',
+            'minimal_poin_penghargaan' => 500,
+            'status_aktif' => true,
         ]);
+    }
+
+    private function buatSiswaDenganPoin(string $nama, string $email, int $poin): User
+    {
+        $user = User::create([
+            'nama_pengguna' => $nama,
+            'email' => $email,
+            'password' => bcrypt('password'),
+            'kode_tipe_pengguna' => MasterReferensi::PERAN_SISWA,
+            'kode_jenjang' => MasterReferensi::JENJANG_SMA,
+            'status_akun' => 'Aktif',
+        ]);
+
+        if ($poin > 0) {
+            HasilQuizModul::create([
+                'id_pengguna' => $user->id_pengguna,
+                'kode_kuis' => $this->quiz->kode_kuis,
+                'skor_diperoleh' => 100,
+                'poin_profil_diberikan' => $poin,
+                'status_lulus' => true,
+                'waktu_pengerjaan' => now(),
+            ]);
+        }
+
+        return $user->fresh();
     }
 
     public function test_rank_tier_calculation_for_novice(): void
     {
-        $user = User::create([
-            'nama' => 'Budi Siswa',
-            'email' => 'budi@test.com',
-            'password' => bcrypt('password'),
-            'total_poin' => 10,
-        ]);
+        $user = $this->buatSiswaDenganPoin('Budi Siswa', 'budi@test.com', 10);
 
         $rank = $user->rank_tier;
 
@@ -138,12 +93,7 @@ class SiswaRankTierTest extends TestCase
 
     public function test_rank_tier_calculation_for_intermediate_progress(): void
     {
-        $user = User::create([
-            'nama' => 'Siti Siswa',
-            'email' => 'siti@test.com',
-            'password' => bcrypt('password'),
-            'total_poin' => 60,
-        ]);
+        $user = $this->buatSiswaDenganPoin('Siti Siswa', 'siti@test.com', 60);
 
         $rank = $user->rank_tier;
 
@@ -160,12 +110,7 @@ class SiswaRankTierTest extends TestCase
 
     public function test_rank_tier_calculation_for_max_tier(): void
     {
-        $user = User::create([
-            'nama' => 'Joko Siswa',
-            'email' => 'joko@test.com',
-            'password' => bcrypt('password'),
-            'total_poin' => 600,
-        ]);
+        $user = $this->buatSiswaDenganPoin('Joko Siswa', 'joko@test.com', 600);
 
         $rank = $user->rank_tier;
 
@@ -179,13 +124,7 @@ class SiswaRankTierTest extends TestCase
 
     public function test_dashboard_displays_rank_and_exp_bar(): void
     {
-        $user = User::create([
-            'nama' => 'Ani Siswa',
-            'email' => 'ani@test.com',
-            'password' => bcrypt('password'),
-            'total_poin' => 40,
-            'id_tipeuser' => 3,
-        ]);
+        $user = $this->buatSiswaDenganPoin('Ani Siswa', 'ani@test.com', 40);
 
         $response = $this->actingAs($user)->get(route('siswa.dashboard'));
 
@@ -198,13 +137,7 @@ class SiswaRankTierTest extends TestCase
 
     public function test_profile_displays_rank_and_exp_bar(): void
     {
-        $user = User::create([
-            'nama' => 'Doni Siswa',
-            'email' => 'doni@test.com',
-            'password' => bcrypt('password'),
-            'total_poin' => 80,
-            'id_tipeuser' => 3,
-        ]);
+        $user = $this->buatSiswaDenganPoin('Doni Siswa', 'doni@test.com', 80);
 
         $response = $this->actingAs($user)->get(route('siswa.profil'));
 
@@ -216,13 +149,7 @@ class SiswaRankTierTest extends TestCase
 
     public function test_level_up_modal_is_rendered_when_rank_up_session_is_present(): void
     {
-        $user = User::create([
-            'nama' => 'Rina Siswa',
-            'email' => 'rina@test.com',
-            'password' => bcrypt('password'),
-            'total_poin' => 120,
-            'id_tipeuser' => 3,
-        ]);
+        $user = $this->buatSiswaDenganPoin('Rina Siswa', 'rina@test.com', 120);
 
         $response = $this->actingAs($user)
             ->withSession([
@@ -245,13 +172,7 @@ class SiswaRankTierTest extends TestCase
 
     public function test_level_up_modal_preview_via_query_param(): void
     {
-        $user = User::create([
-            'nama' => 'Kevin Siswa',
-            'email' => 'kevin@test.com',
-            'password' => bcrypt('password'),
-            'total_poin' => 50,
-            'id_tipeuser' => 3,
-        ]);
+        $user = $this->buatSiswaDenganPoin('Kevin Siswa', 'kevin@test.com', 50);
 
         $response = $this->actingAs($user)->get(route('siswa.dashboard', ['preview_levelup' => 1]));
 
@@ -264,14 +185,7 @@ class SiswaRankTierTest extends TestCase
     {
         // Buat 5 siswa untuk menguji podium top 3 dan list siswa lainnya
         for ($i = 1; $i <= 5; $i++) {
-            User::create([
-                'nama' => "Siswa {$i}",
-                'email' => "siswa{$i}@test.com",
-                'password' => bcrypt('password'),
-                'total_poin' => $i * 100,
-                'id_tipeuser' => 3,
-                'status_akun' => 'Aktif',
-            ]);
+            $this->buatSiswaDenganPoin("Siswa {$i}", "siswa{$i}@test.com", $i * 100);
         }
 
         $siswa = User::where('email', 'siswa1@test.com')->first();

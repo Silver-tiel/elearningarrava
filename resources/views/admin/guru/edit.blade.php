@@ -25,7 +25,7 @@
     <!-- FORM CARD -->
     <div class="bg-white rounded-xl shadow-sm border border-gray-100 p-6 max-w-2xl">
 
-        <form action="{{ route('admin.guru.update', $guru->id_guru) }}" method="POST" enctype="multipart/form-data">
+        <form action="{{ route('admin.guru.update', $guru->id_pengguna) }}" method="POST" enctype="multipart/form-data">
 
             @csrf
             @method('PUT')
@@ -39,8 +39,8 @@
                 <div class="flex items-center gap-5">
                     <!-- Preview Foto -->
                     <div class="relative w-24 h-24 rounded-2xl bg-slate-100 border-2 border-dashed border-slate-300 flex items-center justify-center overflow-hidden shrink-0 shadow-inner group">
-                        @if($guru->foto_url)
-                            <img id="preview-foto" src="{{ $guru->foto_url }}" alt="{{ $guru->nama }}" class="w-full h-full object-cover">
+                        @if($guru->foto_profil_url)
+                            <img id="preview-foto" src="{{ $guru->foto_profil_url }}" alt="{{ $guru->nama_pengguna }}" class="w-full h-full object-cover">
                             <div id="placeholder-foto" class="hidden flex-col items-center justify-center text-slate-400 text-xs text-center p-2">
                                 <svg class="w-8 h-8 mb-1 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"/>
@@ -51,7 +51,7 @@
                             <img id="preview-foto" src="" alt="Preview Foto" class="w-full h-full object-cover hidden">
                             <div id="placeholder-foto" class="flex flex-col items-center justify-center text-slate-400 text-xs text-center p-2">
                                 <span class="text-2xl font-bold text-indigo-500 mb-0.5">
-                                    {{ strtoupper(substr($guru->nama ?? 'G', 0, 1)) }}
+                                    {{ strtoupper(substr($guru->nama_pengguna ?? 'G', 0, 1)) }}
                                 </span>
                                 <span class="text-[10px]">Pilih Foto</span>
                             </div>
@@ -93,7 +93,7 @@
                     type="text"
                     name="nama"
                     id="nama"
-                    value="{{ old('nama', $guru->nama) }}"
+                    value="{{ old('nama', $guru->nama_pengguna) }}"
                     placeholder="Masukkan nama guru"
                     class="w-full px-4 py-2.5 border border-gray-300
                            rounded-lg focus:outline-none
@@ -149,7 +149,7 @@
                     type="text"
                     name="no_telepon"
                     id="no_telepon"
-                    value="{{ old('no_telepon', $guru->no_telepon) }}"
+                    value="{{ old('no_telepon', $guru->nomor_hp) }}"
                     placeholder="Masukkan nomor telepon"
                     maxlength="13"
                     oninput="this.value=this.value.replace(/[^0-9]/g,'')"
@@ -185,7 +185,7 @@
                     type="email"
                     name="email"
                     id="email"
-                    value="{{ old('email', $guru->user?->email) }}"
+                    value="{{ old('email', $guru->email) }}"
                     placeholder="contoh: guru@arrava.id"
                     class="w-full px-4 py-2.5 border border-gray-300
                            rounded-lg focus:outline-none

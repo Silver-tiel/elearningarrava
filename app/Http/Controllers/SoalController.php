@@ -2,81 +2,98 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\Soal;
-use App\Models\Quiz;
-use App\Models\Jenjang;
 use App\Models\Mapel;
-use App\Models\JenisSoal;
+use App\Models\MasterReferensi;
+use App\Models\Quiz;
+use App\Models\Soal;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
-// Controller khusus untuk mengelola soal quiz per jenjang.
+// Controller khusus untuk mengelola soal quiz & bank soal per jenjang.
 class SoalController extends Controller
 {
-    // Membangun query soal terfilter untuk index dan ekspor CSV.
+    private function resolveJenisSoalKode(?string $raw): string
+    {
+        $val = strtoupper(trim((string) $raw));
+        if (in_array($val, [MasterReferensi::SOAL_PG, MasterReferensi::SOAL_ESAI, MasterReferensi::SOAL_BS], true)) {
+            return $val;
+        }
+
+        $lower = strtolower(trim((string) $raw));
+        if (in_array($lower, ['2', 'isian', 'isian_singkat', 'essay', 'esai'], true) || str_contains($lower, 'esai') || str_contains($lower, 'isian')) {
+            return MasterReferensi::SOAL_ESAI;
+        }
+        if (in_array($lower, ['3', 'benar_salah', 'true_false', 'tf'], true) || str_contains($lower, 'benar')) {
+            return MasterReferensi::SOAL_BS;
+        }
+
+        return MasterReferensi::SOAL_PG;
+    }
+
     private function buildFilteredQuery(Request $request)
     {
         $sumber = $request->query('sumber', 'all');
-        $mapelId = $request->query('mapel_id');
-        $jenjangId = $request->query('jenjang_id');
-        $jenisSoal = $request->query('jenis_soal', 'all');
+        $kodeMapel = $request->query('kode_mapel') ?? $request->query('mapel_id');
+        $kodeJenjang = $request->query('kode_jenjang') ?? $request->query('jenjang_id');
+        $jenisSoal = $request->query('kode_jenis_soal') ?? $request->query('jenis_soal', 'all');
         $tingkat = $request->query('tingkat_soal', 'all');
         $kategoriBank = $request->query('kategori_bank', 'all');
         $statusPakai = $request->query('status_pakai', 'all');
         $search = trim((string) $request->query('q', ''));
         $hasKategoriCol = Schema::hasColumn('soal', 'kategori_bank');
-        $hasParentCol = Schema::hasColumn('soal', 'parent_soal_id');
+        $hasParentCol = Schema::hasColumn('soal', 'kode_soal_induk');
 
         return Soal::query()
+            ->whereNull('kode_modul')
             ->with(['quiz.tipeQuiz', 'jenjang', 'jenisSoal', 'mapel', 'penulis', 'pilihanSoal'])
             ->when($hasParentCol, fn($q) => $q->withCount('clonedSoal'))
             ->when(auth()->user() && auth()->user()->isGuru(), function ($q) {
                 $q->where(function ($sub) {
-                    $sub->whereNull('id_quiz')
+                    $sub->whereNull('kode_kuis')
                         ->orWhere('id_penulis', auth()->id())
                         ->orWhereHas('quiz', fn($k) => $k->where('id_pembuat', auth()->id()));
                 });
             })
-            ->when($sumber === 'bank', fn($q) => $q->whereNull('id_quiz'))
-            ->when($sumber === 'quiz', fn($q) => $q->whereNotNull('id_quiz'))
-            ->when($hasKategoriCol && in_array($kategoriBank, ['umum', 'ujian'], true), function ($q) use ($kategoriBank) {
-                if ($kategoriBank === 'ujian') {
-                    $q->where('kategori_bank', 'ujian');
-                } else {
+            ->when($sumber === 'bank', fn($q) => $q->whereNull('kode_kuis'))
+            ->when($sumber === 'quiz', fn($q) => $q->whereNotNull('kode_kuis'))
+            ->when($hasKategoriCol && in_array($kategoriBank, ['umum', 'ujian', 'dungeon'], true), function ($q) use ($kategoriBank) {
+                if ($kategoriBank === 'umum') {
                     $q->where(function ($sub) {
                         $sub->whereNull('kategori_bank')->orWhere('kategori_bank', 'umum');
                     });
+                } else {
+                    $q->where('kategori_bank', $kategoriBank);
                 }
             })
-            ->when($hasParentCol && $statusPakai === 'unused', fn($q) => $q->whereNull('id_quiz')->doesntHave('clonedSoal'))
-            ->when($hasParentCol && $statusPakai === 'used', fn($q) => $q->whereNull('id_quiz')->has('clonedSoal'))
-            ->when(!empty($mapelId) && $mapelId !== 'all', fn($q) => $q->where('id_mapel', $mapelId))
-            ->when(!empty($jenjangId) && $jenjangId !== 'all', fn($q) => $q->where('id_jenjang', $jenjangId))
+            ->when($hasParentCol && $statusPakai === 'unused', fn($q) => $q->whereNull('kode_kuis')->doesntHave('clonedSoal'))
+            ->when($hasParentCol && $statusPakai === 'used', fn($q) => $q->whereNull('kode_kuis')->has('clonedSoal'))
+            ->when(!empty($kodeMapel) && $kodeMapel !== 'all', fn($q) => $q->where('kode_mapel', $kodeMapel))
+            ->when(!empty($kodeJenjang) && $kodeJenjang !== 'all', fn($q) => $q->where('kode_jenjang', $kodeJenjang))
             ->when(!empty($tingkat) && $tingkat !== 'all', fn($q) => $q->where('tingkat_soal', $tingkat))
             ->when(!empty($jenisSoal) && $jenisSoal !== 'all', function ($q) use ($jenisSoal) {
-                if ($jenisSoal === 'pilihan_ganda' || $jenisSoal === '1') {
-                    $q->where('id_jenis_soal', 1);
-                } elseif ($jenisSoal === 'isian' || $jenisSoal === '2') {
-                    $q->where('id_jenis_soal', 2);
-                } elseif ($jenisSoal === 'benar_salah' || $jenisSoal === '3') {
-                    $q->where('id_jenis_soal', 3);
-                } elseif ($jenisSoal === 'bergambar') {
+                $lower = strtolower((string) $jenisSoal);
+                if ($lower === 'bergambar') {
                     $q->whereNotNull('foto_soal')->where('foto_soal', '!=', '');
+                } else {
+                    $q->where('kode_jenis_soal', $this->resolveJenisSoalKode((string) $jenisSoal));
                 }
             })
             ->when($search !== '', function ($q) use ($search) {
                 $lowerSearch = mb_strtolower($search);
                 $q->where(function ($sub) use ($lowerSearch) {
-                    $sub->whereRaw('LOWER(pertanyaan) LIKE ?', ["%{$lowerSearch}%"])
+                    $sub->whereRaw('LOWER(teks_pertanyaan) LIKE ?', ["%{$lowerSearch}%"])
                         ->orWhereRaw('LOWER(kode_soal) LIKE ?', ["%{$lowerSearch}%"])
                         ->orWhereRaw('LOWER(jawaban_benar) LIKE ?', ["%{$lowerSearch}%"]);
                 });
             })
-            ->latest('id_soal');
+            ->orderByDesc('created_at')
+            ->orderByDesc('kode_soal');
     }
 
     // Menampilkan daftar soal yang ada di sistem (Bank Soal & Kuis).
@@ -91,32 +108,30 @@ class SoalController extends Controller
         $totalFiltered = (clone $query)->count();
         $soals = $query->paginate(24)->withQueryString();
 
-        // Statistik ringkas Bank Soal (KPI Strip)
         $hasKategoriCol = Schema::hasColumn('soal', 'kategori_bank');
-        $hasParentCol = Schema::hasColumn('soal', 'parent_soal_id');
+        $hasParentCol = Schema::hasColumn('soal', 'kode_soal_induk');
+        $bankBase = Soal::whereNull('kode_kuis')->whereNull('kode_modul');
         $bankStats = [
-            'total_bank' => Soal::whereNull('id_quiz')->count(),
-            'khusus_ujian' => $hasKategoriCol ? Soal::whereNull('id_quiz')->where('kategori_bank', 'ujian')->count() : 0,
-            'belum_dipakai' => $hasParentCol ? Soal::whereNull('id_quiz')->doesntHave('clonedSoal')->count() : 0,
-            'mudah' => Soal::whereNull('id_quiz')->where('tingkat_soal', 'mudah')->count(),
-            'sedang' => Soal::whereNull('id_quiz')->where(function ($q) {
+            'total_bank' => (clone $bankBase)->count(),
+            'khusus_ujian' => $hasKategoriCol ? (clone $bankBase)->where('kategori_bank', 'ujian')->count() : 0,
+            'belum_dipakai' => $hasParentCol ? (clone $bankBase)->doesntHave('clonedSoal')->count() : 0,
+            'mudah' => (clone $bankBase)->where('tingkat_soal', 'mudah')->count(),
+            'sedang' => (clone $bankBase)->where(function ($q) {
                 $q->where('tingkat_soal', 'sedang')->orWhereNull('tingkat_soal')->orWhere('tingkat_soal', '');
             })->count(),
-            'sulit' => Soal::whereNull('id_quiz')->where('tingkat_soal', 'sulit')->count(),
+            'sulit' => (clone $bankBase)->where('tingkat_soal', 'sulit')->count(),
         ];
 
         $mapelList = Schema::hasTable('mapel') ? Mapel::orderBy('nama_mapel')->get() : collect();
-        $jenjangList = Jenjang::orderBy('id_jenjang')->get();
+        $jenjangList = MasterReferensi::jenjang()->get();
         $quizList = Quiz::with('tipeQuiz')
             ->when(auth()->user() && auth()->user()->isGuru(), function ($q) {
                 $q->where(function ($sub) {
                     $sub->where('id_pembuat', auth()->id())
-                        ->orWhere(function ($d) {
-                            $d->whereHas('tipeQuiz', fn($t) => $t->whereRaw("LOWER(COALESCE(nama_tipe, '')) = 'dungeon'"));
-                        });
+                        ->orWhere('kode_tipe_kuis', MasterReferensi::KUIS_DUNGEON);
                 });
             })
-            ->orderBy('judul')
+            ->orderBy('judul_kuis')
             ->get();
 
         return view('admin.soal.index', compact('soals', 'mapelList', 'jenjangList', 'quizList', 'totalFiltered', 'bankStats'));
@@ -129,21 +144,19 @@ class SoalController extends Controller
             Gate::authorize('create', Soal::class);
         }
 
-        $jenjangList = Jenjang::orderBy('id_jenjang')->get();
+        $jenjangList = MasterReferensi::jenjang()->get();
         $mapelList = Schema::hasTable('mapel') ? Mapel::orderBy('nama_mapel')->get() : collect();
-        $jenisSoalList = Schema::hasTable('jenis_soal') ? JenisSoal::orderBy('id_jenis_soal')->get() : collect();
-        $selectedQuizId = $request->query('id_quiz') ?? old('id_quiz');
+        $jenisSoalList = MasterReferensi::jenisSoal()->get();
+        $selectedQuizId = $request->query('kode_kuis') ?? $request->query('id_quiz') ?? old('kode_kuis') ?? old('id_quiz');
         $selectedQuiz = $selectedQuizId ? Quiz::with('tipeQuiz')->find($selectedQuizId) : null;
         $quizList = Quiz::with('tipeQuiz')
             ->when(auth()->user() && auth()->user()->isGuru(), function ($q) {
                 $q->where(function ($sub) {
                     $sub->where('id_pembuat', auth()->id())
-                        ->orWhere(function ($d) {
-                            $d->whereHas('tipeQuiz', fn($t) => $t->whereRaw("LOWER(COALESCE(nama_tipe, '')) = 'dungeon'"));
-                        });
+                        ->orWhere('kode_tipe_kuis', MasterReferensi::KUIS_DUNGEON);
                 });
             })
-            ->orderBy('judul')
+            ->orderBy('judul_kuis')
             ->get();
 
         return view('admin.soal.create', compact('jenjangList', 'mapelList', 'jenisSoalList', 'selectedQuiz', 'selectedQuizId', 'quizList'));
@@ -156,17 +169,15 @@ class SoalController extends Controller
             Gate::authorize('create', Soal::class);
         }
 
-        // Jika request dikirim dari builder Kahoot-style (soal array)
         if ($request->has('soal') && is_array($request->soal)) {
             return $this->storeBatchFromBuilder($request);
         }
 
         $questionData = $this->validateQuestionData($request);
 
-        // Guru hanya boleh menambah soal ke quiz miliknya atau ke kuis Dungeon.
-        if (auth()->check() && !empty($questionData['soal']['id_quiz'])) {
+        if (auth()->check() && !empty($questionData['soal']['kode_kuis'])) {
             /** @var Quiz|null $quizTujuan */
-            $quizTujuan = Quiz::find($questionData['soal']['id_quiz']);
+            $quizTujuan = Quiz::find($questionData['soal']['kode_kuis']);
             if ($quizTujuan instanceof Quiz) {
                 if ($quizTujuan->isDungeon()) {
                     Gate::authorize('addSoal', $quizTujuan);
@@ -188,7 +199,6 @@ class SoalController extends Controller
 
         if ($request->hasFile('foto_soal')) {
             $foto = $request->file('foto_soal');
-
             if (!$foto->isValid()) {
                 return back()->withInput()->withErrors([
                     'foto_soal' => 'File foto soal tidak valid atau rusak.',
@@ -196,7 +206,6 @@ class SoalController extends Controller
             }
 
             $pathFoto = $foto->store('soal/foto', 'public');
-
             if (!$pathFoto) {
                 return back()->withInput()->withErrors([
                     'foto_soal' => 'Gagal mengunggah foto soal. Silakan coba lagi.',
@@ -209,8 +218,8 @@ class SoalController extends Controller
             if (auth()->check() && Schema::hasColumn('soal', 'id_penulis')) {
                 $extraData['id_penulis'] = auth()->id();
             }
-            if (Schema::hasColumn('soal', 'aktif')) {
-                $extraData['aktif'] = true;
+            if (Schema::hasColumn('soal', 'status_aktif')) {
+                $extraData['status_aktif'] = true;
             }
 
             $payload = $questionData['soal'] + $extraData;
@@ -231,23 +240,21 @@ class SoalController extends Controller
     // Menampilkan form untuk mengedit soal.
     public function edit($id)
     {
-        $soal = Soal::with(['pilihanSoal', 'quiz.tipeQuiz', 'mapel', 'jenjang'])->where('id_soal', $id)->orWhere('kode_soal', $id)->firstOrFail();
+        $soal = Soal::with(['pilihanSoal', 'quiz.tipeQuiz', 'mapel', 'jenjang'])->where('kode_soal', $id)->firstOrFail();
         if (auth()->check()) {
             Gate::authorize('update', $soal);
         }
-        $jenjangList = Jenjang::orderBy('id_jenjang')->get();
+        $jenjangList = MasterReferensi::jenjang()->get();
         $mapelList = Schema::hasTable('mapel') ? Mapel::orderBy('nama_mapel')->get() : collect();
-        $jenisSoalList = Schema::hasTable('jenis_soal') ? JenisSoal::orderBy('id_jenis_soal')->get() : collect();
+        $jenisSoalList = MasterReferensi::jenisSoal()->get();
         $quizList = Quiz::with('tipeQuiz')
             ->when(auth()->user() && auth()->user()->isGuru(), function ($q) {
                 $q->where(function ($sub) {
                     $sub->where('id_pembuat', auth()->id())
-                        ->orWhere(function ($d) {
-                            $d->whereHas('tipeQuiz', fn($t) => $t->whereRaw("LOWER(COALESCE(nama_tipe, '')) = 'dungeon'"));
-                        });
+                        ->orWhere('kode_tipe_kuis', MasterReferensi::KUIS_DUNGEON);
                 });
             })
-            ->orderBy('judul')
+            ->orderBy('judul_kuis')
             ->get();
 
         return view('admin.soal.edit', compact('soal', 'jenjangList', 'mapelList', 'jenisSoalList', 'quizList'));
@@ -256,11 +263,11 @@ class SoalController extends Controller
     // Memperbarui soal di database.
     public function update(Request $request, $id)
     {
-        $soal = Soal::where('id_soal', $id)->orWhere('kode_soal', $id)->firstOrFail();
+        $soal = Soal::where('kode_soal', $id)->firstOrFail();
         if (auth()->check()) {
             Gate::authorize('update', $soal);
         }
-        $questionData = $this->validateQuestionData($request, $soal->id_soal);
+        $questionData = $this->validateQuestionData($request, $soal->kode_soal);
 
         $request->validate([
             'foto_soal' => 'nullable|image|mimes:jpeg,png,jpg,webp|max:2048',
@@ -283,7 +290,6 @@ class SoalController extends Controller
                 ]);
             }
 
-            // Cegah upload ulang gambar yang sama persis pada soal ini
             if ($fotoLama && Storage::disk('public')->exists($fotoLama)) {
                 $fotoLamaPath = Storage::disk('public')->path($fotoLama);
                 if (file_exists($fotoLamaPath) && md5_file($foto->getRealPath()) === md5_file($fotoLamaPath)) {
@@ -294,7 +300,6 @@ class SoalController extends Controller
             }
 
             $pathFoto = $foto->store('soal/foto', 'public');
-
             if (!$pathFoto) {
                 return back()->withInput()->withErrors([
                     'foto_soal' => 'Gagal mengunggah foto soal. Silakan coba lagi.',
@@ -314,14 +319,13 @@ class SoalController extends Controller
             $soal->update($updatePayload);
             $this->syncChoices($soal, $questionData['pilihan']);
 
-            // Opsional: sinkronkan perbaikan ke salinan soal di kuis jika diminta
-            if ($request->boolean('sync_clones') && Schema::hasColumn('soal', 'parent_soal_id')) {
-                $clones = Soal::where('parent_soal_id', $soal->id_soal)->get();
+            if ($request->boolean('sync_clones') && Schema::hasColumn('soal', 'kode_soal_induk')) {
+                $clones = Soal::where('kode_soal_induk', $soal->kode_soal)->get();
                 foreach ($clones as $clone) {
                     $clone->update([
-                        'pertanyaan' => $updatePayload['pertanyaan'],
+                        'teks_pertanyaan' => $updatePayload['teks_pertanyaan'],
                         'jawaban_benar' => $updatePayload['jawaban_benar'],
-                        'poin' => $updatePayload['poin'],
+                        'poin_soal' => $updatePayload['poin_soal'],
                         'durasi_detik' => $updatePayload['durasi_detik'],
                         'foto_soal' => $pathFoto,
                     ]);
@@ -342,36 +346,43 @@ class SoalController extends Controller
 
     private function storeBatchFromBuilder(Request $request)
     {
+        $request->merge([
+            'kode_mapel' => $request->input('kode_mapel') ?? $request->input('id_mapel'),
+            'kode_jenjang' => $request->input('kode_jenjang') ?? $request->input('id_jenjang'),
+        ]);
+
         $request->validate([
-            'id_mapel' => 'required|integer|exists:mapel,id_mapel',
-            'id_jenjang' => 'required|integer|exists:jenjang,id_jenjang',
+            'kode_mapel' => 'required|string|exists:mapel,kode_mapel',
+            'kode_jenjang' => ['required', 'string', Rule::exists('master_referensi', 'kode_referensi')->where('grup_referensi', 'jenjang')],
             'soal' => 'required|array|min:1',
-            'soal.*.pertanyaan' => 'required|string',
             'soal_foto' => 'nullable|array',
             'soal_foto.*' => 'nullable|image|mimes:jpeg,png,jpg,webp|max:2048',
         ], [
-            'id_mapel.required' => 'Mata pelajaran wajib dipilih untuk soal Bank Soal.',
+            'kode_mapel.required' => 'Mata pelajaran wajib dipilih untuk soal Bank Soal.',
             'soal.required' => 'Minimal ada satu soal yang ditambahkan.',
-            'soal.*.pertanyaan.required' => 'Teks pertanyaan wajib diisi untuk setiap soal.',
             'soal_foto.*.image' => 'File foto soal harus berupa gambar.',
             'soal_foto.*.mimes' => 'Format foto harus JPEG, PNG, JPG, atau WEBP.',
             'soal_foto.*.max' => 'Ukuran foto maksimal 2MB.',
         ]);
 
-        $idMapel = (int) $request->id_mapel;
-        $idJenjang = $request->filled('id_jenjang') ? (int) $request->id_jenjang : null;
+        $kodeMapel = (string) $request->kode_mapel;
+        $kodeJenjang = $request->filled('kode_jenjang') ? (string) $request->kode_jenjang : null;
         $createdCount = 0;
 
-        DB::transaction(function () use ($request, $idMapel, $idJenjang, &$createdCount) {
+        DB::transaction(function () use ($request, $kodeMapel, $kodeJenjang, &$createdCount) {
             foreach ($request->soal as $idx => $sData) {
-                $pertanyaan = trim((string) ($sData['pertanyaan'] ?? ''));
-                if ($pertanyaan === '') continue;
+                $pertanyaan = trim((string) ($sData['teks_pertanyaan'] ?? $sData['pertanyaan'] ?? ''));
+                if ($pertanyaan === '') {
+                    throw ValidationException::withMessages([
+                        'soal' => 'Teks pertanyaan wajib diisi untuk setiap soal.',
+                    ]);
+                }
 
-                // Anti-duplikasi di Bank Soal per mata pelajaran
                 $pertanyaanLower = mb_strtolower($pertanyaan);
-                $exists = Soal::whereNull('id_quiz')
-                    ->where('id_mapel', $idMapel)
-                    ->whereRaw('LOWER(TRIM(pertanyaan)) = ?', [$pertanyaanLower])
+                $exists = Soal::whereNull('kode_kuis')
+                    ->whereNull('kode_modul')
+                    ->where('kode_mapel', $kodeMapel)
+                    ->whereRaw('LOWER(TRIM(teks_pertanyaan)) = ?', [$pertanyaanLower])
                     ->exists();
 
                 if ($exists) {
@@ -380,14 +391,13 @@ class SoalController extends Controller
                     ]);
                 }
 
-                $rawJenis = $sData['jenis_soal'] ?? 'kuis';
-                $idJenis = ($rawJenis === 'true_false' || $rawJenis === '3') ? 3 : (($rawJenis === 'isian_singkat' || $rawJenis === '2') ? 2 : 1);
+                $rawJenis = (string) ($sData['kode_jenis_soal'] ?? $sData['jenis_soal'] ?? 'kuis');
+                $kodeJenis = $this->resolveJenisSoalKode($rawJenis);
                 $tingkat = $sData['tingkat_soal'] ?? 'sedang';
                 if (!in_array($tingkat, ['mudah', 'sedang', 'sulit'], true)) {
                     $tingkat = 'sedang';
                 }
 
-                // Handle file foto
                 $pathFoto = null;
                 if ($request->hasFile("soal_foto.{$idx}")) {
                     $foto = $request->file("soal_foto.{$idx}");
@@ -403,25 +413,25 @@ class SoalController extends Controller
 
                 $jawabanBenar = null;
                 $choices = [];
-                if ($idJenis === 2) {
-                    $jawabanBenar = trim((string) ($sData['jawaban_singkat'] ?? ''));
+                if ($kodeJenis === MasterReferensi::SOAL_ESAI) {
+                    $jawabanBenar = trim((string) ($sData['jawaban_singkat'] ?? $sData['jawaban_benar'] ?? ''));
                     if ($jawabanBenar === '') {
                         throw ValidationException::withMessages([
-                            'soal' => "Soal no. " . ($idx + 1) . ": Kunci jawaban isian singkat wajib diisi.",
+                            'soal' => 'Soal no. ' . ($idx + 1) . ': Kunci jawaban isian singkat wajib diisi.',
                         ]);
                     }
-                } elseif ($idJenis === 1) {
+                } elseif ($kodeJenis === MasterReferensi::SOAL_PG) {
                     $pilData = $sData['pilihan'] ?? [];
                     foreach (['A', 'B', 'C', 'D'] as $pIdx => $lbl) {
                         $pItem = $pilData[$pIdx] ?? null;
                         $teks = trim((string) ($pItem['teks_pilihan'] ?? ($pItem['teks'] ?? '')));
-                        $isCorrect = !empty($pItem['is_correct']) ? 1 : 0;
+                        $isCorrect = !empty($pItem['status_benar']) || !empty($pItem['is_correct']) ? 1 : 0;
                         $tetapDiBawah = !empty($pItem['tetap_di_bawah']) ? 1 : 0;
                         if ($teks !== '') {
                             $choices[] = [
-                                'label' => $lbl,
+                                'label_pilihan' => $lbl,
                                 'teks_pilihan' => $teks,
-                                'is_correct' => $isCorrect,
+                                'status_benar' => $isCorrect,
                                 'tetap_di_bawah' => $tetapDiBawah,
                             ];
                             if ($isCorrect) {
@@ -431,44 +441,45 @@ class SoalController extends Controller
                     }
                     if (count($choices) < 2) {
                         throw ValidationException::withMessages([
-                            'soal' => "Soal no. " . ($idx + 1) . ": Pilihan ganda wajib memiliki minimal 2 opsi terisi.",
+                            'soal' => 'Soal no. ' . ($idx + 1) . ': Pilihan ganda wajib memiliki minimal 2 opsi terisi.',
                         ]);
                     }
                     if (empty($jawabanBenar)) {
-                        $choices[0]['is_correct'] = 1;
-                        $jawabanBenar = $choices[0]['label'];
+                        $choices[0]['status_benar'] = 1;
+                        $jawabanBenar = $choices[0]['label_pilihan'];
                     }
-                } elseif ($idJenis === 3) {
+                } elseif ($kodeJenis === MasterReferensi::SOAL_BS) {
                     $pilData = $sData['pilihan'] ?? [];
-                    $correctA = !empty($pilData[0]['is_correct']) ? 1 : 0;
-                    $correctB = !empty($pilData[1]['is_correct']) ? 1 : 0;
+                    $correctA = (!empty($pilData[0]['status_benar']) || !empty($pilData[0]['is_correct'])) ? 1 : 0;
+                    $correctB = (!empty($pilData[1]['status_benar']) || !empty($pilData[1]['is_correct'])) ? 1 : 0;
                     if (!$correctA && !$correctB) {
                         $correctA = 1;
                     }
                     $jawabanBenar = $correctA ? 'A' : 'B';
                     $choices = [
-                        ['label' => 'A', 'teks_pilihan' => 'Benar', 'is_correct' => $correctA, 'tetap_di_bawah' => 0],
-                        ['label' => 'B', 'teks_pilihan' => 'Salah', 'is_correct' => $correctB, 'tetap_di_bawah' => 0],
+                        ['label_pilihan' => 'A', 'teks_pilihan' => 'Benar', 'status_benar' => $correctA, 'tetap_di_bawah' => 0],
+                        ['label_pilihan' => 'B', 'teks_pilihan' => 'Salah', 'status_benar' => $correctB, 'tetap_di_bawah' => 0],
                     ];
                 }
 
-                $kategoriBank = in_array($sData['kategori_bank'] ?? $request->input('kategori_bank'), ['umum', 'ujian'], true)
+                $kategoriBank = in_array($sData['kategori_bank'] ?? $request->input('kategori_bank'), ['umum', 'ujian', 'dungeon'], true)
                     ? ($sData['kategori_bank'] ?? $request->input('kategori_bank'))
                     : 'umum';
 
                 $payload = [
-                    'id_quiz' => null,
-                    'id_mapel' => $idMapel,
-                    'id_jenjang' => $idJenjang,
-                    'id_jenis_soal' => $idJenis,
+                    'kode_kuis' => null,
+                    'kode_modul' => null,
+                    'kode_mapel' => $kodeMapel,
+                    'kode_jenjang' => $kodeJenjang,
+                    'kode_jenis_soal' => $kodeJenis,
                     'tingkat_soal' => $tingkat,
-                    'pertanyaan' => $pertanyaan,
-                    'poin' => (int) ($sData['poin'] ?? 10),
+                    'teks_pertanyaan' => $pertanyaan,
+                    'poin_soal' => (int) ($sData['poin_soal'] ?? $sData['poin'] ?? 10),
                     'durasi_detik' => (int) ($sData['durasi_detik'] ?? 20),
                     'jawaban_benar' => $jawabanBenar,
                     'foto_soal' => $pathFoto,
                     'id_penulis' => auth()->id(),
-                    'aktif' => true,
+                    'status_aktif' => true,
                 ];
                 if (Schema::hasColumn('soal', 'kategori_bank')) {
                     $payload['kategori_bank'] = $kategoriBank;
@@ -483,106 +494,118 @@ class SoalController extends Controller
         return redirect()->route('admin.soal')->with('success', "{$createdCount} soal berhasil ditambahkan ke Bank Soal.");
     }
 
-    private function validateQuestionData(Request $request, $ignoreSoalId = null): array
+    private function validateQuestionData(Request $request, ?string $ignoreKodeSoal = null): array
     {
+        $rawQuiz = $request->input('kode_kuis') ?? $request->input('id_quiz');
+        $rawMapel = $request->input('kode_mapel') ?? $request->input('id_mapel');
+        $rawJenjang = $request->input('kode_jenjang') ?? $request->input('id_jenjang');
+        $rawJenis = $request->input('kode_jenis_soal') ?? $request->input('id_jenis_soal');
+        $rawPertanyaan = $request->input('teks_pertanyaan') ?? $request->input('pertanyaan');
+        $rawPoin = $request->input('poin_soal') ?? $request->input('poin');
+
+        $request->merge([
+            'kode_kuis' => $rawQuiz ?: null,
+            'kode_mapel' => $rawMapel ?: null,
+            'kode_jenjang' => $rawJenjang ?: null,
+            'kode_jenis_soal' => $rawJenis ? $this->resolveJenisSoalKode((string) $rawJenis) : null,
+            'teks_pertanyaan' => $rawPertanyaan,
+            'poin_soal' => $rawPoin,
+        ]);
+
         /** @var Quiz|null $quiz */
-        $quiz = $request->filled('id_quiz') ? Quiz::find($request->id_quiz) : null;
+        $quiz = $request->filled('kode_kuis') ? Quiz::find($request->kode_kuis) : null;
         $isDungeon = ($quiz instanceof Quiz) && $quiz->isDungeon();
 
         $rules = [
-            'id_quiz' => 'nullable|integer|exists:quiz,id_quiz',
-            'id_mapel' => 'nullable|integer|exists:mapel,id_mapel',
-            'id_jenjang' => 'required|integer|exists:jenjang,id_jenjang',
-            'id_jenis_soal' => 'required|integer|exists:jenis_soal,id_jenis_soal',
-            'kategori_bank' => 'nullable|in:umum,ujian',
-            'pertanyaan' => 'required|string|max:10000',
+            'kode_kuis' => 'nullable|string|exists:kuis,kode_kuis',
+            'kode_mapel' => 'nullable|string|exists:mapel,kode_mapel',
+            'kode_jenjang' => ['required', 'string', Rule::exists('master_referensi', 'kode_referensi')->where('grup_referensi', 'jenjang')],
+            'kode_jenis_soal' => ['required', 'string', Rule::exists('master_referensi', 'kode_referensi')->where('grup_referensi', 'jenis_soal')],
+            'kategori_bank' => 'nullable|in:umum,ujian,dungeon',
+            'teks_pertanyaan' => 'required|string|max:10000',
             'jawaban_benar' => 'nullable|string|max:2000',
-            'poin' => 'nullable|integer|min:0',
+            'poin_soal' => 'nullable|integer|min:0',
             'durasi_detik' => 'nullable|integer|min:1',
             'correct_choice' => 'nullable|in:A,B,C,D',
             'pilihan' => 'nullable|array',
-            'pilihan.*.label' => 'required|in:A,B,C,D',
             'pilihan.*.teks_pilihan' => 'nullable|string|max:1000',
             'pilihan.*.tetap_di_bawah' => 'nullable|boolean',
         ];
 
-        if ($isDungeon) {
-            $rules['tingkat_soal'] = 'required|in:mudah,sedang,sulit';
-        } else {
-            $rules['tingkat_soal'] = 'nullable|in:mudah,sedang,sulit';
-        }
+        $rules['tingkat_soal'] = $isDungeon
+            ? 'required|in:mudah,sedang,sulit'
+            : 'nullable|in:mudah,sedang,sulit';
 
         $validated = $request->validate($rules, [
             'tingkat_soal.required' => 'Tingkat soal (Mudah, Sedang, Sulit) wajib dipilih untuk kuis Dungeon.',
             'tingkat_soal.in' => 'Tingkat soal harus berupa: mudah, sedang, atau sulit.',
         ]);
 
-        $idQuiz = !empty($validated['id_quiz']) ? (int) $validated['id_quiz'] : null;
-        $idMapel = !empty($validated['id_mapel']) ? (int) $validated['id_mapel'] : ($quiz ? $quiz->id_mapel : null);
+        $kodeKuis = !empty($validated['kode_kuis']) ? (string) $validated['kode_kuis'] : null;
+        $kodeMapel = !empty($validated['kode_mapel']) ? (string) $validated['kode_mapel'] : ($quiz ? $quiz->kode_mapel : null);
 
-        if (!$idQuiz && !$idMapel) {
+        if (!$kodeKuis && !$kodeMapel) {
             throw ValidationException::withMessages([
-                'id_mapel' => 'Mata pelajaran wajib dipilih untuk soal Bank Soal.',
+                'kode_mapel' => 'Mata pelajaran wajib dipilih untuk soal Bank Soal.',
             ]);
         }
 
-        $type = (int) $validated['id_jenis_soal'];
+        $kodeJenis = (string) $validated['kode_jenis_soal'];
         $tingkatSoal = $validated['tingkat_soal'] ?? 'sedang';
 
-        // Validasi: Soal Benar/Salah hanya boleh di tingkat Mudah untuk kuis Dungeon
-        if ($isDungeon && $type === 3 && $tingkatSoal !== 'mudah') {
+        if ($isDungeon && $kodeJenis === MasterReferensi::SOAL_BS && $tingkatSoal !== 'mudah') {
             throw ValidationException::withMessages([
-                'id_jenis_soal' => 'Soal Benar/Salah hanya boleh dibuat pada tingkat Mudah di kuis Dungeon.',
+                'kode_jenis_soal' => 'Soal Benar/Salah hanya boleh dibuat pada tingkat Mudah di kuis Dungeon.',
             ]);
         }
 
-        $normalizedInput = Soal::normalizeQuestionText($validated['pertanyaan']);
-        $pertanyaanLower = mb_strtolower(trim($validated['pertanyaan']));
+        $normalizedInput = Soal::normalizeQuestionText($validated['teks_pertanyaan']);
+        $pertanyaanLower = mb_strtolower(trim($validated['teks_pertanyaan']));
 
-        $scopeQuery = $idQuiz
-            ? Soal::where('id_quiz', $idQuiz)
-            : Soal::whereNull('id_quiz')->where('id_mapel', $idMapel);
+        $scopeQuery = $kodeKuis
+            ? Soal::where('kode_kuis', $kodeKuis)
+            : Soal::whereNull('kode_kuis')->whereNull('kode_modul')->where('kode_mapel', $kodeMapel);
 
-        if ($ignoreSoalId) {
-            $scopeQuery->where('id_soal', '!=', $ignoreSoalId);
+        if ($ignoreKodeSoal) {
+            $scopeQuery->where('kode_soal', '!=', $ignoreKodeSoal);
         }
 
         $isDuplicate = (clone $scopeQuery)
-            ->whereRaw('LOWER(TRIM(pertanyaan)) = ?', [$pertanyaanLower])
+            ->whereRaw('LOWER(TRIM(teks_pertanyaan)) = ?', [$pertanyaanLower])
             ->exists();
 
         if (!$isDuplicate && $normalizedInput !== '') {
-            $candidates = (clone $scopeQuery)->select(['id_soal', 'pertanyaan'])->get();
+            $candidates = (clone $scopeQuery)->select(['kode_soal', 'teks_pertanyaan'])->get();
             $isDuplicate = $candidates->contains(
-                fn($row) => Soal::normalizeQuestionText($row->pertanyaan) === $normalizedInput
+                fn($row) => Soal::normalizeQuestionText($row->teks_pertanyaan) === $normalizedInput
             );
         }
 
         if ($isDuplicate) {
             throw ValidationException::withMessages([
-                'pertanyaan' => $idQuiz
+                'teks_pertanyaan' => $kodeKuis
                     ? 'Pertanyaan dengan teks yang sama atau mirip sudah ada di quiz ini.'
                     : 'Pertanyaan dengan teks yang sama atau mirip sudah ada di Bank Soal untuk mata pelajaran ini.',
             ]);
         }
 
-        // Peringatan (bukan penolakan) jika soal kuis Dungeon cocok dengan soal di kuis bertipe Ujian/Evaluasi/Ulangan atau Bank Soal Ujian
-        if ($isDungeon && Schema::hasTable('quiz') && Schema::hasTable('tipequiz')) {
+        if ($isDungeon && Schema::hasTable('kuis') && Schema::hasTable('master_referensi')) {
             $crossMatch = DB::table('soal')
-                ->join('quiz', 'soal.id_quiz', '=', 'quiz.id_quiz')
-                ->join('tipequiz', 'quiz.id_tipequiz', '=', 'tipequiz.id_tipequiz')
-                ->whereRaw('LOWER(TRIM(soal.pertanyaan)) = ?', [$pertanyaanLower])
-                ->where('quiz.id_quiz', '!=', $idQuiz)
-                ->whereIn(DB::raw("LOWER(COALESCE(tipequiz.nama_tipe, ''))"), ['ulangan', 'ujian', 'evaluasi'])
-                ->select('quiz.judul', 'tipequiz.nama_tipe')
+                ->join('kuis', 'soal.kode_kuis', '=', 'kuis.kode_kuis')
+                ->join('master_referensi', 'kuis.kode_tipe_kuis', '=', 'master_referensi.kode_referensi')
+                ->whereRaw('LOWER(TRIM(soal.teks_pertanyaan)) = ?', [$pertanyaanLower])
+                ->where('kuis.kode_kuis', '!=', $kodeKuis)
+                ->whereIn(DB::raw("LOWER(COALESCE(master_referensi.nama_referensi, ''))"), ['ulangan', 'ujian', 'evaluasi'])
+                ->select('kuis.judul_kuis', 'master_referensi.nama_referensi')
                 ->first();
 
             if ($crossMatch) {
-                session()->flash('warning_dungeon', "Peringatan: Teks pertanyaan serupa dengan soal pada kuis bertipe {$crossMatch->nama_tipe} ('{$crossMatch->judul}').");
+                session()->flash('warning_dungeon', "Peringatan: Teks pertanyaan serupa dengan soal pada kuis bertipe {$crossMatch->nama_referensi} ('{$crossMatch->judul_kuis}').");
             } elseif (Schema::hasColumn('soal', 'kategori_bank')) {
-                $bankExamMatch = Soal::whereNull('id_quiz')
+                $bankExamMatch = Soal::whereNull('kode_kuis')
+                    ->whereNull('kode_modul')
                     ->where('kategori_bank', 'ujian')
-                    ->whereRaw('LOWER(TRIM(pertanyaan)) = ?', [$pertanyaanLower])
+                    ->whereRaw('LOWER(TRIM(teks_pertanyaan)) = ?', [$pertanyaanLower])
                     ->exists();
                 if ($bankExamMatch) {
                     session()->flash('warning_dungeon', 'Peringatan: Teks pertanyaan ini tercatat sebagai soal khusus Ujian di Bank Soal.');
@@ -592,14 +615,14 @@ class SoalController extends Controller
 
         $choices = [];
 
-        if ($type === 2) {
-            $answer = trim($validated['jawaban_benar'] ?? '');
+        if ($kodeJenis === MasterReferensi::SOAL_ESAI) {
+            $answer = trim((string) ($validated['jawaban_benar'] ?? ''));
             if ($answer === '') {
                 throw ValidationException::withMessages([
                     'jawaban_benar' => 'Kunci jawaban wajib diisi untuk soal essay/isian.',
                 ]);
             }
-        } elseif ($type === 3) {
+        } elseif ($kodeJenis === MasterReferensi::SOAL_BS) {
             $correctLabel = $validated['correct_choice'] ?? '';
             if (!in_array($correctLabel, ['A', 'B'], true)) {
                 throw ValidationException::withMessages([
@@ -608,8 +631,8 @@ class SoalController extends Controller
             }
 
             $choices = [
-                ['label' => 'A', 'teks_pilihan' => 'Benar', 'is_correct' => $correctLabel === 'A', 'tetap_di_bawah' => false],
-                ['label' => 'B', 'teks_pilihan' => 'Salah', 'is_correct' => $correctLabel === 'B', 'tetap_di_bawah' => false],
+                ['label_pilihan' => 'A', 'teks_pilihan' => 'Benar', 'status_benar' => $correctLabel === 'A', 'tetap_di_bawah' => false],
+                ['label_pilihan' => 'B', 'teks_pilihan' => 'Salah', 'status_benar' => $correctLabel === 'B', 'tetap_di_bawah' => false],
             ];
             $answer = $correctLabel;
         } else {
@@ -618,10 +641,10 @@ class SoalController extends Controller
             $seenTexts = [];
             $correctText = null;
 
-            foreach ($validated['pilihan'] ?? [] as $choice) {
-                $label = strtoupper(trim($choice['label']));
-                $text = trim($choice['teks_pilihan'] ?? '');
-                if ($text === '') {
+            foreach ($request->input('pilihan', []) as $choice) {
+                $label = strtoupper(trim((string) ($choice['label_pilihan'] ?? $choice['label'] ?? '')));
+                $text = trim((string) ($choice['teks_pilihan'] ?? ''));
+                if ($text === '' || !in_array($label, ['A', 'B', 'C', 'D'], true)) {
                     continue;
                 }
 
@@ -642,9 +665,9 @@ class SoalController extends Controller
 
                 $isCorrect = $label === $correctLabel;
                 $choices[] = [
-                    'label' => $label,
+                    'label_pilihan' => $label,
                     'teks_pilihan' => $text,
-                    'is_correct' => $isCorrect,
+                    'status_benar' => $isCorrect,
                     'tetap_di_bawah' => !empty($choice['tetap_di_bawah']),
                 ];
                 if ($isCorrect) {
@@ -667,14 +690,15 @@ class SoalController extends Controller
         }
 
         $soalData = [
-            'id_quiz' => $idQuiz,
-            'id_mapel' => $idMapel,
-            'id_jenjang' => $validated['id_jenjang'] ?? ($quiz ? $quiz->id_jenjang : null),
-            'id_jenis_soal' => $type,
+            'kode_kuis' => $kodeKuis,
+            'kode_modul' => null,
+            'kode_mapel' => $kodeMapel,
+            'kode_jenjang' => $validated['kode_jenjang'] ?? ($quiz ? $quiz->kode_jenjang : null),
+            'kode_jenis_soal' => $kodeJenis,
             'tingkat_soal' => $tingkatSoal,
-            'pertanyaan' => $validated['pertanyaan'],
+            'teks_pertanyaan' => $validated['teks_pertanyaan'],
             'jawaban_benar' => $answer,
-            'poin' => $validated['poin'] ?? 10,
+            'poin_soal' => $validated['poin_soal'] ?? 10,
             'durasi_detik' => $validated['durasi_detik'] ?? 20,
         ];
 
@@ -703,7 +727,7 @@ class SoalController extends Controller
     // Menghapus soal dari database.
     public function destroy($id)
     {
-        $soal = Soal::where('id_soal', $id)->orWhere('kode_soal', $id)->firstOrFail();
+        $soal = Soal::where('kode_soal', $id)->firstOrFail();
         if (auth()->check()) {
             Gate::authorize('delete', $soal);
         }
@@ -731,59 +755,63 @@ class SoalController extends Controller
             Gate::authorize('viewAny', Soal::class);
         }
 
-        $sumber = $request->query('sumber', 'all'); // 'bank', 'all', 'quiz'
-        $kategoriBank = $request->query('kategori_bank', 'all'); // 'all', 'umum', 'ujian'
+        $sumber = $request->query('sumber', 'all');
+        $kategoriBank = $request->query('kategori_bank', 'all');
         $unusedOnly = $request->boolean('unused_only');
         $forDungeon = $request->boolean('for_dungeon');
         $hasKategoriCol = Schema::hasColumn('soal', 'kategori_bank');
-        $hasParentCol = Schema::hasColumn('soal', 'parent_soal_id');
+        $hasParentCol = Schema::hasColumn('soal', 'kode_soal_induk');
 
-        // Jika sumber 'bank' tapi bank soal masih kosong di sistem, otomatis fallback ke 'all'
-        $bankCount = Soal::whereNull('id_quiz')->count();
+        $bankCount = Soal::whereNull('kode_kuis')->whereNull('kode_modul')->count();
         if ($sumber === 'bank' && $bankCount === 0) {
             $sumber = 'all';
         }
 
+        $kodeMapel = $request->query('kode_mapel') ?? $request->query('mapel_id');
+        $kodeJenjang = $request->query('kode_jenjang') ?? $request->query('jenjang_id');
+        $jenisFilter = $request->query('kode_jenis_soal') ?? $request->query('jenis_soal');
+
         $query = Soal::query()
+            ->whereNull('kode_modul')
             ->when(auth()->user() && auth()->user()->isGuru(), function ($q) {
                 $q->where(function ($sub) {
-                    $sub->whereNull('id_quiz')
+                    $sub->whereNull('kode_kuis')
                         ->orWhere('id_penulis', auth()->id())
                         ->orWhereHas('quiz', fn($k) => $k->where('id_pembuat', auth()->id()));
                 });
             })
-            ->when($sumber === 'bank', fn($q) => $q->whereNull('id_quiz'))
-            ->when($sumber === 'quiz', fn($q) => $q->whereNotNull('id_quiz'))
+            ->when($sumber === 'bank', fn($q) => $q->whereNull('kode_kuis'))
+            ->when($sumber === 'quiz', fn($q) => $q->whereNotNull('kode_kuis'))
             ->when($hasKategoriCol && $kategoriBank === 'umum', function ($q) {
                 $q->where(function ($sub) {
                     $sub->whereNull('kategori_bank')->orWhere('kategori_bank', 'umum');
                 });
             })
-            ->when($hasKategoriCol && $kategoriBank === 'ujian', fn($q) => $q->where('kategori_bank', 'ujian'))
+            ->when($hasKategoriCol && in_array($kategoriBank, ['ujian', 'dungeon'], true), fn($q) => $q->where('kategori_bank', $kategoriBank))
             ->when($forDungeon, function ($q) use ($hasKategoriCol) {
                 if ($hasKategoriCol) {
                     $q->where(function ($sub) {
                         $sub->whereNull('kategori_bank')->orWhere('kategori_bank', '!=', 'ujian');
                     });
                 }
-                if (Schema::hasTable('quiz') && Schema::hasTable('tipequiz')) {
+                if (Schema::hasTable('kuis') && Schema::hasTable('master_referensi')) {
                     $q->whereDoesntHave('quiz.tipeQuiz', function ($t) {
-                        $t->whereIn(DB::raw("LOWER(COALESCE(nama_tipe, ''))"), ['ulangan', 'ujian', 'evaluasi']);
+                        $t->whereIn(DB::raw("LOWER(COALESCE(nama_referensi, ''))"), ['ulangan', 'ujian', 'evaluasi']);
                     });
                 }
             })
             ->when($unusedOnly && $hasParentCol, fn($q) => $q->whereDoesntHave('clonedSoal'))
             ->with(['jenisSoal', 'jenjang', 'mapel', 'pilihanSoal', 'penulis', 'quiz'])
             ->when($hasParentCol, fn($q) => $q->withCount('clonedSoal'))
-            ->when($request->filled('mapel_id') && $request->mapel_id !== 'all', fn($q) => $q->where('id_mapel', $request->mapel_id))
-            ->when($request->filled('jenjang_id') && $request->jenjang_id !== 'all', function ($q) use ($request) {
-                $q->where(function ($sub) use ($request) {
-                    $sub->where('id_jenjang', $request->jenjang_id)
-                        ->orWhereNull('id_jenjang');
+            ->when(!empty($kodeMapel) && $kodeMapel !== 'all', fn($q) => $q->where('kode_mapel', $kodeMapel))
+            ->when(!empty($kodeJenjang) && $kodeJenjang !== 'all', function ($q) use ($kodeJenjang) {
+                $q->where(function ($sub) use ($kodeJenjang) {
+                    $sub->where('kode_jenjang', $kodeJenjang)
+                        ->orWhereNull('kode_jenjang');
                 });
             })
             ->when($request->filled('tingkat_soal') && $request->tingkat_soal !== 'all', function ($q) use ($request) {
-                $tingkat = strtolower(trim($request->tingkat_soal));
+                $tingkat = strtolower(trim((string) $request->tingkat_soal));
                 if ($tingkat === 'sedang') {
                     $q->where(function ($sub) {
                         $sub->where('tingkat_soal', 'sedang')
@@ -794,73 +822,74 @@ class SoalController extends Controller
                     $q->where('tingkat_soal', $tingkat);
                 }
             })
-            ->when($request->filled('jenis_soal') && $request->jenis_soal !== 'all', function ($q) use ($request) {
-                $val = $request->jenis_soal;
-                if ($val === 'pilihan_ganda' || $val === '1' || $val === 'kuis') {
-                    $q->where('id_jenis_soal', 1);
-                } elseif ($val === 'isian' || $val === '2' || $val === 'isian_singkat') {
-                    $q->where('id_jenis_soal', 2);
-                } elseif ($val === 'benar_salah' || $val === '3' || $val === 'true_false') {
-                    $q->where('id_jenis_soal', 3);
-                } elseif ($val === 'bergambar') {
+            ->when(!empty($jenisFilter) && $jenisFilter !== 'all', function ($q) use ($jenisFilter) {
+                if (strtolower((string) $jenisFilter) === 'bergambar') {
                     $q->whereNotNull('foto_soal')->where('foto_soal', '!=', '');
+                } else {
+                    $q->where('kode_jenis_soal', $this->resolveJenisSoalKode((string) $jenisFilter));
                 }
             })
             ->when($request->filled('q'), function ($q) use ($request) {
-                $search = mb_strtolower(trim($request->q));
+                $search = mb_strtolower(trim((string) $request->q));
                 $q->where(function ($sub) use ($search) {
-                    $sub->whereRaw('LOWER(pertanyaan) LIKE ?', ["%{$search}%"])
+                    $sub->whereRaw('LOWER(teks_pertanyaan) LIKE ?', ["%{$search}%"])
                         ->orWhereRaw('LOWER(kode_soal) LIKE ?', ["%{$search}%"])
                         ->orWhereRaw('LOWER(jawaban_benar) LIKE ?', ["%{$search}%"]);
                 });
             })
-            ->latest('id_soal');
+            ->orderByDesc('created_at')
+            ->orderByDesc('kode_soal');
 
         $limit = (int) $request->input('per_page', $request->input('limit', 150));
         $soals = $query->take(min($limit, 300))->get()->map(function ($s) use ($hasKategoriCol) {
             /** @var Soal $s */
-            $rawJenis = strtolower(trim((string) ($s->jenisSoal?->nama_jenis ?? '')));
-            $idJenis = (int) ($s->id_jenis_soal ?? 1);
-            $jenisSlug = ($idJenis === 3 || str_contains($rawJenis, 'benar')) ? 'true_false' : (($idJenis === 2 || str_contains($rawJenis, 'isian')) ? 'isian_singkat' : 'kuis');
+            $kodeJenis = $s->kode_jenis_soal ?? MasterReferensi::SOAL_PG;
+            $jenisSlug = $kodeJenis === MasterReferensi::SOAL_BS
+                ? 'true_false'
+                : ($kodeJenis === MasterReferensi::SOAL_ESAI ? 'isian_singkat' : 'kuis');
 
             $choices = collect(['A', 'B', 'C', 'D'])->map(function (string $label) use ($s, $jenisSlug) {
-                $choice = $s->pilihanSoal->firstWhere('label', $label);
+                $choice = $s->pilihanSoal->firstWhere('label_pilihan', $label);
                 return [
                     'label' => $label,
+                    'label_pilihan' => $label,
                     'teks' => $choice->teks_pilihan ?? ($jenisSlug === 'true_false' && $label === 'A' ? 'Benar' : ($jenisSlug === 'true_false' && $label === 'B' ? 'Salah' : '')),
-                    'is_correct' => (int) ($choice->is_correct ?? false),
+                    'teks_pilihan' => $choice->teks_pilihan ?? ($jenisSlug === 'true_false' && $label === 'A' ? 'Benar' : ($jenisSlug === 'true_false' && $label === 'B' ? 'Salah' : '')),
+                    'is_correct' => (int) ($choice->status_benar ?? false),
+                    'status_benar' => (int) ($choice->status_benar ?? false),
                 ];
             })->all();
 
-            $isBank = is_null($s->id_quiz);
-            $quizTitle = $s->quiz?->judul ?? 'Bank Soal';
+            $isBank = is_null($s->kode_kuis);
+            $quizTitle = $s->quiz?->judul_kuis ?? 'Bank Soal';
             $kelayakan = $s->cekKelayakan();
 
             return [
-                'id_soal' => $s->id_soal,
                 'kode_soal' => $s->kode_soal,
                 'is_bank' => $isBank,
-                'sumber_label' => $isBank ? 'Bank Soal' : 'Kuis: ' . \Illuminate\Support\Str::limit($quizTitle, 20),
+                'sumber_label' => $isBank ? 'Bank Soal' : 'Kuis: ' . Str::limit($quizTitle, 20),
                 'kategori_bank' => $hasKategoriCol ? ($s->kategori_bank ?: 'umum') : 'umum',
                 'cloned_count' => (int) ($s->cloned_soal_count ?? 0),
                 'is_layak' => $kelayakan['layak'],
                 'masalah_kelayakan' => $kelayakan['masalah'],
-                'id_mapel' => $s->id_mapel,
+                'kode_mapel' => $s->kode_mapel,
                 'mapel_nama' => $s->mapel?->nama_mapel ?? 'Semua Mapel',
-                'id_jenjang' => $s->id_jenjang,
-                'jenjang_nama' => $s->jenjang?->nama_tipe ?? $s->jenjang?->nama_jenjang ?? '-',
-                'id_jenis_soal' => $idJenis,
+                'kode_jenjang' => $s->kode_jenjang,
+                'jenjang_nama' => $s->jenjang?->nama_referensi ?? '-',
+                'kode_jenis_soal' => $kodeJenis,
                 'jenis_soal' => $jenisSlug,
                 'tingkat_soal' => $s->tingkat_soal ?: 'sedang',
-                'pertanyaan' => $s->pertanyaan,
+                'teks_pertanyaan' => $s->teks_pertanyaan,
+                'pertanyaan' => $s->teks_pertanyaan,
                 'jawaban_benar' => $s->jawaban_benar,
                 'jawaban_singkat' => $jenisSlug === 'isian_singkat' ? $s->jawaban_benar : '',
-                'poin' => (int) ($s->poin ?? 10),
+                'poin_soal' => (int) ($s->poin_soal ?? 10),
+                'poin' => (int) ($s->poin_soal ?? 10),
                 'durasi_detik' => (int) ($s->durasi_detik ?? 20),
                 'timer' => (string) ($s->durasi_detik ?? 20),
                 'foto_soal' => $s->foto_soal,
                 'foto_url' => $s->foto_soal ? asset('storage/' . $s->foto_soal) : null,
-                'penulis_nama' => $s->penulis?->nama ?? 'Admin',
+                'penulis_nama' => $s->penulis?->nama_pengguna ?? 'Admin',
                 'pilihan' => $choices,
             ];
         });
@@ -873,57 +902,58 @@ class SoalController extends Controller
         ]);
     }
 
-    // Menyalin satu atau lebih soal kuis ke Bank Soal (standalone: id_quiz = null)
+    // Menyalin satu atau lebih soal kuis ke Bank Soal (standalone: kode_kuis = null, kode_modul = null)
     public function copyToBank(Request $request)
     {
         $request->validate([
             'soal_ids' => 'required|array|min:1',
-            'soal_ids.*' => 'integer|exists:soal,id_soal',
+            'soal_ids.*' => 'string|exists:soal,kode_soal',
         ]);
 
-        $soals = Soal::with(['pilihanSoal', 'quiz.tipeQuiz'])->whereIn('id_soal', $request->soal_ids)->get();
+        $soals = Soal::with(['pilihanSoal', 'quiz.tipeQuiz'])->whereIn('kode_soal', $request->soal_ids)->get();
         $insertedCount = 0;
         $skippedCount = 0;
-        $hasParentCol = Schema::hasColumn('soal', 'parent_soal_id');
+        $hasParentCol = Schema::hasColumn('soal', 'kode_soal_induk');
         $hasKategoriCol = Schema::hasColumn('soal', 'kategori_bank');
 
         DB::transaction(function () use ($soals, $hasParentCol, $hasKategoriCol, &$insertedCount, &$skippedCount) {
             $normalizedCache = [];
 
             foreach ($soals as $soal) {
-                $idMapel = $soal->id_mapel ?? $soal->quiz?->id_mapel;
-                if (!$idMapel) {
+                $kodeMapel = $soal->kode_mapel ?? $soal->quiz?->kode_mapel;
+                if (!$kodeMapel) {
                     $skippedCount++;
                     continue;
                 }
 
-                $pertanyaanLower = mb_strtolower(trim((string) $soal->pertanyaan));
-                $normalizedTarget = Soal::normalizeQuestionText($soal->pertanyaan);
+                $pertanyaanLower = mb_strtolower(trim((string) $soal->teks_pertanyaan));
+                $normalizedTarget = Soal::normalizeQuestionText($soal->teks_pertanyaan);
 
-                // Cek duplikasi di Bank Soal untuk mapel yang sama (eksak, parent_soal_id, atau normalisasi spasi/tanda baca)
-                $exists = Soal::whereNull('id_quiz')
-                    ->where('id_mapel', $idMapel)
+                $exists = Soal::whereNull('kode_kuis')
+                    ->whereNull('kode_modul')
+                    ->where('kode_mapel', $kodeMapel)
                     ->where(function ($q) use ($soal, $pertanyaanLower, $hasParentCol) {
                         if ($hasParentCol) {
-                            $q->where('parent_soal_id', $soal->id_soal);
+                            $q->where('kode_soal_induk', $soal->kode_soal);
                         }
                         if ($pertanyaanLower !== '') {
-                            $q->orWhereRaw('LOWER(TRIM(pertanyaan)) = ?', [$pertanyaanLower]);
+                            $q->orWhereRaw('LOWER(TRIM(teks_pertanyaan)) = ?', [$pertanyaanLower]);
                         }
                     })
                     ->exists();
 
                 if (!$exists && $normalizedTarget !== '') {
-                    if (!isset($normalizedCache[$idMapel])) {
-                        $normalizedCache[$idMapel] = Soal::whereNull('id_quiz')
-                            ->where('id_mapel', $idMapel)
-                            ->pluck('pertanyaan')
+                    if (!isset($normalizedCache[$kodeMapel])) {
+                        $normalizedCache[$kodeMapel] = Soal::whereNull('kode_kuis')
+                            ->whereNull('kode_modul')
+                            ->where('kode_mapel', $kodeMapel)
+                            ->pluck('teks_pertanyaan')
                             ->map(fn($p) => Soal::normalizeQuestionText($p))
                             ->filter()
                             ->flip()
                             ->all();
                     }
-                    $exists = isset($normalizedCache[$idMapel][$normalizedTarget]);
+                    $exists = isset($normalizedCache[$kodeMapel][$normalizedTarget]);
                 }
 
                 if ($exists) {
@@ -932,21 +962,22 @@ class SoalController extends Controller
                 }
 
                 $payload = [
-                    'id_quiz' => null,
-                    'id_mapel' => $idMapel,
-                    'id_jenjang' => $soal->id_jenjang ?? $soal->quiz?->id_jenjang,
-                    'id_jenis_soal' => $soal->id_jenis_soal,
+                    'kode_kuis' => null,
+                    'kode_modul' => null,
+                    'kode_mapel' => $kodeMapel,
+                    'kode_jenjang' => $soal->kode_jenjang ?? $soal->quiz?->kode_jenjang,
+                    'kode_jenis_soal' => $soal->kode_jenis_soal,
                     'tingkat_soal' => $soal->tingkat_soal ?: 'sedang',
                     'id_penulis' => auth()->id() ?? $soal->id_penulis,
-                    'aktif' => true,
-                    'pertanyaan' => $soal->pertanyaan,
+                    'status_aktif' => true,
+                    'teks_pertanyaan' => $soal->teks_pertanyaan,
                     'jawaban_benar' => $soal->jawaban_benar,
                     'foto_soal' => $soal->foto_soal,
-                    'poin' => $soal->poin ?? 10,
+                    'poin_soal' => $soal->poin_soal ?? 10,
                     'durasi_detik' => $soal->durasi_detik ?? 20,
                 ];
                 if ($hasParentCol) {
-                    $payload['parent_soal_id'] = $soal->id_soal;
+                    $payload['kode_soal_induk'] = $soal->kode_soal;
                 }
                 if ($hasKategoriCol) {
                     $payload['kategori_bank'] = ($soal->quiz && $soal->quiz->isModeUjian())
@@ -956,15 +987,15 @@ class SoalController extends Controller
 
                 $newBankSoal = Soal::create($payload);
                 if ($normalizedTarget !== '') {
-                    $normalizedCache[$idMapel][$normalizedTarget] = true;
+                    $normalizedCache[$kodeMapel][$normalizedTarget] = true;
                 }
 
                 foreach ($soal->pilihanSoal as $pilihan) {
                     $pilihanData = [
-                        'id_soal' => $newBankSoal->id_soal,
-                        'label' => $pilihan->label,
+                        'kode_soal' => $newBankSoal->kode_soal,
+                        'label_pilihan' => $pilihan->label_pilihan,
                         'teks_pilihan' => $pilihan->teks_pilihan,
-                        'is_correct' => $pilihan->is_correct,
+                        'status_benar' => $pilihan->status_benar,
                     ];
                     if (Schema::hasColumn('pilihan_soal', 'tetap_di_bawah')) {
                         $pilihanData['tetap_di_bawah'] = !empty($pilihan->tetap_di_bawah);
@@ -996,13 +1027,17 @@ class SoalController extends Controller
     // Assign / menyalin satu atau lebih soal dari Bank Soal ke suatu Quiz/Dungeon
     public function assignToQuiz(Request $request)
     {
-        $request->validate([
-            'id_quiz' => 'required|integer|exists:quiz,id_quiz',
-            'soal_ids' => 'required|array|min:1',
-            'soal_ids.*' => 'integer|exists:soal,id_soal',
+        $request->merge([
+            'kode_kuis' => $request->input('kode_kuis') ?? $request->input('id_quiz'),
         ]);
 
-        $quiz = Quiz::with('tipeQuiz')->findOrFail($request->id_quiz);
+        $request->validate([
+            'kode_kuis' => 'required|string|exists:kuis,kode_kuis',
+            'soal_ids' => 'required|array|min:1',
+            'soal_ids.*' => 'string|exists:soal,kode_soal',
+        ]);
+
+        $quiz = Quiz::with('tipeQuiz')->findOrFail($request->kode_kuis);
         if (auth()->check()) {
             if ($quiz->isDungeon()) {
                 Gate::authorize('addSoal', $quiz);
@@ -1012,17 +1047,17 @@ class SoalController extends Controller
         }
 
         $bankSoals = Soal::with('pilihanSoal')
-            ->whereIn('id_soal', $request->soal_ids)
+            ->whereIn('kode_soal', $request->soal_ids)
             ->get();
 
         $insertedCount = 0;
         $skippedCount = 0;
-        $hasParentCol = Schema::hasColumn('soal', 'parent_soal_id');
+        $hasParentCol = Schema::hasColumn('soal', 'kode_soal_induk');
         $hasKategoriCol = Schema::hasColumn('soal', 'kategori_bank');
 
         DB::transaction(function () use ($quiz, $bankSoals, $hasParentCol, $hasKategoriCol, &$insertedCount, &$skippedCount) {
-            $existingNormalized = Soal::where('id_quiz', $quiz->id_quiz)
-                ->pluck('pertanyaan')
+            $existingNormalized = Soal::where('kode_kuis', $quiz->kode_kuis)
+                ->pluck('teks_pertanyaan')
                 ->map(fn($p) => Soal::normalizeQuestionText($p))
                 ->filter()
                 ->flip()
@@ -1030,23 +1065,21 @@ class SoalController extends Controller
 
             foreach ($bankSoals as $bankSoal) {
                 /** @var Soal $bankSoal */
-                // Cegah soal khusus Ujian masuk ke kuis bertipe Dungeon
                 if ($quiz->isDungeon() && $hasKategoriCol && $bankSoal->isKhususUjian()) {
                     $skippedCount++;
                     continue;
                 }
 
-                $pertanyaanLower = mb_strtolower(trim((string) $bankSoal->pertanyaan));
-                $normalizedTarget = Soal::normalizeQuestionText($bankSoal->pertanyaan);
+                $pertanyaanLower = mb_strtolower(trim((string) $bankSoal->teks_pertanyaan));
+                $normalizedTarget = Soal::normalizeQuestionText($bankSoal->teks_pertanyaan);
 
-                // Cek apakah soal ini sudah ada di kuis tujuan (baik lewat parent_soal_id atau teks pertanyaan sama)
-                $exists = Soal::where('id_quiz', $quiz->id_quiz)
+                $exists = Soal::where('kode_kuis', $quiz->kode_kuis)
                     ->where(function ($q) use ($bankSoal, $pertanyaanLower, $hasParentCol) {
                         if ($hasParentCol) {
-                            $q->where('parent_soal_id', $bankSoal->id_soal);
+                            $q->where('kode_soal_induk', $bankSoal->kode_soal);
                         }
                         if ($pertanyaanLower !== '') {
-                            $q->orWhereRaw('LOWER(TRIM(pertanyaan)) = ?', [$pertanyaanLower]);
+                            $q->orWhereRaw('LOWER(TRIM(teks_pertanyaan)) = ?', [$pertanyaanLower]);
                         }
                     })
                     ->exists();
@@ -1061,21 +1094,22 @@ class SoalController extends Controller
                 }
 
                 $payload = [
-                    'id_quiz' => $quiz->id_quiz,
-                    'id_mapel' => $quiz->id_mapel,
-                    'id_jenjang' => $bankSoal->id_jenjang ?? $quiz->id_jenjang,
-                    'id_jenis_soal' => $bankSoal->id_jenis_soal,
-                    'tingkat_soal' => $bankSoal->tingkat_soal ?? ($quiz->isDungeon() ? 'sedang' : null),
+                    'kode_kuis' => $quiz->kode_kuis,
+                    'kode_modul' => null,
+                    'kode_mapel' => $quiz->kode_mapel,
+                    'kode_jenjang' => $bankSoal->kode_jenjang ?? $quiz->kode_jenjang,
+                    'kode_jenis_soal' => $bankSoal->kode_jenis_soal,
+                    'tingkat_soal' => $bankSoal->tingkat_soal ?? ($quiz->isDungeon() ? 'sedang' : 'sedang'),
                     'id_penulis' => auth()->id() ?? $bankSoal->id_penulis,
-                    'aktif' => true,
-                    'pertanyaan' => $bankSoal->pertanyaan,
+                    'status_aktif' => true,
+                    'teks_pertanyaan' => $bankSoal->teks_pertanyaan,
                     'jawaban_benar' => $bankSoal->jawaban_benar,
                     'foto_soal' => $bankSoal->foto_soal,
-                    'poin' => $bankSoal->poin ?? 10,
+                    'poin_soal' => $bankSoal->poin_soal ?? 10,
                     'durasi_detik' => $bankSoal->durasi_detik ?? 20,
                 ];
                 if ($hasParentCol) {
-                    $payload['parent_soal_id'] = $bankSoal->id_soal;
+                    $payload['kode_soal_induk'] = $bankSoal->kode_soal;
                 }
                 if ($hasKategoriCol) {
                     $payload['kategori_bank'] = $quiz->isModeUjian() ? 'ujian' : ($bankSoal->kategori_bank ?: 'umum');
@@ -1088,10 +1122,10 @@ class SoalController extends Controller
 
                 foreach ($bankSoal->pilihanSoal as $pilihan) {
                     $pilihanData = [
-                        'id_soal' => $newSoal->id_soal,
-                        'label' => $pilihan->label,
+                        'kode_soal' => $newSoal->kode_soal,
+                        'label_pilihan' => $pilihan->label_pilihan,
                         'teks_pilihan' => $pilihan->teks_pilihan,
-                        'is_correct' => $pilihan->is_correct,
+                        'status_benar' => $pilihan->status_benar,
                     ];
                     if (Schema::hasColumn('pilihan_soal', 'tetap_di_bawah')) {
                         $pilihanData['tetap_di_bawah'] = !empty($pilihan->tetap_di_bawah);
@@ -1103,7 +1137,7 @@ class SoalController extends Controller
             }
         });
 
-        $message = "Berhasil memasukkan {$insertedCount} soal ke kuis '{$quiz->judul}'.";
+        $message = "Berhasil memasukkan {$insertedCount} soal ke kuis '{$quiz->judul_kuis}'.";
         if ($skippedCount > 0) {
             $message .= " ({$skippedCount} soal dilewati karena sudah ada di kuis ini).";
         }
@@ -1128,23 +1162,23 @@ class SoalController extends Controller
         }
 
         $source = Soal::with('pilihanSoal')
-            ->where('id_soal', $id)
-            ->orWhere('kode_soal', $id)
+            ->where('kode_soal', $id)
             ->firstOrFail();
 
         $newSoal = DB::transaction(function () use ($source) {
             $payload = [
-                'id_quiz' => $source->id_quiz,
-                'id_mapel' => $source->id_mapel ?? $source->quiz?->id_mapel,
-                'id_jenjang' => $source->id_jenjang ?? $source->quiz?->id_jenjang,
-                'id_jenis_soal' => $source->id_jenis_soal,
+                'kode_kuis' => $source->kode_kuis,
+                'kode_modul' => $source->kode_modul,
+                'kode_mapel' => $source->kode_mapel ?? $source->quiz?->kode_mapel,
+                'kode_jenjang' => $source->kode_jenjang ?? $source->quiz?->kode_jenjang,
+                'kode_jenis_soal' => $source->kode_jenis_soal,
                 'tingkat_soal' => $source->tingkat_soal ?: 'sedang',
                 'id_penulis' => auth()->id() ?? $source->id_penulis,
-                'aktif' => true,
-                'pertanyaan' => '[Salinan] ' . $source->pertanyaan,
+                'status_aktif' => true,
+                'teks_pertanyaan' => '[Salinan] ' . $source->teks_pertanyaan,
                 'jawaban_benar' => $source->jawaban_benar,
                 'foto_soal' => $source->foto_soal,
-                'poin' => $source->poin ?? 10,
+                'poin_soal' => $source->poin_soal ?? 10,
                 'durasi_detik' => $source->durasi_detik ?? 20,
             ];
             if (Schema::hasColumn('soal', 'kategori_bank')) {
@@ -1155,10 +1189,10 @@ class SoalController extends Controller
 
             foreach ($source->pilihanSoal as $pilihan) {
                 $pilihanData = [
-                    'id_soal' => $cloned->id_soal,
-                    'label' => $pilihan->label,
+                    'kode_soal' => $cloned->kode_soal,
+                    'label_pilihan' => $pilihan->label_pilihan,
                     'teks_pilihan' => $pilihan->teks_pilihan,
-                    'is_correct' => $pilihan->is_correct,
+                    'status_benar' => $pilihan->status_benar,
                 ];
                 if (Schema::hasColumn('pilihan_soal', 'tetap_di_bawah')) {
                     $pilihanData['tetap_di_bawah'] = !empty($pilihan->tetap_di_bawah);
@@ -1170,7 +1204,7 @@ class SoalController extends Controller
         });
 
         return redirect()
-            ->route('soal.edit', $newSoal->id_soal)
+            ->route('soal.edit', $newSoal->kode_soal)
             ->with('success', 'Soal berhasil diduplikasi! Silakan ubah teks atau opsi sesuai kebutuhan.');
     }
 
@@ -1179,10 +1213,10 @@ class SoalController extends Controller
     {
         $request->validate([
             'soal_ids' => 'required|array|min:1',
-            'soal_ids.*' => 'integer|exists:soal,id_soal',
+            'soal_ids.*' => 'string|exists:soal,kode_soal',
         ]);
 
-        $soals = Soal::whereIn('id_soal', $request->soal_ids)->get();
+        $soals = Soal::whereIn('kode_soal', $request->soal_ids)->get();
         $deleted = 0;
         $skipped = 0;
 
@@ -1197,7 +1231,6 @@ class SoalController extends Controller
                 $soal->pilihanSoal()->delete();
                 $soal->delete();
 
-                // Hapus file gambar hanya jika tidak lagi dipakai oleh soal lain
                 if ($fotoPath && !Soal::where('foto_soal', $fotoPath)->exists() && Storage::disk('public')->exists($fotoPath)) {
                     Storage::disk('public')->delete($fotoPath);
                 }
@@ -1217,25 +1250,30 @@ class SoalController extends Controller
     // Ubah massal Mapel, Jenjang, Peruntukan Bank, dan/atau Tingkat Kesulitan soal terpilih.
     public function batchUpdate(Request $request)
     {
+        $request->merge([
+            'kode_mapel' => $request->input('kode_mapel') ?? $request->input('id_mapel'),
+            'kode_jenjang' => $request->input('kode_jenjang') ?? $request->input('id_jenjang'),
+        ]);
+
         $validated = $request->validate([
             'soal_ids' => 'required|array|min:1',
-            'soal_ids.*' => 'integer|exists:soal,id_soal',
-            'id_mapel' => 'nullable|integer|exists:mapel,id_mapel',
-            'id_jenjang' => 'nullable|integer|exists:jenjang,id_jenjang',
+            'soal_ids.*' => 'string|exists:soal,kode_soal',
+            'kode_mapel' => 'nullable|string|exists:mapel,kode_mapel',
+            'kode_jenjang' => ['nullable', 'string', Rule::exists('master_referensi', 'kode_referensi')->where('grup_referensi', 'jenjang')],
             'tingkat_soal' => 'nullable|in:mudah,sedang,sulit',
-            'kategori_bank' => 'nullable|in:umum,ujian',
+            'kategori_bank' => 'nullable|in:umum,ujian,dungeon',
         ]);
 
         if (
-            empty($validated['id_mapel'])
-            && empty($validated['id_jenjang'])
+            empty($validated['kode_mapel'])
+            && empty($validated['kode_jenjang'])
             && empty($validated['tingkat_soal'])
             && empty($validated['kategori_bank'])
         ) {
             return redirect()->back()->with('error', 'Pilih minimal satu atribut (Mapel, Jenjang, Peruntukan, atau Tingkat) yang ingin diubah.');
         }
 
-        $soals = Soal::whereIn('id_soal', $validated['soal_ids'])->get();
+        $soals = Soal::whereIn('kode_soal', $validated['soal_ids'])->get();
         $updated = 0;
         $skipped = 0;
         $hasKategoriCol = Schema::hasColumn('soal', 'kategori_bank');
@@ -1254,16 +1292,16 @@ class SoalController extends Controller
                 }
 
                 $data = [];
-                if (!empty($validated['id_mapel'])) {
-                    $data['id_mapel'] = (int) $validated['id_mapel'];
+                if (!empty($validated['kode_mapel'])) {
+                    $data['kode_mapel'] = (string) $validated['kode_mapel'];
                 }
-                if (!empty($validated['id_jenjang'])) {
-                    $data['id_jenjang'] = (int) $validated['id_jenjang'];
+                if (!empty($validated['kode_jenjang'])) {
+                    $data['kode_jenjang'] = (string) $validated['kode_jenjang'];
                 }
                 if (!empty($validated['tingkat_soal'])) {
                     $t = $validated['tingkat_soal'];
                     $data['tingkat_soal'] = $t;
-                    $data['poin'] = $tingkatMap[$t]['poin'];
+                    $data['poin_soal'] = $tingkatMap[$t]['poin'];
                     $data['durasi_detik'] = $tingkatMap[$t]['durasi'];
                 }
                 if ($hasKategoriCol && !empty($validated['kategori_bank'])) {
@@ -1288,7 +1326,7 @@ class SoalController extends Controller
         return redirect()->back()->with($updated > 0 ? 'success' : 'error', $msg);
     }
 
-    // Mengambil ringkasan pratinjau data ekspor (10 baris pertama + total) untuk ditampilkan dalam modal tabel sebelum diunduh
+    // Mengambil ringkasan pratinjau data ekspor (10 baris pertama + total) sebelum diunduh
     public function exportPreview(Request $request)
     {
         if (auth()->check()) {
@@ -1301,10 +1339,9 @@ class SoalController extends Controller
 
         $preview = $sampleSoals->map(function ($s, $idx) {
             /** @var Soal $s */
-            $opts = $s->pilihanSoal->keyBy(fn($p) => strtoupper((string) $p->label));
-            $jenisLabel = match ((int) $s->id_jenis_soal) {
-                2 => 'Isian Singkat',
-                3 => 'Benar / Salah',
+            $jenisLabel = match ($s->kode_jenis_soal) {
+                MasterReferensi::SOAL_ESAI => 'Isian Singkat',
+                MasterReferensi::SOAL_BS => 'Benar / Salah',
                 default => 'Pilihan Ganda',
             };
 
@@ -1312,29 +1349,35 @@ class SoalController extends Controller
                 'no' => $idx + 1,
                 'kode_soal' => $s->kode_soal ?: '-',
                 'mapel' => $s->mapel?->nama_mapel ?? $s->quiz?->mapel?->nama_mapel ?? '-',
-                'jenjang' => $s->jenjang?->nama_tipe ?? $s->quiz?->jenjang?->nama_tipe ?? '-',
+                'jenjang' => $s->jenjang?->nama_referensi ?? $s->quiz?->jenjang?->nama_referensi ?? '-',
                 'jenis' => $jenisLabel,
                 'tingkat' => ucfirst($s->tingkat_soal ?? 'sedang'),
-                'pertanyaan' => \Illuminate\Support\Str::limit(strip_tags($s->pertanyaan), 80),
+                'pertanyaan' => Str::limit(strip_tags((string) $s->teks_pertanyaan), 80),
                 'kunci' => $s->jawaban_benar ?? '-',
-                'poin' => (int) ($s->poin ?? 10),
+                'poin' => (int) ($s->poin_soal ?? 10),
                 'durasi' => (int) ($s->durasi_detik ?? 20),
                 'peruntukan' => $s->isKhususUjian() ? 'Khusus Ujian' : 'Umum / Latihan',
             ];
         });
 
-        // Ringkasan filter aktif
         $filters = [];
-        if ($request->filled('mapel')) {
-            $m = Mapel::find($request->mapel);
-            if ($m) $filters[] = 'Mapel: ' . $m->nama_mapel;
+        $mapelFilter = $request->input('kode_mapel') ?? $request->input('mapel_id') ?? $request->input('mapel');
+        $jenjangFilter = $request->input('kode_jenjang') ?? $request->input('jenjang_id') ?? $request->input('jenjang');
+        if (!empty($mapelFilter) && $mapelFilter !== 'all') {
+            $m = Mapel::find($mapelFilter);
+            if ($m) {
+                $filters[] = 'Mapel: ' . $m->nama_mapel;
+            }
         }
-        if ($request->filled('jenjang') && $request->jenjang !== 'all') {
-            $j = Jenjang::find($request->jenjang);
-            if ($j) $filters[] = 'Jenjang: ' . ($j->nama_tipe ?? $j->nama_jenjang);
+        if (!empty($jenjangFilter) && $jenjangFilter !== 'all') {
+            $j = MasterReferensi::find($jenjangFilter);
+            if ($j) {
+                $filters[] = 'Jenjang: ' . $j->nama_referensi;
+            }
         }
-        if ($request->filled('tingkat') && $request->tingkat !== 'all') {
-            $filters[] = 'Tingkat: ' . ucfirst($request->tingkat);
+        $tingkatFilter = $request->input('tingkat_soal') ?? $request->input('tingkat');
+        if (!empty($tingkatFilter) && $tingkatFilter !== 'all') {
+            $filters[] = 'Tingkat: ' . ucfirst((string) $tingkatFilter);
         }
         if ($request->filled('kategori_bank') && $request->kategori_bank !== 'all') {
             $filters[] = 'Peruntukan: ' . ($request->kategori_bank === 'ujian' ? 'Khusus Ujian' : 'Umum');
@@ -1361,7 +1404,6 @@ class SoalController extends Controller
 
         return response()->streamDownload(function () use ($soals) {
             $out = fopen('php://output', 'w');
-            // UTF-8 BOM agar Excel otomatis mengenali karakter dan kolom dengan benar
             fwrite($out, "\xEF\xBB\xBF");
 
             fputcsv($out, [
@@ -1383,28 +1425,28 @@ class SoalController extends Controller
             ]);
 
             foreach ($soals as $soal) {
-                $opts = $soal->pilihanSoal->keyBy(fn($p) => strtoupper((string) $p->label));
-                $jenisLabel = match ((int) $soal->id_jenis_soal) {
-                    2 => 'isian',
-                    3 => 'benar_salah',
+                $opts = $soal->pilihanSoal->keyBy(fn($p) => strtoupper((string) $p->label_pilihan));
+                $jenisLabel = match ($soal->kode_jenis_soal) {
+                    MasterReferensi::SOAL_ESAI => 'isian',
+                    MasterReferensi::SOAL_BS => 'benar_salah',
                     default => 'pilihan_ganda',
                 };
 
                 fputcsv($out, [
                     $soal->kode_soal ?? '',
-                    $soal->id_quiz ? ($soal->quiz?->judul ?? 'Kuis') : 'Bank Soal',
+                    $soal->kode_kuis ? ($soal->quiz?->judul_kuis ?? 'Kuis') : 'Bank Soal',
                     $soal->isKhususUjian() ? 'Khusus Ujian' : 'Umum',
                     $soal->mapel?->nama_mapel ?? $soal->quiz?->mapel?->nama_mapel ?? '',
-                    $soal->jenjang?->nama_tipe ?? $soal->quiz?->jenjang?->nama_tipe ?? '-',
+                    $soal->jenjang?->nama_referensi ?? $soal->quiz?->jenjang?->nama_referensi ?? '-',
                     $jenisLabel,
                     $soal->tingkat_soal ?? 'sedang',
-                    $soal->pertanyaan ?? '',
+                    $soal->teks_pertanyaan ?? '',
                     $opts->get('A')?->teks_pilihan ?? '',
                     $opts->get('B')?->teks_pilihan ?? '',
                     $opts->get('C')?->teks_pilihan ?? '',
                     $opts->get('D')?->teks_pilihan ?? '',
                     $soal->jawaban_benar ?? '',
-                    $soal->poin ?? 10,
+                    $soal->poin_soal ?? 10,
                     $soal->durasi_detik ?? 20,
                 ]);
             }
@@ -1426,7 +1468,6 @@ class SoalController extends Controller
             $out = fopen('php://output', 'w');
             fwrite($out, "\xEF\xBB\xBF");
 
-            // Header kolom utama
             fputcsv($out, [
                 'kode_soal',
                 'pertanyaan',
@@ -1442,7 +1483,6 @@ class SoalController extends Controller
                 'peruntukan',
             ]);
 
-            // Baris panduan pengisian (diawali '#' agar otomatis dilewati oleh sistem impor)
             fputcsv($out, [
                 '# OPSIONAL: Kode unik (kosongkan jika otomatis)',
                 '# WAJIB: Teks pertanyaan',
@@ -1458,7 +1498,6 @@ class SoalController extends Controller
                 '# umum / ujian (Opsional)',
             ]);
 
-            // Contoh 1: Pilihan Ganda (4 Opsi)
             fputcsv($out, [
                 'SOAL-PG-001',
                 'Berapakah hasil dari perkalian 12 x 8?',
@@ -1474,7 +1513,6 @@ class SoalController extends Controller
                 'umum',
             ]);
 
-            // Contoh 2: Benar / Salah
             fputcsv($out, [
                 'SOAL-BS-001',
                 'Air mendidih pada suhu 100 derajat Celcius pada tekanan udara 1 atm.',
@@ -1490,7 +1528,6 @@ class SoalController extends Controller
                 'umum',
             ]);
 
-            // Contoh 3: Isian Singkat
             fputcsv($out, [
                 'SOAL-IS-001',
                 'Ibu kota negara Indonesia adalah ...',
@@ -1512,33 +1549,37 @@ class SoalController extends Controller
         ]);
     }
 
-    // Impor soal massal dari file CSV ke Bank Soal (id_quiz = null).
+    // Impor soal massal dari file CSV ke Bank Soal (kode_kuis = null, kode_modul = null).
     public function importCsv(Request $request)
     {
         if (auth()->check()) {
             Gate::authorize('create', Soal::class);
         }
 
+        $request->merge([
+            'kode_mapel' => $request->input('kode_mapel') ?? $request->input('id_mapel'),
+            'kode_jenjang' => $request->input('kode_jenjang') ?? $request->input('id_jenjang'),
+        ]);
+
         $validated = $request->validate([
             'csv_file' => 'required|file|mimes:csv,txt|max:5120',
-            'id_mapel' => 'required|integer|exists:mapel,id_mapel',
-            'id_jenjang' => 'required|integer|exists:jenjang,id_jenjang',
-            'kategori_bank' => 'nullable|in:umum,ujian',
+            'kode_mapel' => 'required|string|exists:mapel,kode_mapel',
+            'kode_jenjang' => ['required', 'string', Rule::exists('master_referensi', 'kode_referensi')->where('grup_referensi', 'jenjang')],
+            'kategori_bank' => 'nullable|in:umum,ujian,dungeon',
         ], [
             'csv_file.required' => 'File CSV wajib diunggah.',
-            'id_mapel.required' => 'Mata pelajaran wajib dipilih.',
-            'id_jenjang.required' => 'Jenjang pendidikan (SD/SMP/SMA) wajib dipilih.',
+            'kode_mapel.required' => 'Mata pelajaran wajib dipilih.',
+            'kode_jenjang.required' => 'Jenjang pendidikan (SD/SMP/SMA) wajib dipilih.',
         ]);
 
         $rawContent = file_get_contents($request->file('csv_file')->getRealPath());
         $rawContent = preg_replace('/^\xEF\xBB\xBF/', '', $rawContent);
-        $lines = preg_split('/\r\n|\r|\n/', trim($rawContent));
+        $lines = preg_split('/\r\n|\r|\n/', trim((string) $rawContent));
 
         if (count($lines) < 2) {
             return redirect()->back()->with('error', 'File CSV kosong atau tidak memiliki baris data.');
         }
 
-        // Auto-detect pemisah koma vs titik koma (Excel Indonesia sering memakai ;)
         $delimiter = substr_count($lines[0], ';') > substr_count($lines[0], ',') ? ';' : ',';
         $headers = array_map(fn($h) => strtolower(trim((string) $h)), str_getcsv($lines[0], $delimiter));
 
@@ -1554,10 +1595,11 @@ class SoalController extends Controller
             'sulit' => ['poin' => 30, 'durasi' => 60],
         ];
 
-        $existingNormalized = Soal::whereNull('id_quiz')
-            ->where('id_mapel', (int) $validated['id_mapel'])
-            ->where('id_jenjang', (int) $validated['id_jenjang'])
-            ->pluck('pertanyaan')
+        $existingNormalized = Soal::whereNull('kode_kuis')
+            ->whereNull('kode_modul')
+            ->where('kode_mapel', (string) $validated['kode_mapel'])
+            ->where('kode_jenjang', (string) $validated['kode_jenjang'])
+            ->pluck('teks_pertanyaan')
             ->map(fn($p) => Soal::normalizeQuestionText($p))
             ->filter()
             ->flip()
@@ -1577,7 +1619,6 @@ class SoalController extends Controller
                 }
 
                 $pertanyaan = $row['pertanyaan'] ?? '';
-                // Lewati baris panduan/komentar yang diawali tanda '#'
                 if (str_starts_with($pertanyaan, '#') || str_starts_with($row['kode_soal'] ?? '', '#')) {
                     continue;
                 }
@@ -1599,12 +1640,7 @@ class SoalController extends Controller
                 }
 
                 $rawJenis = strtolower($row['jenis'] ?? 'pilihan_ganda');
-                $idJenisSoal = 1;
-                if (str_contains($rawJenis, 'isian') || str_contains($rawJenis, 'essay')) {
-                    $idJenisSoal = 2;
-                } elseif (str_contains($rawJenis, 'benar') || str_contains($rawJenis, 'salah') || $rawJenis === 'tf') {
-                    $idJenisSoal = 3;
-                }
+                $kodeJenisSoal = $this->resolveJenisSoalKode($rawJenis);
 
                 $tingkat = strtolower($row['tingkat'] ?? 'sedang');
                 if (!isset($tingkatDefaults[$tingkat])) {
@@ -1614,11 +1650,10 @@ class SoalController extends Controller
                 $poin = !empty($row['poin']) && is_numeric($row['poin']) ? (int) $row['poin'] : $tingkatDefaults[$tingkat]['poin'];
                 $durasi = !empty($row['durasi']) && is_numeric($row['durasi']) ? (int) $row['durasi'] : $tingkatDefaults[$tingkat]['durasi'];
 
-                // Tentukan jawaban_benar & pilihan_soal
                 $jawabanBenarVal = $kunci;
                 $choices = [];
 
-                if ($idJenisSoal === 1) {
+                if ($kodeJenisSoal === MasterReferensi::SOAL_PG) {
                     $optMap = [
                         'A' => $row['opsi_a'] ?? '',
                         'B' => $row['opsi_b'] ?? '',
@@ -1638,9 +1673,9 @@ class SoalController extends Controller
                             $hasCorrectChoice = true;
                         }
                         $choices[] = [
-                            'label' => $label,
+                            'label_pilihan' => $label,
                             'teks_pilihan' => $teks,
-                            'is_correct' => $isCorrect,
+                            'status_benar' => $isCorrect,
                         ];
                     }
                     if (count($choices) < 2 || !$hasCorrectChoice) {
@@ -1648,12 +1683,12 @@ class SoalController extends Controller
                         $rowErrors[] = "Baris {$lineDisplay}: Pilihan ganda butuh minimal 2 opsi dan kunci (A/B/C/D) yang valid.";
                         continue;
                     }
-                } elseif ($idJenisSoal === 3) {
+                } elseif ($kodeJenisSoal === MasterReferensi::SOAL_BS) {
                     $isBenar = in_array(strtolower($kunci), ['benar', 'a', 'true', '1'], true);
                     $jawabanBenarVal = $isBenar ? 'A' : 'B';
                     $choices = [
-                        ['label' => 'A', 'teks_pilihan' => 'Benar', 'is_correct' => $isBenar],
-                        ['label' => 'B', 'teks_pilihan' => 'Salah', 'is_correct' => !$isBenar],
+                        ['label_pilihan' => 'A', 'teks_pilihan' => 'Benar', 'status_benar' => $isBenar],
+                        ['label_pilihan' => 'B', 'teks_pilihan' => 'Salah', 'status_benar' => !$isBenar],
                     ];
                 }
 
@@ -1663,16 +1698,17 @@ class SoalController extends Controller
                     : ($rowKategoriRaw === 'umum' ? 'umum' : $defaultKategori);
 
                 $payload = [
-                    'id_quiz' => null,
-                    'id_mapel' => (int) $validated['id_mapel'],
-                    'id_jenjang' => (int) $validated['id_jenjang'],
-                    'id_jenis_soal' => $idJenisSoal,
+                    'kode_kuis' => null,
+                    'kode_modul' => null,
+                    'kode_mapel' => (string) $validated['kode_mapel'],
+                    'kode_jenjang' => (string) $validated['kode_jenjang'],
+                    'kode_jenis_soal' => $kodeJenisSoal,
                     'tingkat_soal' => $tingkat,
                     'id_penulis' => auth()->id(),
-                    'aktif' => true,
-                    'pertanyaan' => $pertanyaan,
+                    'status_aktif' => true,
+                    'teks_pertanyaan' => $pertanyaan,
                     'jawaban_benar' => $jawabanBenarVal,
-                    'poin' => $poin,
+                    'poin_soal' => $poin,
                     'durasi_detik' => $durasi,
                 ];
 
@@ -1706,9 +1742,9 @@ class SoalController extends Controller
             $msg .= " ({$skipped} baris dilewati).";
             if (!empty($rowErrors)) {
                 $detailSample = array_slice($rowErrors, 0, 3);
-                $msg .= " Rincian: " . implode(' | ', $detailSample);
+                $msg .= ' Rincian: ' . implode(' | ', $detailSample);
                 if (count($rowErrors) > 3) {
-                    $msg .= " (+ " . (count($rowErrors) - 3) . " baris lainnya)";
+                    $msg .= ' (+ ' . (count($rowErrors) - 3) . ' baris lainnya)';
                 }
             }
         }

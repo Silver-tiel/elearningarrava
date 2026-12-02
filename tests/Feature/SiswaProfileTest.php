@@ -2,69 +2,24 @@
 
 namespace Tests\Feature;
 
+use App\Models\HasilQuizModul;
+use App\Models\MasterReferensi;
+use App\Models\Quiz;
 use App\Models\User;
-use Illuminate\Database\Schema\Blueprint;
+use Database\Seeders\MasterDataSeeder;
+use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
 class SiswaProfileTest extends TestCase
 {
+    use RefreshDatabase;
+
     protected function setUp(): void
     {
         parent::setUp();
-
-        Schema::create('jenjang', function (Blueprint $table) {
-            $table->increments('id_jenjang');
-            $table->string('nama_tipe');
-        });
-
-        Schema::create('user', function (Blueprint $table) {
-            $table->increments('id_user');
-            $table->string('nama');
-            $table->string('username', 50)->nullable()->unique();
-            $table->string('email')->unique();
-            $table->string('password');
-            $table->string('nisn')->unique();
-            $table->string('nomor_hp')->nullable();
-            $table->string('kelas', 50)->nullable();
-            $table->string('asal_sekolah')->nullable();
-            $table->unsignedInteger('id_tipeuser')->default(3);
-            $table->unsignedInteger('id_jenjang')->nullable();
-            $table->integer('total_poin')->default(0);
-            $table->string('status_akun')->default('Aktif');
-            $table->unsignedInteger('id_modul')->nullable();
-            $table->string('foto_profil')->nullable();
-            $table->string('qr_token', 64)->nullable()->unique();
-            $table->timestamp('qr_dibuat_pada')->nullable();
-            $table->timestamps();
-        });
-
-        Schema::create('hasilquizmodul', function (Blueprint $table) {
-            $table->increments('id_hasil');
-            $table->unsignedInteger('id_user');
-            $table->unsignedInteger('id_quiz')->default(1);
-            $table->integer('total_poin')->default(0);
-            $table->integer('poin_didapat')->default(0);
-            $table->boolean('is_lulus')->default(false);
-            $table->dateTime('waktu_dapat')->nullable();
-        });
-
-        Schema::create('quiz', function (Blueprint $table) {
-            $table->increments('id_quiz');
-            $table->string('judul');
-        });
-
-        Schema::create('pencapaianuser', function (Blueprint $table) {
-            $table->increments('id_pencapaian');
-            $table->unsignedInteger('id_user');
-            $table->string('nama');
-            $table->dateTime('waktu_pencapaian');
-        });
-
-        DB::table('jenjang')->insert(['id_jenjang' => 1, 'nama_tipe' => 'SMA']);
+        $this->seed(MasterDataSeeder::class);
     }
 
     public function test_student_can_update_profile_without_changing_email(): void
@@ -72,25 +27,25 @@ class SiswaProfileTest extends TestCase
         Storage::fake('public');
 
         $student = User::create([
-            'nama' => 'Nama Lama',
-            'username' => 'namalama',
+            'nama_pengguna' => 'Nama Lama',
+            'nama_akun' => 'namalama',
             'email' => 'siswa@example.com',
             'password' => bcrypt('password123'),
             'nisn' => '0012345678',
             'nomor_hp' => '08123456789',
-            'id_tipeuser' => 3,
-            'id_jenjang' => 1,
+            'kode_tipe_pengguna' => MasterReferensi::PERAN_SISWA,
+            'kode_jenjang' => MasterReferensi::JENJANG_SMA,
         ]);
 
         $this->actingAs($student)
             ->put(route('siswa.profil.update'), [
-                'nama' => 'Nama Baru',
-                'username' => 'namabaru',
+                'nama_pengguna' => 'Nama Baru',
+                'nama_akun' => 'namabaru',
                 'nisn' => '0098765432',
                 'nomor_hp' => '08111111111',
-                'kelas' => 'Kelas 10',
+                'kode_tingkat_kelas' => 'KLS-10',
                 'asal_sekolah' => 'SMA Negeri 1',
-                'id_jenjang' => 1,
+                'kode_jenjang' => MasterReferensi::JENJANG_SMA,
                 'foto_profil' => UploadedFile::fake()->image('profil.jpg'),
                 'email' => 'email-baru@example.com',
             ])
@@ -99,10 +54,10 @@ class SiswaProfileTest extends TestCase
 
         $student->refresh();
 
-        $this->assertSame('namabaru', $student->username);
+        $this->assertSame('namabaru', $student->nama_akun);
         $this->assertSame('08111111111', $student->nomor_hp);
         $this->assertSame('siswa@example.com', $student->email);
-        $this->assertSame('Kelas 10', $student->kelas);
+        $this->assertSame('KLS-10', $student->kode_tingkat_kelas);
         $this->assertSame('SMA Negeri 1', $student->asal_sekolah);
         $this->assertNotEmpty($student->foto_profil);
         Storage::disk('public')->assertExists($student->foto_profil);
@@ -116,61 +71,65 @@ class SiswaProfileTest extends TestCase
             ->assertSeeHtml('data-open-on-load="false"');
 
         User::create([
-            'nama' => 'Siswa Lain',
-            'username' => 'lain',
+            'nama_pengguna' => 'Siswa Lain',
+            'nama_akun' => 'lain',
             'email' => 'lain@example.com',
             'password' => bcrypt('password123'),
             'nisn' => '0088888888',
-            'id_tipeuser' => 3,
-            'id_jenjang' => 1,
+            'kode_tipe_pengguna' => MasterReferensi::PERAN_SISWA,
+            'kode_jenjang' => MasterReferensi::JENJANG_SMA,
         ]);
 
         $this->actingAs($student)
             ->from(route('siswa.profil'))
             ->put(route('siswa.profil.update'), [
-                'username' => 'lain', // Duplicate username should trigger error
-                'id_jenjang' => 1,
+                'nama_akun' => 'lain', // Duplicate username should trigger error
+                'kode_jenjang' => MasterReferensi::JENJANG_SMA,
             ])
             ->assertRedirect(route('siswa.profil'))
-            ->assertSessionHasErrors('username');
+            ->assertSessionHasErrors('nama_akun');
 
         $this->get(route('siswa.profil'))
             ->assertOk()
             ->assertSeeHtml('data-open-on-load="true"');
 
-        $this->assertSame('namabaru', $student->fresh()->username);
+        $this->assertSame('namabaru', $student->fresh()->nama_akun);
     }
 
     public function test_profile_graph_groups_quiz_attempts_by_completion_date(): void
     {
         $student = User::create([
-            'nama' => 'Siswa Grafik',
-            'username' => 'siswagrafik',
+            'nama_pengguna' => 'Siswa Grafik',
+            'nama_akun' => 'siswagrafik',
             'email' => 'grafik@example.com',
             'password' => bcrypt('password123'),
             'nisn' => '0011111111',
-            'id_tipeuser' => 3,
-            'id_jenjang' => 1,
+            'kode_tipe_pengguna' => MasterReferensi::PERAN_SISWA,
+            'kode_jenjang' => MasterReferensi::JENJANG_SMA,
         ]);
 
-        DB::table('quiz')->insert([
-            ['id_quiz' => 1, 'judul' => 'Kuis Matematika'],
-            ['id_quiz' => 2, 'judul' => 'Kuis Bahasa'],
-            ['id_quiz' => 3, 'judul' => 'Kuis IPA'],
-            ['id_quiz' => 4, 'judul' => 'Kuis Sejarah'],
-            ['id_quiz' => 5, 'judul' => 'Kuis Geografi'],
-            ['id_quiz' => 6, 'judul' => 'Kuis Seni'],
-        ]);
+        $quizIds = [];
+        foreach (['Kuis Matematika', 'Kuis Bahasa', 'Kuis IPA', 'Kuis Sejarah', 'Kuis Geografi', 'Kuis Seni'] as $idx => $judul) {
+            $quiz = Quiz::create([
+                'kode_kuis' => 'KUIS-PROF-0' . ($idx + 1),
+                'judul_kuis' => $judul,
+                'kode_jenjang' => MasterReferensi::JENJANG_SMA,
+                'kode_tipe_kuis' => MasterReferensi::KUIS_HARIAN,
+                'kode_tingkat_kuis' => MasterReferensi::TINGKAT_MUDAH,
+                'kode_mapel' => 'MTK',
+                'status_kuis' => 'Tersedia',
+            ]);
+            $quizIds[] = $quiz->kode_kuis;
+        }
 
         foreach ([0, 0, 0, 1, 1, 2] as $index => $dayOffset) {
-            $quizId = $index + 1;
-            DB::table('hasilquizmodul')->insert([
-                'id_user' => $student->id_user,
-                'id_quiz' => $quizId,
-                'total_poin' => 10,
-                'poin_didapat' => 10,
-                'is_lulus' => false,
-                'waktu_dapat' => now()->startOfDay()->addDays($dayOffset),
+            HasilQuizModul::create([
+                'id_pengguna' => $student->id_pengguna,
+                'kode_kuis' => $quizIds[$index],
+                'skor_diperoleh' => 10,
+                'poin_profil_diberikan' => 10,
+                'status_lulus' => false,
+                'waktu_pengerjaan' => now()->startOfDay()->addDays($dayOffset),
             ]);
         }
 
@@ -194,13 +153,13 @@ class SiswaProfileTest extends TestCase
     public function test_profile_page_displays_qr_presensi_and_redirects_from_qr_route(): void
     {
         $student = User::create([
-            'nama' => 'Budi Siswa',
-            'username' => 'budisiswa',
+            'nama_pengguna' => 'Budi Siswa',
+            'nama_akun' => 'budisiswa',
             'email' => 'budi@example.com',
             'password' => bcrypt('password'),
             'nisn' => '9988776655',
-            'id_tipeuser' => 3,
-            'id_jenjang' => 1,
+            'kode_tipe_pengguna' => MasterReferensi::PERAN_SISWA,
+            'kode_jenjang' => MasterReferensi::JENJANG_SMA,
         ]);
 
         $this->actingAs($student)

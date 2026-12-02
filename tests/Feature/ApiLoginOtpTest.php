@@ -17,12 +17,12 @@ class ApiLoginOtpTest extends TestCase
         $this->seed(\Database\Seeders\MasterDataSeeder::class);
 
         return User::create([
-            'nama' => 'Siswa Uji OTP',
+            'nama_pengguna' => 'Siswa Uji OTP',
             'email' => 'siswa-otp@arrava.test',
             'nisn' => '2026990001',
             'password' => Hash::make('password123'),
-            'id_tipeuser' => 3,
-            'id_jenjang' => 2,
+            'kode_tipe_pengguna' => \App\Models\MasterReferensi::PERAN_SISWA,
+            'kode_jenjang' => \App\Models\MasterReferensi::JENJANG_SMP,
             'status_akun' => 'Aktif',
         ]);
     }
@@ -68,7 +68,7 @@ class ApiLoginOtpTest extends TestCase
         $this->withToken($verifyRes->json('token'))
             ->getJson('/api/me')
             ->assertOk()
-            ->assertJsonPath('user.id_user', $student->id_user);
+            ->assertJsonPath('user.id_pengguna', $student->id_pengguna);
     }
 
     public function test_api_login_otp_resend_enforces_cooldown_and_issues_new_code(): void

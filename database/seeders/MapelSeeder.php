@@ -2,6 +2,7 @@
 
 namespace Database\Seeders;
 
+use App\Models\MasterReferensi;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
 
@@ -12,20 +13,16 @@ class MapelSeeder extends Seeder
         $now = now();
 
         $mapels = [
-            // Mapel Umum / Lintas Jenjang (SD, SMP, SMA)
-            ['id_mapel' => 1, 'nama_mapel' => 'Matematika', 'id_jenjang' => null, 'deskripsi' => 'Pelajaran matematika, logika berhitung, dan geometri.', 'icon' => 'calculator', 'created_at' => $now, 'updated_at' => $now],
-            ['id_mapel' => 2, 'nama_mapel' => 'Bahasa Indonesia', 'id_jenjang' => null, 'deskripsi' => 'Tata bahasa, literasi, dan sastra Indonesia.', 'icon' => 'book-open', 'created_at' => $now, 'updated_at' => $now],
-            ['id_mapel' => 3, 'nama_mapel' => 'Bahasa Inggris', 'id_jenjang' => null, 'deskripsi' => 'Komunikasi, tata bahasa, dan kosakata bahasa Inggris.', 'icon' => 'globe', 'created_at' => $now, 'updated_at' => $now],
-            ['id_mapel' => 4, 'nama_mapel' => 'Ilmu Pengetahuan Alam (IPA)', 'id_jenjang' => null, 'deskripsi' => 'Sains dasar, makhluk hidup, alam, dan lingkungan sekitar.', 'icon' => 'flask', 'created_at' => $now, 'updated_at' => $now],
-            ['id_mapel' => 5, 'nama_mapel' => 'Ilmu Pengetahuan Sosial (IPS)', 'id_jenjang' => null, 'deskripsi' => 'Masyarakat, geografi dasar, sejarah, dan ekonomi.', 'icon' => 'users', 'created_at' => $now, 'updated_at' => $now],
-
-            // Mapel Spesialisasi SMA (Fisika, Kimia, Biologi - pemisahan dari IPA)
-            ['id_mapel' => 11, 'nama_mapel' => 'Fisika', 'id_jenjang' => 3, 'deskripsi' => 'Hukum gerak, energi, gelombang, dan kelistrikan.', 'icon' => 'zap', 'created_at' => $now, 'updated_at' => $now],
-            ['id_mapel' => 12, 'nama_mapel' => 'Kimia', 'id_jenjang' => 3, 'deskripsi' => 'Struktur zat, reaksi kimia, dan unsur periodik.', 'icon' => 'droplet', 'created_at' => $now, 'updated_at' => $now],
-            ['id_mapel' => 13, 'nama_mapel' => 'Biologi', 'id_jenjang' => 3, 'deskripsi' => 'Keanekaragaman hayati, sel, genetika, dan ekosistem.', 'icon' => 'heart', 'created_at' => $now, 'updated_at' => $now],
+            ['kode_mapel' => 'MTK', 'nama_mapel' => 'Matematika', 'kode_jenjang' => null, 'deskripsi_mapel' => 'Pelajaran matematika, logika berhitung, dan geometri.', 'ikon_mapel' => 'calculator', 'created_at' => $now, 'updated_at' => $now],
+            ['kode_mapel' => 'BIN', 'nama_mapel' => 'Bahasa Indonesia', 'kode_jenjang' => null, 'deskripsi_mapel' => 'Tata bahasa, literasi, dan sastra Indonesia.', 'ikon_mapel' => 'book-open', 'created_at' => $now, 'updated_at' => $now],
+            ['kode_mapel' => 'BIG', 'nama_mapel' => 'Bahasa Inggris', 'kode_jenjang' => null, 'deskripsi_mapel' => 'Komunikasi, tata bahasa, dan kosakata bahasa Inggris.', 'ikon_mapel' => 'globe', 'created_at' => $now, 'updated_at' => $now],
+            ['kode_mapel' => 'IPA', 'nama_mapel' => 'Ilmu Pengetahuan Alam (IPA)', 'kode_jenjang' => null, 'deskripsi_mapel' => 'Sains dasar, makhluk hidup, alam, dan lingkungan sekitar.', 'ikon_mapel' => 'flask', 'created_at' => $now, 'updated_at' => $now],
+            ['kode_mapel' => 'IPS', 'nama_mapel' => 'Ilmu Pengetahuan Sosial (IPS)', 'kode_jenjang' => null, 'deskripsi_mapel' => 'Masyarakat, geografi dasar, sejarah, dan ekonomi.', 'ikon_mapel' => 'users', 'created_at' => $now, 'updated_at' => $now],
+            ['kode_mapel' => 'FIS', 'nama_mapel' => 'Fisika', 'kode_jenjang' => MasterReferensi::JENJANG_SMA, 'deskripsi_mapel' => 'Hukum gerak, energi, gelombang, dan kelistrikan.', 'ikon_mapel' => 'zap', 'created_at' => $now, 'updated_at' => $now],
+            ['kode_mapel' => 'KIM', 'nama_mapel' => 'Kimia', 'kode_jenjang' => MasterReferensi::JENJANG_SMA, 'deskripsi_mapel' => 'Struktur zat, reaksi kimia, dan unsur periodik.', 'ikon_mapel' => 'droplet', 'created_at' => $now, 'updated_at' => $now],
+            ['kode_mapel' => 'BIO', 'nama_mapel' => 'Biologi', 'kode_jenjang' => MasterReferensi::JENJANG_SMA, 'deskripsi_mapel' => 'Keanekaragaman hayati, sel, genetika, dan ekosistem.', 'ikon_mapel' => 'heart', 'created_at' => $now, 'updated_at' => $now],
         ];
 
         DB::table('mapel')->insertOrIgnore($mapels);
     }
 }
-

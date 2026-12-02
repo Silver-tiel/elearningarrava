@@ -4,14 +4,14 @@ namespace App\Http\Controllers;
 
 use App\Exceptions\AttendanceCheckInException;
 use App\Http\Requests\CheckInAttendanceRequest;
-use App\Models\AttendanceSession;
+use App\Models\Presensi;
+use App\Models\SesiPresensi;
 use App\Services\AttendanceService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 
-/** Mentor/guru: halaman scan, konfirmasi dari tautan QR, dan proses check-in. */
 class AttendanceCheckInController extends Controller
 {
     public function __construct(private readonly AttendanceService $service)
@@ -20,18 +20,14 @@ class AttendanceCheckInController extends Controller
 
     public function scan()
     {
-        Gate::authorize('checkIn', AttendanceSession::class);
+        Gate::authorize('checkIn', SesiPresensi::class);
 
         return view('attendance.scan');
     }
 
-    /**
-     * Tujuan tautan di dalam QR. SENGAJA tidak mencatat kehadiran (GET tidak boleh mengubah data,
-     * agar aman dari prefetch/bot). Menampilkan konfirmasi; pencatatan lewat POST + CSRF.
-     */
     public function confirm(Request $request)
     {
-        Gate::authorize('checkIn', AttendanceSession::class);
+        Gate::authorize('checkIn', SesiPresensi::class);
 
         $token = trim((string) $request->query('token', ''));
         $session = $this->service->findByToken($token);
@@ -47,7 +43,7 @@ class AttendanceCheckInController extends Controller
     {
         try {
             $record = $this->service->checkIn(
-                $request->user(), // identitas dari sesi login, bukan dari input
+                $request->user(),
                 $request->validated('token'),
                 $request->ip(),
                 $request->userAgent()
@@ -64,14 +60,14 @@ class AttendanceCheckInController extends Controller
             return $redirect->with('error', $e->getMessage());
         }
 
-        $pesan = 'Check-in berhasil. Status: ' . ($record->status === 'terlambat' ? 'Terlambat' : 'Hadir')
-            . ' pada pukul ' . $record->checked_in_at->format('H:i') . '.';
+        $pesan = 'Check-in berhasil. Status: ' . ($record->status_kehadiran === Presensi::STATUS_TERLAMBAT ? 'Terlambat' : 'Hadir')
+            . ' pada pukul ' . $record->waktu_scan->format('H:i') . '.';
 
         if ($request->expectsJson()) {
             return response()->json([
                 'success' => true,
-                'status' => $record->status,
-                'checked_in_at' => $record->checked_in_at->format('H:i:s'),
+                'status' => $record->status_kehadiran,
+                'checked_in_at' => $record->waktu_scan->format('H:i:s'),
                 'message' => $pesan,
             ]);
         }

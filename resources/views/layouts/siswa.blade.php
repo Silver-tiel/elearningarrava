@@ -113,16 +113,16 @@
                         @php
                             $headerUser = Auth::user();
                         @endphp
-                        <a href="{{ route('siswa.profil') }}" class="group flex items-center gap-2 rounded-xl border border-[#DCEFFF] bg-[#F0F6FF]/70 px-2 py-1.5 transition hover:border-[#007FBE] sm:px-2.5" title="Profil {{ $headerUser->nama }}">
+                        <a href="{{ route('siswa.profil') }}" class="group flex items-center gap-2 rounded-xl border border-[#DCEFFF] bg-[#F0F6FF]/70 px-2 py-1.5 transition hover:border-[#007FBE] sm:px-2.5" title="Profil {{ $headerUser->nama_pengguna }}">
                             <span class="hidden max-w-32 truncate text-sm font-bold text-[#082765] lg:block">
-                                {{ $headerUser->nama }}
+                                {{ $headerUser->nama_pengguna }}
                             </span>
                             <span class="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white ring-2 ring-[#DCEFFF] transition group-hover:ring-[#007FBE] overflow-hidden shadow-xs">
                                 @if(!empty($headerUser->foto_profil_url))
-                                    <img src="{{ $headerUser->foto_profil_url }}" alt="{{ $headerUser->nama }}" class="h-full w-full object-cover">
+                                    <img src="{{ $headerUser->foto_profil_url }}" alt="{{ $headerUser->nama_pengguna }}" class="h-full w-full object-cover">
                                 @else
                                     <span class="text-xs font-extrabold text-[#007FBE] group-hover:scale-110 transition">
-                                        {{ strtoupper(substr($headerUser->nama ?? 'U', 0, 1)) }}
+                                        {{ strtoupper(substr($headerUser->nama_pengguna ?? 'U', 0, 1)) }}
                                     </span>
                                 @endif
                             </span>

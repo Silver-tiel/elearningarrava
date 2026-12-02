@@ -2,7 +2,7 @@
 
 @section('hideNiere', 'true')
 
-@section('title', 'Detail: ' . $quiz->judul . ' — Arrava E-Learning')
+@section('title', 'Detail: ' . $quiz->judul_kuis . ' — Arrava E-Learning')
 
 @section('header')
 <div class="flex items-center gap-2 text-sm text-[#687892]">
@@ -11,7 +11,7 @@
         Daftar Quiz
     </a>
     <span>/</span>
-    <span class="text-[#172033] font-semibold truncate max-w-[240px]">{{ $quiz->judul }}</span>
+    <span class="text-[#172033] font-semibold truncate max-w-[240px]">{{ $quiz->judul_kuis }}</span>
 </div>
 @endsection
 
@@ -23,9 +23,9 @@
     $isExamMode = $quiz->isModeUjian();
     $canAttempt = $quiz->bolehDikerjakanLagiOleh(Auth::user());
     $totalSoalCount = $totalSoal ?? $quiz->soal->count();
-    $totalPoinCount = $totalPoin ?? $quiz->soal->sum('poin');
+    $totalPoinCount = $totalPoin ?? $quiz->soal->sum('poin_soal');
     $playCount = $quiz->hasil ? $quiz->hasil->count() : 0;
-    $pesertaCount = $quiz->hasil ? $quiz->hasil->unique('id_user')->count() : 0;
+    $pesertaCount = $quiz->hasil ? $quiz->hasil->unique('id_pengguna')->count() : 0;
     $durasiTeks = $quiz->durasi_total_menit ? ($quiz->durasi_total_menit . ' menit') : 'Fleksibel';
 @endphp
 
@@ -50,7 +50,7 @@
         <div class="flex flex-col md:flex-row items-start gap-6">
             {{-- Cover Thumbnail di Kiri --}}
             <div class="relative shrink-0 w-full md:w-72 aspect-video rounded-2xl overflow-hidden shadow-sm bg-[#DDF3FF] border-2 border-[#B2E7FC]">
-                <img src="{{ $quiz->cover_url }}" alt="{{ $quiz->judul }}" class="w-full h-full object-cover">
+                <img src="{{ $quiz->cover_url }}" alt="{{ $quiz->judul_kuis }}" class="w-full h-full object-cover">
 
                 @if($expired)
                     <div class="absolute inset-0 z-10 pointer-events-none select-none flex items-center justify-center bg-black/40 backdrop-blur-[0.5px]">
@@ -60,7 +60,7 @@
                     </div>
                 @endif
 
-                @if(isset($hasilSiswa) && $hasilSiswa->is_lulus && $hasilSiswa->poin_didapat > 0)
+                @if(isset($hasilSiswa) && $hasilSiswa->status_lulus && $hasilSiswa->poin_didapat > 0)
                     <div class="absolute top-2 right-2 z-10 pointer-events-none select-none">
                         <img src="{{ asset('assets/widget/quizBerhasilStempel.webp') }}"
                              alt="Stempel Selesai"
@@ -81,7 +81,7 @@
                                 <rect x="2" y="12" width="6" height="6" rx="1.5"/>
                                 <rect x="12" y="12" width="6" height="6" rx="1.5"/>
                             </svg>
-                            <span>{{ $quiz->tingkatQuiz->nama_tingkat ?? 'Kuis Interaktif' }}</span>
+                            <span>{{ $quiz->tingkatQuiz->nama_referensi ?? 'Kuis Interaktif' }}</span>
                         </div>
 
                         @if($isExamMode)
@@ -94,7 +94,7 @@
                             </span>
                         @endif
 
-                        @if(isset($hasilSiswa) && $hasilSiswa->is_lulus && $hasilSiswa->poin_didapat > 0)
+                        @if(isset($hasilSiswa) && $hasilSiswa->status_lulus && $hasilSiswa->poin_didapat > 0)
                             <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-black bg-amber-100 text-amber-900 border border-amber-300">
                                🏆 Selesai (+{{ $hasilSiswa->poin_didapat }} Poin)
                             </span>
@@ -103,13 +103,13 @@
 
                     {{-- Judul Kuis --}}
                     <h1 class="text-2xl sm:text-3xl font-heading font-black text-[#082765] tracking-tight leading-snug mb-2.5">
-                        {{ $quiz->judul }}
+                        {{ $quiz->judul_kuis }}
                     </h1>
 
                     {{-- Deskripsi dengan Tampilkan lebih banyak --}}
                     <div class="text-sm text-slate-600 leading-relaxed" id="desc-wrapper">
                         @php
-                            $deskripsi = trim($quiz->deskripsi ?: 'Kuis interaktif ini dirancang untuk menguji pemahaman materi yang sudah dipelajari. Periksa rincian pertanyaan dan ketentuan sebelum mulai mengerjakan.');
+                            $deskripsi = trim($quiz->deskripsi_kuis ?: 'Kuis interaktif ini dirancang untuk menguji pemahaman materi yang sudah dipelajari. Periksa rincian pertanyaan dan ketentuan sebelum mulai mengerjakan.');
                             $isLong = mb_strlen($deskripsi) > 170;
                         @endphp
 
@@ -203,7 +203,7 @@
                     Mulai Kerjakan
                 </button>
             @else
-                <form action="{{ route('siswa.quiz.mulai', $quiz->id_quiz) }}" method="POST" class="inline">
+                <form action="{{ route('siswa.quiz.mulai', $quiz->kode_kuis) }}" method="POST" class="inline">
                     @csrf
                     <button type="submit" data-quiz-start class="px-6 py-2.5 rounded-xl bg-white text-[#007FBE] hover:bg-[#DDF3FF] font-black text-sm tracking-wide shadow-[0_3px_0_#B2E7FC] transition transform active:translate-y-0.5 active:shadow-none">
                         Mulai Kerjakan
@@ -214,7 +214,7 @@
     </div>
 
     {{-- RIWAYAT PENYELESAIAN SISWA (JIKA SUDAH PERNAH SELESAI & DAPAT POIN) --}}
-    @if(isset($hasilSiswa) && $hasilSiswa->is_lulus && $hasilSiswa->poin_didapat > 0)
+    @if(isset($hasilSiswa) && $hasilSiswa->status_lulus && $hasilSiswa->poin_didapat > 0)
         <div class="p-4 rounded-xl bg-gradient-to-r from-blue-50 to-indigo-50/70 border border-blue-200 shadow-sm flex items-center justify-between gap-4">
             <div class="flex items-center gap-3">
                 <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#0B4FB3] to-[#1368CE] text-white shadow-md text-lg">
@@ -224,8 +224,8 @@
                     <h3 class="text-sm font-extrabold text-[#0B4FB3]">Anda Telah Menyelesaikan Kuis Ini</h3>
                     <p class="text-xs text-slate-600 mt-0.5 font-medium">
                         Skor perolehan terbaik: <strong class="text-blue-700 font-black">{{ $hasilSiswa->poin_didapat }} Poin</strong>
-                        @if($hasilSiswa->waktu_dapat)
-                            <span> • {{ \Carbon\Carbon::parse($hasilSiswa->waktu_dapat)->translatedFormat('d M Y, H:i') }}</span>
+                        @if($hasilSiswa->waktu_pengerjaan)
+                            <span> • {{ \Carbon\Carbon::parse($hasilSiswa->waktu_pengerjaan)->translatedFormat('d M Y, H:i') }}</span>
                         @endif
                         . Anda tetap dapat mengulang kuis untuk melatih pemahaman.
                     </p>
@@ -282,12 +282,12 @@
                 <div class="flex items-center justify-between pb-3 border-b border-slate-100">
                     <p class="text-xs font-bold text-slate-600">Distribusi Format Pertanyaan</p>
                     <span class="text-xs font-extrabold px-2.5 py-1 rounded bg-blue-50 text-blue-700 border border-blue-100">
-                        {{ $quiz->soal->groupBy(fn($s) => $s->jenisSoal->nama_jenis ?? 'Pilihan Ganda')->count() }} Tipe Soal
+                        {{ $quiz->soal->groupBy(fn($s) => $s->jenisSoal->nama_referensi ?? 'Pilihan Ganda')->count() }} Tipe Soal
                     </span>
                 </div>
 
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    @foreach($quiz->soal->groupBy(fn($s) => $s->jenisSoal->nama_jenis ?? 'Pilihan Ganda') as $namaJenis => $items)
+                    @foreach($quiz->soal->groupBy(fn($s) => $s->jenisSoal->nama_referensi ?? 'Pilihan Ganda') as $namaJenis => $items)
                         <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between">
                             <span class="text-xs font-bold text-slate-700">{{ $namaJenis }}</span>
                             <span class="text-xs font-extrabold text-blue-600 bg-blue-50 px-2 py-0.5 rounded border border-blue-100">{{ $items->count() }} Soal</span>
@@ -305,8 +305,8 @@
             <div class="space-y-2.5">
                 @forelse($quiz->soal as $idx => $s)
                     @php
-                        $namaJenis = $s->jenisSoal->nama_jenis ?? 'Kuis';
-                        $pertanyaanTeks = trim(strip_tags((string) ($s->pertanyaan ?? ''))) ?: ($s->foto_soal ? ('[Gambar Soal #' . ($idx + 1) . ']') : ('Pertanyaan #' . ($idx + 1)));
+                        $namaJenis = $s->jenisSoal->nama_referensi ?? 'Kuis';
+                        $pertanyaanTeks = trim(strip_tags((string) ($s->teks_pertanyaan ?? ''))) ?: ($s->foto_soal ? ('[Gambar Soal #' . ($idx + 1) . ']') : ('Pertanyaan #' . ($idx + 1)));
                     @endphp
                     <div class="bg-white rounded-xl border border-slate-200/90 shadow-sm p-4 sm:p-5 flex items-start justify-between gap-4 transition hover:border-[#B2E7FC]">
                         <div class="flex items-start gap-3 min-w-0">
@@ -333,7 +333,7 @@
                         {{-- Poin & Durasi --}}
                         <div class="shrink-0 flex items-center gap-2 pt-0.5">
                             <span class="text-xs font-bold px-2 py-0.5 rounded bg-slate-100 text-slate-600">
-                                +{{ $s->poin ?? 10 }} poin
+                                +{{ $s->poin_soal ?? 10 }} poin
                             </span>
                             @if($s->durasi_detik)
                                 <span class="hidden sm:inline-flex text-xs font-medium text-slate-400">
@@ -379,7 +379,7 @@
                 </button>
             </div>
 
-            <form action="{{ route('siswa.quiz.mulai', $quiz->id_quiz) }}" method="POST" class="mt-4 space-y-4">
+            <form action="{{ route('siswa.quiz.mulai', $quiz->kode_kuis) }}" method="POST" class="mt-4 space-y-4">
                 @csrf
                 <div>
                     <input type="text"

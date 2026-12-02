@@ -18,11 +18,11 @@
                 <div class="w-24 h-24 rounded-full bg-white border-4 border-white shadow-md flex items-center justify-center">
                     @if($user->foto_profil && Storage::disk('public')->exists($user->foto_profil))
                         <img src="{{ asset('storage/' . $user->foto_profil) }}"
-                             alt="{{ $user->nama }}"
+                             alt="{{ $user->nama_pengguna }}"
                              class="w-full h-full rounded-full object-cover">
                     @else
                         <span class="text-3xl font-bold text-indigo-600">
-                            {{ strtoupper(substr($user->nama ?? 'G', 0, 1)) }}
+                            {{ strtoupper(substr($user->nama_pengguna ?? 'G', 0, 1)) }}
                         </span>
                     @endif
                 </div>
@@ -32,7 +32,7 @@
         <!-- Info -->
         <div class="pt-16 pb-8 px-8">
 
-            <h2 class="text-xl font-bold text-slate-800">{{ $user->nama ?? '-' }}</h2>
+            <h2 class="text-xl font-bold text-slate-800">{{ $user->nama_pengguna ?? '-' }}</h2>
             <p class="text-sm text-slate-500 mt-0.5">Guru</p>
 
             <div class="mt-6 grid gap-5 md:grid-cols-2">

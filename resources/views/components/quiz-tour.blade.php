@@ -1,7 +1,7 @@
 @php
     $user = auth()->user();
-    $userId = $user->id_user ?? 0;
-    $userName = $user->nama ?? 'Sobat Arrava';
+    $userId = $user->id_pengguna ?? 0;
+    $userName = $user->nama_pengguna ?? 'Sobat Arrava';
 @endphp
 
 <!-- ================= QUIZ ONBOARDING TOUR ================= -->

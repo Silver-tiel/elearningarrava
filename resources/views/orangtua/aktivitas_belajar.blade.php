@@ -33,9 +33,9 @@
                     class="w-full rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm text-slate-700 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-100 sm:max-w-md">
 
                     @foreach ($siswaList as $item)
-                    <option value="{{ $item->id_user }}"
-                        {{ (int) $siswa->id_user === (int) $item->id_user ? 'selected' : '' }}>
-                        {{ $item->nama }}
+                    <option value="{{ $item->id_pengguna }}"
+                        {{ (string) $siswa->id_pengguna === (string) $item->id_pengguna ? 'selected' : '' }}>
+                        {{ $item->nama_pengguna }}
                     </option>
                     @endforeach
                 </select>
@@ -53,10 +53,10 @@
         <div>
             <p class="text-sm text-indigo-600">Aktivitas belajar siswa</p>
             <h2 class="mt-1 text-lg font-bold text-slate-800">
-                {{ $siswa->nama }}
+                {{ $siswa->nama_pengguna }}
             </h2>
             <p class="mt-1 text-sm text-slate-600">
-                {{ $siswa->jenjang->nama_jenjang ?? 'Jenjang belum tersedia' }}
+                {{ $siswa->jenjang->nama_referensi ?? 'Jenjang belum tersedia' }}
             </p>
         </div>
 
@@ -92,7 +92,7 @@
             ? round(($item->poin_didapat / $totalPoin) * 100, 1)
             : 0;
 
-            if ($item->is_lulus) {
+            if ($item->status_lulus) {
             $status = 'Tuntas';
             $statusClass = 'bg-emerald-50 text-emerald-700';
             $iconClass = 'bg-emerald-50 text-emerald-600';
@@ -123,16 +123,16 @@
 
                     <div>
                         <p class="font-semibold text-slate-800">
-                            {{ $item->quiz?->judul ?? 'Quiz tidak tersedia' }}
+                            {{ $item->quiz?->judul_kuis ?? 'Quiz tidak tersedia' }}
                         </p>
 
                         <p class="mt-1 text-sm text-slate-500">
-                            {{ $item->quiz?->tipeQuiz?->nama_tipe ?? 'Quiz' }}
+                            {{ $item->quiz?->tipeQuiz?->nama_referensi ?? 'Quiz' }}
                         </p>
 
                         <p class="mt-1 text-xs text-slate-400">
-                            @if ($item->waktu_dapat)
-                            {{ \Carbon\Carbon::parse($item->waktu_dapat)->translatedFormat('d F Y, H:i') }}
+                            @if ($item->waktu_pengerjaan)
+                            {{ \Carbon\Carbon::parse($item->waktu_pengerjaan)->translatedFormat('d F Y, H:i') }}
                             @else
                             Waktu tidak tersedia
                             @endif

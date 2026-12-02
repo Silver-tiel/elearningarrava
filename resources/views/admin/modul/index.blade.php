@@ -150,19 +150,19 @@
             } elseif (($statusFilter ?? 'all') === 'draft') {
                 $activeStatusTipeChip = 'Draft';
             } elseif (($tipeFilter ?? 'all') != 'all') {
-                $matchedTipe = ($masterTipe ?? collect())->firstWhere('id_tipemodul', $tipeFilter);
-                if ($matchedTipe && stripos($matchedTipe->nama_tipe, 'video') !== false) {
+                $matchedTipe = ($masterTipe ?? collect())->firstWhere('kode_referensi', $tipeFilter);
+                if ($matchedTipe && stripos($matchedTipe->nama_referensi, 'video') !== false) {
                     $activeStatusTipeChip = 'Video';
-                } elseif ($matchedTipe && stripos($matchedTipe->nama_tipe, 'pdf') !== false) {
+                } elseif ($matchedTipe && stripos($matchedTipe->nama_referensi, 'pdf') !== false) {
                     $activeStatusTipeChip = 'PDF';
                 }
             }
 
             $activeJenjangChip = 'Semua Jenjang';
             if (($jenjangFilter ?? 'all') !== 'all') {
-                $matchedJenjang = ($masterJenjang ?? collect())->firstWhere('id_jenjang', $jenjangFilter);
+                $matchedJenjang = ($masterJenjang ?? collect())->firstWhere('kode_referensi', $jenjangFilter);
                 if ($matchedJenjang) {
-                    $activeJenjangChip = $matchedJenjang->nama_tipe;
+                    $activeJenjangChip = $matchedJenjang->nama_referensi;
                 }
             }
 
@@ -173,7 +173,7 @@
 
             $activeMapelChip = 'Semua Mapel';
             if (($mapelFilter ?? 'all') !== 'all') {
-                $matchedMapel = $mapelCollection->firstWhere('id_mapel', $mapelFilter);
+                $matchedMapel = $mapelCollection->firstWhere('kode_mapel', $mapelFilter);
                 if ($matchedMapel) {
                     $activeMapelChip = $matchedMapel->nama_mapel;
                 }
@@ -212,14 +212,14 @@
                             class="h-7 rounded-full border border-[#DCEFFF] bg-white px-2 text-[11px] font-bold text-[#465673]">
                             <option value="all">Semua Jenjang</option>
                             @foreach($masterJenjang as $item)
-                                <option value="{{ $item->id_jenjang }}" @selected((string) $jenjangFilter === (string) $item->id_jenjang)>{{ $item->nama_tipe }}</option>
+                                <option value="{{ $item->kode_referensi }}" @selected((string) $jenjangFilter === (string) $item->kode_referensi)>{{ $item->nama_referensi }}</option>
                             @endforeach
                         </select>
                         <select name="tingkat_kelas" id="modul-filter-tingkat" aria-label="Filter tingkat kelas"
                             class="h-7 rounded-full border border-[#DCEFFF] bg-white px-2 text-[11px] font-bold text-[#465673]">
                             <option value="all">Semua Kelas</option>
                             @foreach($masterTingkatKelas as $item)
-                                <option value="{{ $item->id_tingkat }}" data-jenjang="{{ $item->id_jenjang }}" @selected((string) $tingkatKelasFilter === (string) $item->id_tingkat)>{{ $item->nama }}</option>
+                                <option value="{{ $item->kode_tingkat_kelas }}" data-jenjang="{{ $item->kode_jenjang }}" @selected((string) $tingkatKelasFilter === (string) $item->kode_tingkat_kelas)>{{ $item->nama_tingkat_kelas }}</option>
                             @endforeach
                         </select>
                     </form>
@@ -325,13 +325,13 @@
                         ? 'bg-amber-500/90'
                         : 'bg-emerald-500/90';
                     $statusText = $isDraft ? 'Draf' : 'Terbit';
-                    $moduleType = strtolower($module->tipeModul->nama_tipe ?? '');
-                    $isPdf = $module->tipe_file === 'pdf' || str_ends_with(strtolower($module->file_materi ?? ''), '.pdf');
-                    $isVideo = $module->youtube_id || $module->tipe_file === 'link' || str_contains($moduleType, 'video');
+                    $moduleType = strtolower($module->tipeModul->nama_referensi ?? '');
+                    $isPdf = $module->tipe_berkas === 'pdf' || str_ends_with(strtolower($module->berkas_materi ?? ''), '.pdf');
+                    $isVideo = $module->youtube_id || $module->tipe_berkas === 'tautan' || str_contains($moduleType, 'video');
                     $modulMapelNama = $module->mapel->nama_mapel ?? '';
-                    $modulJenjangNama = $module->jenjang->nama_tipe ?? 'Umum';
-                    $modulKelasNama = $module->tingkatKelas->nama ?? 'Semua kelas / belum diatur';
-                    $modulPengajarNama = $module->pembuat?->nama ?? $module->guru ?? $module->pengajar ?? 'Admin';
+                    $modulJenjangNama = $module->jenjang->nama_referensi ?? 'Umum';
+                    $modulKelasNama = $module->tingkatKelas->nama_tingkat_kelas ?? 'Semua kelas / belum diatur';
+                    $modulPengajarNama = $module->pembuat?->nama_pengguna ?? 'Admin';
                 @endphp
 
                 <article
@@ -341,9 +341,9 @@
                     data-jenjang="{{ strtolower($modulJenjangNama) }}"
                     data-mapel="{{ strtolower($modulMapelNama) }}"
                     data-title="{{ strtolower($module->judul_modul ?? '') }}"
-                    data-id="{{ (int) $module->id_modul }}"
-                    data-created="{{ $module->created_at?->timestamp ?? (int) $module->id_modul }}"
-                    data-search="{{ strtolower(($module->judul_modul ?? '') . ' ' . $modulMapelNama . ' ' . ($module->tipeModul->nama_tipe ?? '') . ' ' . $modulJenjangNama . ' ' . $modulKelasNama . ' ' . $modulPengajarNama . ' ' . ($module->deskripsi ?? '')) }}">
+                    data-id="{{ $module->kode_modul }}"
+                    data-created="{{ $module->created_at?->timestamp ?? 0 }}"
+                    data-search="{{ strtolower(($module->judul_modul ?? '') . ' ' . $modulMapelNama . ' ' . ($module->tipeModul->nama_referensi ?? '') . ' ' . $modulJenjangNama . ' ' . $modulKelasNama . ' ' . $modulPengajarNama) }}">
 
                     <div class="relative flex h-24 items-start justify-between gap-3 bg-gradient-to-r from-blue-600 via-indigo-600 to-indigo-700 p-3.5">
                         <span class="inline-flex min-w-0 items-center gap-2 rounded-full bg-white/20 px-2.5 py-1 text-[11px] font-bold text-white backdrop-blur-xs">
@@ -360,7 +360,7 @@
                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15H6.5A2.5 2.5 0 0 0 4 20.5v-15ZM4 20.5A2.5 2.5 0 0 1 6.5 18H20" />
                                 </svg>
                             @endif
-                            <span class="truncate">{{ $module->tipeModul->nama_tipe ?? 'Umum' }}</span>
+                            <span class="truncate">{{ $module->tipeModul->nama_referensi ?? 'Umum' }}</span>
                         </span>
 
                         <span class="inline-flex shrink-0 items-center gap-1.5 rounded-full {{ $statusClass }} px-2.5 py-1 text-[11px] font-bold text-white shadow-2xs">
@@ -407,20 +407,20 @@
                                 {{ $module->judul_modul ?? 'Judul Modul' }}
                             </h3>
                             <p class="mt-1 line-clamp-2 min-h-10 text-xs leading-5 text-slate-500">
-                                {{ $module->deskripsi ?? 'Materi pembelajaran digital untuk membantu siswa memahami pelajaran.' }}
+                                Materi pembelajaran digital untuk membantu siswa memahami pelajaran.
                             </p>
                             <div class="mt-2 flex flex-wrap items-center justify-center gap-1.5">
                                 <span class="inline-flex items-center gap-1 rounded-full border border-blue-100 bg-blue-50 px-2.5 py-0.5 text-[11px] font-bold text-blue-700">
                                     <svg class="h-3 w-3" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 14l9-5-9-5-9 5 9 5z" />
                                     </svg>
-                                    {{ $module->jenjang->nama_tipe ?? 'Semua jenjang' }}
+                                    {{ $module->jenjang->nama_referensi ?? 'Semua jenjang' }}
                                 </span>
                                 <span class="inline-flex items-center rounded-full border border-indigo-100 bg-indigo-50 px-2.5 py-0.5 text-[11px] font-bold text-indigo-700">
-                                    {{ $module->tingkatKelas ? ($module->jenjang->nama_tipe ?? 'Jenjang') . ' • ' . $module->tingkatKelas->nama : 'Semua kelas / belum diatur' }}
+                                    {{ $module->tingkatKelas ? ($module->jenjang->nama_referensi ?? 'Jenjang') . ' • ' . $module->tingkatKelas->nama_tingkat_kelas : 'Semua kelas / belum diatur' }}
                                 </span>
                                 <span class="inline-flex items-center rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-semibold text-slate-600">
-                                    {{ $isPdf ? 'Dokumen' : ($isVideo ? 'Video' : ($module->tipeModul->nama_tipe ?? 'Materi')) }}
+                                    {{ $isPdf ? 'Dokumen' : ($isVideo ? 'Video' : ($module->tipeModul->nama_referensi ?? 'Materi')) }}
                                 </span>
                                 @if(!empty($modulMapelNama))
                                     <span class="inline-flex items-center rounded-full border border-indigo-100 bg-indigo-50 px-2.5 py-0.5 text-[11px] font-bold text-indigo-700">
@@ -445,7 +445,7 @@
                     </div>
 
                     <div class="mt-auto flex items-stretch gap-2 border-t border-slate-100 bg-slate-50/70 px-4 py-3">
-                        <a href="{{ route('modul.show', $module->id_modul) }}"
+                        <a href="{{ route('modul.show', $module->kode_modul) }}"
                             class="flex h-9 flex-1 items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 shadow-2xs transition hover:bg-slate-100"
                             title="Baca Modul">
                             <svg class="h-3.5 w-3.5 text-slate-500" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
@@ -453,7 +453,7 @@
                             </svg>
                             <span>Baca</span>
                         </a>
-                        <a href="{{ route('admin.modul.edit', $module->id_modul) }}"
+                        <a href="{{ route('admin.modul.edit', $module->kode_modul) }}"
                             class="flex h-9 flex-1 items-center justify-center gap-1.5 rounded-xl border border-indigo-200 bg-white px-3 text-xs font-semibold text-indigo-700 shadow-2xs transition hover:border-indigo-300 hover:bg-indigo-50"
                             title="Edit Modul">
                             <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
@@ -461,7 +461,7 @@
                             </svg>
                             <span>Edit</span>
                         </a>
-                        <form action="{{ route('admin.modul.destroy', $module->id_modul) }}" method="POST"
+                        <form action="{{ route('admin.modul.destroy', $module->kode_modul) }}" method="POST"
                             onsubmit="return confirm('Yakin ingin menghapus modul ini?')" class="m-0 flex shrink-0">
                             @csrf
                             @method('DELETE')
@@ -553,27 +553,31 @@
                 if (cards.length < 2) return;
 
                 cards.sort((a, b) => {
-                    const idA = parseInt(a.dataset.id || '0', 10);
-                    const idB = parseInt(b.dataset.id || '0', 10);
+                    const createdA = parseInt(a.dataset.created || '0', 10);
+                    const createdB = parseInt(b.dataset.created || '0', 10);
+                    const idA = a.dataset.id || '';
+                    const idB = b.dataset.id || '';
+                    const cmpLatest = createdB !== createdA ? createdB - createdA : idB.localeCompare(idA);
+                    const cmpOldest = createdA !== createdB ? createdA - createdB : idA.localeCompare(idB);
                     const titleA = a.dataset.title || '';
                     const titleB = b.dataset.title || '';
                     const tipeA = a.dataset.tipe || '';
                     const tipeB = b.dataset.tipe || '';
 
-                    if (mode === 'oldest') return idA - idB;
+                    if (mode === 'oldest') return cmpOldest;
                     if (mode === 'title_asc') return titleA.localeCompare(titleB);
                     if (mode === 'title_desc') return titleB.localeCompare(titleA);
                     if (mode === 'type_pdf') {
                         const pA = tipeA === 'pdf' ? 0 : 1;
                         const pB = tipeB === 'pdf' ? 0 : 1;
-                        return pA !== pB ? pA - pB : idB - idA;
+                        return pA !== pB ? pA - pB : cmpLatest;
                     }
                     if (mode === 'type_video') {
                         const vA = tipeA === 'video' ? 0 : 1;
                         const vB = tipeB === 'video' ? 0 : 1;
-                        return vA !== vB ? vA - vB : idB - idA;
+                        return vA !== vB ? vA - vB : cmpLatest;
                     }
-                    return idB - idA;
+                    return cmpLatest;
                 });
 
                 cards.forEach(card => grid.appendChild(card));

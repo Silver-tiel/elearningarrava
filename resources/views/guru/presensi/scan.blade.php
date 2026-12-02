@@ -10,7 +10,7 @@
             'hadir' => 'Hadir',
             'izin' => 'Izin',
             'sakit' => 'Sakit',
-            'alpa' => 'Alpa',
+            'alpha' => 'Alpa',
             'belum_absen' => 'Belum absen',
         ];
         $labelRiwayat = [
@@ -26,15 +26,15 @@
     @endphp
 
     <div id="scan-app"
-         data-url="{{ route('guru.presensi.proses', $sesi->id_sesi) }}"
+         data-url="{{ route('guru.presensi.proses', $sesi->kode_sesi) }}"
          data-csrf="{{ csrf_token() }}"
          data-buka="{{ $sesi->bisaDipindai() ? '1' : '0' }}"
          class="mx-auto max-w-5xl space-y-5 p-4 pb-20 sm:p-8">
         @include('guru.presensi._flash')
 
         <header>
-            <h2 class="text-2xl font-black text-slate-900">{{ $sesi->jenjang?->nama_tipe }} • Kelas {{ $sesi->tingkatKelas?->nama }}</h2>
-            <p class="mt-1 text-sm text-slate-600">{{ $sesi->mapel?->nama_mapel }} · {{ $sesi->tanggal?->format('d M Y') }}</p>
+            <h2 class="text-2xl font-black text-slate-900">{{ $sesi->jenjang?->nama_referensi }} • Kelas {{ $sesi->tingkatKelas?->nama_tingkat_kelas }}</h2>
+            <p class="mt-1 text-sm text-slate-600">{{ $sesi->mapel?->nama_mapel }} · {{ $sesi->tanggal_sesi?->format('d M Y') }}</p>
         </header>
 
         @if(!$sesi->isBuka())
@@ -52,11 +52,11 @@
                 'hadir' => ['Hadir', 'n-hadir'],
                 'izin' => ['Izin', 'n-izin'],
                 'sakit' => ['Sakit', 'n-sakit'],
-                'alpa' => ['Alpa', 'n-alpa'],
+                'alpha' => ['Alpa', 'n-alpa'],
                 'belum_absen' => ['Belum absen', 'n-belum'],
             ] as $status => [$label, $id])
                 <div class="rounded-xl border border-slate-200 bg-white p-3">
-                    <p class="text-2xl font-black text-slate-800" id="{{ $id }}">{{ $ringkasan[$status] }}</p>
+                    <p class="text-2xl font-black text-slate-800" id="{{ $id }}">{{ $ringkasan[$status] ?? 0 }}</p>
                     <p class="text-xs font-semibold text-slate-600">{{ $label }}</p>
                 </div>
             @endforeach
@@ -106,21 +106,21 @@
                     <tbody class="divide-y divide-slate-100">
                         @forelse($baris as $record)
                             <tr>
-                                <td class="px-4 py-3 font-semibold text-slate-800">{{ $record->siswa?->nama ?? 'Akun siswa tidak tersedia' }}</td>
-                                <td class="px-4 py-3">{{ $labels[$record->status] ?? $record->status }}</td>
+                                <td class="px-4 py-3 font-semibold text-slate-800">{{ $record->siswa?->nama_pengguna ?? 'Akun siswa tidak tersedia' }}</td>
+                                <td class="px-4 py-3">{{ $labels[$record->status_kehadiran] ?? $record->status_kehadiran }}</td>
                                 <td class="px-4 py-3 text-slate-600">{{ $record->waktu_scan?->format('H:i') ?? '—' }}</td>
-                                <td class="px-4 py-3 text-slate-600">{{ $record->keterangan ?: '—' }}</td>
+                                <td class="px-4 py-3 text-slate-600">{{ $record->keterangan_presensi ?: '—' }}</td>
                                 <td class="px-4 py-3">
-                                    <form method="POST" action="{{ route('guru.presensi.siswa.status', [$sesi->id_sesi, $record->id_siswa]) }}" class="flex min-w-[360px] gap-2">
+                                    <form method="POST" action="{{ route('guru.presensi.siswa.status', [$sesi->kode_sesi, $record->id_siswa]) }}" class="flex min-w-[360px] gap-2">
                                         @csrf
                                         @method('PATCH')
                                         <select name="status" required class="w-28 rounded-lg border-slate-300 text-xs">
                                             <option value="" selected disabled>Pilih</option>
-                                            @foreach(['hadir', 'izin', 'sakit', 'alpa'] as $status)
+                                            @foreach(['hadir', 'izin', 'sakit', 'alpha'] as $status)
                                                 <option value="{{ $status }}">{{ $labels[$status] }}</option>
                                             @endforeach
                                         </select>
-                                        <input name="keterangan" maxlength="1000" class="min-w-0 flex-1 rounded-lg border-slate-300 text-xs" placeholder="Keterangan" value="{{ $record->keterangan }}">
+                                        <input name="keterangan" maxlength="1000" class="min-w-0 flex-1 rounded-lg border-slate-300 text-xs" placeholder="Keterangan" value="{{ $record->keterangan_presensi }}">
                                         <button class="rounded-lg bg-slate-800 px-3 py-2 text-xs font-bold text-white">Simpan</button>
                                     </form>
                                 </td>
@@ -151,17 +151,17 @@
 
         <div class="flex flex-wrap gap-3">
             @if($sesi->isBuka())
-                <form method="POST" action="{{ route('guru.presensi.tutup', $sesi->id_sesi) }}" onsubmit="return confirm('Tutup sesi dan tetapkan siswa belum absen sebagai alpa?')">
+                <form method="POST" action="{{ route('guru.presensi.tutup', $sesi->kode_sesi) }}" onsubmit="return confirm('Tutup sesi dan tetapkan siswa belum absen sebagai alpa?')">
                     @csrf
                     <button type="submit" class="rounded-lg bg-slate-800 px-4 py-2.5 font-bold text-white">Tutup Sesi</button>
                 </form>
-            @elseif(auth()->user()->isGuru() && (int) auth()->id() === (int) $sesi->id_guru)
-                <form method="POST" action="{{ route('guru.presensi.buka', $sesi->id_sesi) }}">
+            @elseif(auth()->user()->isGuru() && (string) auth()->id() === (string) $sesi->id_guru)
+                <form method="POST" action="{{ route('guru.presensi.buka', $sesi->kode_sesi) }}">
                     @csrf
                     <button type="submit" class="rounded-lg bg-sky-700 px-4 py-2.5 font-bold text-white">Buka kembali sesi</button>
                 </form>
             @endif
-            <a href="{{ route('guru.presensi.rekap', $sesi->id_sesi) }}" class="rounded-lg border border-slate-300 px-4 py-2.5 font-bold text-slate-700">Lihat rekap</a>
+            <a href="{{ route('guru.presensi.rekap', $sesi->kode_sesi) }}" class="rounded-lg border border-slate-300 px-4 py-2.5 font-bold text-slate-700">Lihat rekap</a>
         </div>
     </div>
 

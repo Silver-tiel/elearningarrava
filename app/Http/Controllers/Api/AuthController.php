@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Models\MasterReferensi;
 use App\Models\User;
 use App\Services\RegistrationOtp;
 use Illuminate\Http\Request;
@@ -34,7 +35,7 @@ class AuthController extends Controller
             ], 401);
         }
 
-        if ((int) $user->id_tipeuser === 3 && $user->status_akun === 'Nonaktif') {
+        if ($user->kode_tipe_pengguna === MasterReferensi::PERAN_SISWA && $user->status_akun === 'Nonaktif') {
             return response()->json([
                 'success' => false,
                 'message' => 'Akun Anda dinonaktifkan. Silakan hubungi administrator.',
@@ -205,7 +206,7 @@ class AuthController extends Controller
         if (!hash_equals((string) ($pending['password_fingerprint'] ?? ''), hash('sha256', $user->getAuthPassword()))) {
             return null;
         }
-        if ((int) $user->id_tipeuser === 3 && $user->status_akun === 'Nonaktif') {
+        if ($user->kode_tipe_pengguna === MasterReferensi::PERAN_SISWA && $user->status_akun === 'Nonaktif') {
             return null;
         }
 
@@ -215,17 +216,21 @@ class AuthController extends Controller
     private function formatUser(User $user): array
     {
         return [
-            'id_user' => $user->id_user,
-            'nama' => $user->nama,
+            'id_pengguna' => $user->id_pengguna,
+            'nama_pengguna' => $user->nama_pengguna,
+            'nama_akun' => $user->nama_akun,
             'email' => $user->email,
             'nisn' => $user->nisn,
-            'id_tipeuser' => $user->id_tipeuser,
-            'id_jenjang' => $user->id_jenjang,
-            'id_tingkat_kelas' => $user->id_tingkat_kelas ? (int) $user->id_tingkat_kelas : null,
-            'nama_tingkat_kelas' => $user->tingkatKelas->nama ?? null,
+            'nik' => $user->nik,
+            'kode_tipe_pengguna' => $user->kode_tipe_pengguna,
+            'peran' => $user->tipeUser?->nama_referensi,
+            'kode_jenjang' => $user->kode_jenjang,
+            'nama_jenjang' => $user->jenjang?->nama_referensi,
+            'kode_tingkat_kelas' => $user->kode_tingkat_kelas,
+            'nama_tingkat_kelas' => $user->tingkatKelas?->nama_tingkat_kelas,
             'status_akun' => $user->status_akun,
             'foto_profil' => $user->foto_profil,
-            'hero_theme' => $user->resolvedHeroTheme(),
+            'tema_tampilan' => $user->resolvedHeroTheme(),
         ];
     }
 
@@ -235,22 +240,13 @@ class AuthController extends Controller
     public function me(Request $request)
     {
         $user = $request->user();
+        if ($user) {
+            $user->loadMissing(['tipeUser', 'jenjang', 'tingkatKelas']);
+        }
 
         return response()->json([
             'success' => true,
-            'user' => [
-                'id_user' => $user->id_user,
-                'nama' => $user->nama,
-                'email' => $user->email,
-                'nisn' => $user->nisn,
-                'id_tipeuser' => $user->id_tipeuser,
-                'id_jenjang' => $user->id_jenjang,
-                'id_tingkat_kelas' => $user->id_tingkat_kelas ? (int) $user->id_tingkat_kelas : null,
-                'nama_tingkat_kelas' => $user->tingkatKelas->nama ?? null,
-                'status_akun' => $user->status_akun,
-                'foto_profil' => $user->foto_profil,
-                'hero_theme' => $user->resolvedHeroTheme(),
-            ],
+            'user' => $this->formatUser($user),
         ]);
     }
 

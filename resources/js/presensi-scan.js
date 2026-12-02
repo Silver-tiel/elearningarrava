@@ -54,7 +54,7 @@ if (root) {
         document.getElementById('n-hadir').textContent = r.hadir;
         document.getElementById('n-izin').textContent = r.izin;
         document.getElementById('n-sakit').textContent = r.sakit;
-        document.getElementById('n-alpa').textContent = r.alpa;
+        document.getElementById('n-alpa').textContent = r.alpha ?? r.alpa ?? 0;
         document.getElementById('n-belum').textContent = r.belum_absen;
     }
 

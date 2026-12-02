@@ -3,53 +3,39 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Support\Carbon;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
-/**
- * Class HasilQuizModul
- *
- * @property int $id_hasil
- * @property int $id_user
- * @property int $id_quiz
- * @property int|null $total_poin
- * @property int|null $poin_didapat
- * @property bool|int $is_lulus
- * @property Carbon|null $waktu_dapat
- * @property Carbon|null $created_at
- * @property Carbon|null $updated_at
- *
- * @property-read User|null $user
- * @property-read Quiz|null $quiz
- */
 class HasilQuizModul extends Model
 {
-    protected $table = 'hasilquizmodul';
+    protected $table = 'hasil_kuis';
     protected $primaryKey = 'id_hasil';
     public $timestamps = true;
 
     protected $fillable = [
-        'id_user',
-        'id_quiz',
+        'id_pengguna',
+        'kode_kuis',
         'total_poin',
         'poin_didapat',
-        'is_lulus',
-        'waktu_dapat',
+        'poin_profil_diberikan',
+        'status_lulus',
+        'waktu_pengerjaan',
     ];
 
     protected $casts = [
-        'waktu_dapat' => 'datetime',
-        'is_lulus' => 'boolean',
+        'waktu_pengerjaan' => 'datetime',
         'total_poin' => 'integer',
         'poin_didapat' => 'integer',
+        'poin_profil_diberikan' => 'integer',
+        'status_lulus' => 'boolean',
     ];
 
-    public function user()
+    public function user(): BelongsTo
     {
-        return $this->belongsTo(User::class, 'id_user', 'id_user');
+        return $this->belongsTo(User::class, 'id_pengguna', 'id_pengguna');
     }
 
-    public function quiz()
+    public function quiz(): BelongsTo
     {
-        return $this->belongsTo(Quiz::class, 'id_quiz', 'id_quiz');
+        return $this->belongsTo(Quiz::class, 'kode_kuis', 'kode_kuis');
     }
 }

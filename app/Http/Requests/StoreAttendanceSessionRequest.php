@@ -2,7 +2,7 @@
 
 namespace App\Http\Requests;
 
-use App\Models\AttendanceSession;
+use App\Models\SesiPresensi;
 use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Carbon;
@@ -11,13 +11,13 @@ class StoreAttendanceSessionRequest extends FormRequest
 {
     public function authorize(): bool
     {
-        return $this->user()?->can('create', AttendanceSession::class) ?? false;
+        return $this->user()?->can('create', SesiPresensi::class) ?? false;
     }
 
     public function rules(): array
     {
         return [
-            'title' => ['required', 'string', 'max:150'],
+            'title' => ['required', 'string', 'max:100'],
             'starts_at' => ['required', 'date'],
             'expires_at' => ['required', 'date', 'after:starts_at'],
             'late_after_minutes' => ['nullable', 'integer', 'min:0', 'max:1440'],
@@ -28,7 +28,7 @@ class StoreAttendanceSessionRequest extends FormRequest
     {
         return [
             'title.required' => 'Judul sesi wajib diisi.',
-            'title.max' => 'Judul sesi maksimal 150 karakter.',
+            'title.max' => 'Judul sesi maksimal 100 karakter.',
             'starts_at.required' => 'Jam mulai wajib diisi.',
             'starts_at.date' => 'Jam mulai tidak valid.',
             'expires_at.required' => 'Jam berakhir wajib diisi.',
@@ -40,7 +40,6 @@ class StoreAttendanceSessionRequest extends FormRequest
         ];
     }
 
-    /** Batas keterlambatan tidak boleh melewati jam berakhir sesi. */
     public function withValidator(Validator $validator): void
     {
         $validator->after(function (Validator $validator) {

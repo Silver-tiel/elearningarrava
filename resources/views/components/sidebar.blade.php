@@ -1,9 +1,9 @@
 @php
     $user = Auth::user();
-    // id_tipeuser: 1 = admin, 2 = guru, 3 = siswa
-    $idTipe = (int) ($user->id_tipeuser ?? 3);
-    $isAdmin = in_array($idTipe, [1, 2]);
-    $role = $idTipe === 1 ? 'admin' : ($idTipe === 2 ? 'guru' : 'siswa');
+    $isSuperAdmin = $user && $user->isAdmin();
+    $isGuruRole = $user && $user->isGuru();
+    $isAdmin = $isSuperAdmin || $isGuruRole;
+    $role = $isSuperAdmin ? 'admin' : ($isGuruRole ? 'guru' : 'siswa');
 @endphp
 
 @include('components.sidebar-effects')
@@ -52,7 +52,7 @@
                     $actAdminProfil = request()->is('admin/profil*');
                 @endphp
 
-                @if($idTipe == 1)
+                @if($isSuperAdmin)
                     <div class="px-3 pt-2 pb-1 text-[10px] font-extrabold uppercase tracking-[0.16em] text-[#082765]">
                         Manajemen
                     </div>
@@ -83,7 +83,7 @@
                     </div>
                 </a>
 
-                @if($idTipe == 1)
+                @if($isSuperAdmin)
                     <!-- Siswa -->
                     <a href="{{ route('admin.daftar_siswa') }}"
                         class="sidebar-menu-item group relative flex items-center justify-between px-3 py-2.5 rounded-xl text-sm transition {{ $actAdminSiswa ? 'bg-[#DDF3FF] text-[#007FBE] font-black border border-[#B2E7FC] shadow-[0_2px_0_#B2E7FC] is-active' : 'text-[#465673] hover:bg-[#F0F6FF] hover:text-[#007FBE] font-bold' }}"
@@ -106,7 +106,7 @@
                     </a>
                 @endif
 
-                @if($idTipe == 1)
+                @if($isSuperAdmin)
                     <!-- Orang Tua -->
                     <a href="{{ route('admin.orangtua') }}"
                         class="sidebar-menu-item group relative flex items-center justify-between px-3 py-2.5 rounded-xl text-sm transition {{ $actAdminOrangtua ? 'bg-[#DDF3FF] text-[#007FBE] font-black border border-[#B2E7FC] shadow-[0_2px_0_#B2E7FC] is-active' : 'text-[#465673] hover:bg-[#F0F6FF] hover:text-[#007FBE] font-bold' }}"
@@ -128,7 +128,7 @@
                     </a>
                 @endif
 
-                @if($idTipe == 1)
+                @if($isSuperAdmin)
                     <a href="{{ route('admin.log-aktivitas') }}"
                         class="sidebar-menu-item group relative flex items-center justify-between px-3 py-2.5 rounded-xl text-sm transition {{ $actAdminLogAktivitas ? 'bg-[#DDF3FF] text-[#007FBE] font-black border border-[#B2E7FC] shadow-[0_2px_0_#B2E7FC] is-active' : 'text-[#465673] hover:bg-[#F0F6FF] hover:text-[#007FBE] font-bold' }}"
                         data-active="{{ $actAdminLogAktivitas ? 'true' : 'false' }}">
@@ -149,7 +149,7 @@
                     </a>
                 @endif
 
-                @if($idTipe == 1)
+                @if($isSuperAdmin)
                     <!-- Guru -->
                     <a href="{{ route('admin.guru') }}"
                         class="sidebar-menu-item group relative flex items-center justify-between px-3 py-2.5 rounded-xl text-sm transition {{ $actAdminGuru ? 'bg-[#DDF3FF] text-[#007FBE] font-black border border-[#B2E7FC] shadow-[0_2px_0_#B2E7FC] is-active' : 'text-[#465673] hover:bg-[#F0F6FF] hover:text-[#007FBE] font-bold' }}"
@@ -246,7 +246,7 @@
                         </div>
                     </div>
                 </a>
-                @if($idTipe == 1)
+                @if($isSuperAdmin)
                     <!-- Penghargaan / Achievement -->
                     <a href="{{ route('admin.achievement') }}"
                         class="sidebar-menu-item group relative flex items-center justify-between px-3 py-2.5 rounded-xl text-sm transition {{ $actAdminAchieve ? 'bg-[#DDF3FF] text-[#007FBE] font-black border border-[#B2E7FC] shadow-[0_2px_0_#B2E7FC] is-active' : 'text-[#465673] hover:bg-[#F0F6FF] hover:text-[#007FBE] font-bold' }}"
@@ -270,7 +270,7 @@
 
                 @endif
 
-                @if($idTipe == 2)
+                @if($isGuruRole)
                     {{-- Menu Profil hanya untuk Guru --}}
                     <!-- Profil -->
                     <a href="{{ route('admin.profil') }}"
@@ -425,15 +425,15 @@
                 <div
                     class="w-9 h-9 rounded-full overflow-hidden bg-slate-100 flex items-center justify-center font-bold text-slate-700 shrink-0 ring-2 ring-slate-100 shadow-xs transition group-hover:ring-blue-300">
                     @if(!empty($user->foto_profil_url))
-                        <img src="{{ $user->foto_profil_url }}" alt="{{ $user->nama }}" class="w-full h-full object-cover">
+                        <img src="{{ $user->foto_profil_url }}" alt="{{ $user->nama_pengguna }}" class="w-full h-full object-cover">
                     @else
-                        {{ strtoupper(substr($user->nama ?? 'U', 0, 1)) }}
+                        {{ strtoupper(substr($user->nama_pengguna ?? 'U', 0, 1)) }}
                     @endif
                 </div>
                 <div class="truncate">
                     <h4
                         class="text-sm font-semibold text-gray-900 leading-tight truncate group-hover:text-blue-600 transition">
-                        {{ $user->nama ?? 'User' }}
+                        {{ $user->nama_pengguna ?? 'User' }}
                     </h4>
                     <p class="text-xs text-gray-400 capitalize truncate">{{ $role }}</p>
                 </div>

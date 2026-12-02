@@ -40,38 +40,38 @@
 
             <!-- NAMA ACHIEVEMENT -->
             <div>
-                <label for="nama_achivement" class="block text-sm font-semibold text-slate-700 mb-1.5">
+                <label for="nama_penghargaan" class="block text-sm font-semibold text-slate-700 mb-1.5">
                     Nama Achievement / Penghargaan <span class="text-red-500">*</span>
                 </label>
                 <input type="text"
-                       name="nama_achivement"
-                       id="nama_achivement"
-                       value="{{ old('nama_achivement') }}"
+                       name="nama_penghargaan"
+                       id="nama_penghargaan"
+                       value="{{ old('nama_penghargaan') }}"
                        required
-                       maxlength="255"
+                       maxlength="50"
                        placeholder="Contoh: Bintang Penjelajah Sains, Master Kuis Matematika"
-                       class="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-white transition @error('nama_achivement') border-red-400 bg-red-50/50 @enderror">
+                       class="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-white transition @error('nama_penghargaan') border-red-400 bg-red-50/50 @enderror">
                 <p class="mt-1 text-xs text-slate-400">Nama lencana yang akan tampil di profil dan sertifikasi siswa.</p>
-                @error('nama_achivement')
+                @error('nama_penghargaan')
                     <p class="mt-1 text-xs font-semibold text-red-600">{{ $message }}</p>
                 @enderror
             </div>
 
             <!-- MINIMAL POIN ACHIEVEMENT -->
             <div>
-                <label for="minimal_poin_achivement" class="block text-sm font-semibold text-slate-700 mb-1.5">
+                <label for="minimal_poin_penghargaan" class="block text-sm font-semibold text-slate-700 mb-1.5">
                     Minimal Poin yang Diperlukan <span class="text-red-500">*</span>
                 </label>
                 <div class="relative">
                     <input type="number"
-                           name="minimal_poin_achivement"
-                           id="minimal_poin_achivement"
-                           value="{{ old('minimal_poin_achivement', 100) }}"
+                           name="minimal_poin_penghargaan"
+                           id="minimal_poin_penghargaan"
+                           value="{{ old('minimal_poin_penghargaan', 100) }}"
                            required
                            min="0"
                            step="1"
                            placeholder="100"
-                           class="w-full pl-4 pr-16 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-white transition @error('minimal_poin_achivement') border-red-400 bg-red-50/50 @enderror">
+                           class="w-full pl-4 pr-16 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-white transition @error('minimal_poin_penghargaan') border-red-400 bg-red-50/50 @enderror">
                     <div class="absolute inset-y-0 right-0 pr-4 flex items-center pointer-events-none text-slate-400 text-sm font-medium">
                         Poin
                     </div>
@@ -79,7 +79,7 @@
                 <p class="mt-1 text-xs text-slate-400">
                     Siswa dengan total poin kuis yang mencapai angka ini akan otomatis menerima penghargaan ini.
                 </p>
-                @error('minimal_poin_achivement')
+                @error('minimal_poin_penghargaan')
                     <p class="mt-1 text-xs font-semibold text-red-600">{{ $message }}</p>
                 @enderror
             </div>
@@ -108,15 +108,15 @@
                     <!-- UPLOAD INPUT -->
                     <div class="flex-1 w-full">
                         <input type="file"
-                               name="gambar_achivement"
-                               id="gambar_achivement"
+                               name="gambar_penghargaan"
+                               id="gambar_penghargaan"
                                required
                                accept="image/png,image/jpeg,image/jpg,image/webp,image/svg+xml"
                                class="block w-full text-sm text-slate-500 file:mr-4 file:py-2.5 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-semibold file:bg-blue-600 file:text-white hover:file:bg-blue-700 file:cursor-pointer cursor-pointer transition">
                         <p class="mt-2 text-xs text-slate-400">
                             Format yang didukung: <strong>PNG, JPG, JPEG, WebP, SVG</strong>. Ukuran maksimal <strong>2 MB</strong>. Disarankan gambar rasio persegi (1:1) dengan resolusi minimal 200x200 px.
                         </p>
-                        @error('gambar_achivement')
+                        @error('gambar_penghargaan')
                             <p class="mt-1 text-xs font-semibold text-red-600">{{ $message }}</p>
                         @enderror
                     </div>
@@ -125,17 +125,17 @@
 
             <!-- DESKRIPSI -->
             <div>
-                <label for="deskripsi" class="block text-sm font-semibold text-slate-700 mb-1.5">
+                <label for="deskripsi_penghargaan" class="block text-sm font-semibold text-slate-700 mb-1.5">
                     Deskripsi Penghargaan (Opsional)
                 </label>
-                <textarea name="deskripsi"
-                          id="deskripsi"
+                <textarea name="deskripsi_penghargaan"
+                          id="deskripsi_penghargaan"
                           rows="3"
                           maxlength="1000"
                           placeholder="Jelaskan arti penghargaan ini, tantangan yang diselesaikan, atau pesan motivasi untuk siswa..."
-                          class="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-white transition @error('deskripsi') border-red-400 bg-red-50/50 @enderror">{{ old('deskripsi') }}</textarea>
+                          class="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-white transition @error('deskripsi_penghargaan') border-red-400 bg-red-50/50 @enderror">{{ old('deskripsi_penghargaan') }}</textarea>
                 <p class="mt-1 text-xs text-slate-400">Maksimal 1.000 karakter.</p>
-                @error('deskripsi')
+                @error('deskripsi_penghargaan')
                     <p class="mt-1 text-xs font-semibold text-red-600">{{ $message }}</p>
                 @enderror
             </div>
@@ -143,12 +143,12 @@
             <!-- STATUS AKTIF -->
             <div class="flex items-center gap-3 pt-2">
                 <input type="checkbox"
-                       name="is_active"
-                       id="is_active"
+                       name="status_aktif"
+                       id="status_aktif"
                        value="1"
-                       @checked(old('is_active', '1') == '1')
+                       @checked(old('status_aktif', '1') == '1')
                        class="w-4 h-4 text-blue-600 bg-slate-100 border-slate-300 rounded focus:ring-blue-500 focus:ring-2">
-                <label for="is_active" class="text-sm font-medium text-slate-700 cursor-pointer">
+                <label for="status_aktif" class="text-sm font-medium text-slate-700 cursor-pointer">
                     Aktifkan penghargaan ini segera untuk siswa
                 </label>
             </div>
@@ -171,7 +171,7 @@
 
 @push('scripts')
 <script>
-    const inputGambar = document.getElementById('gambar_achivement');
+    const inputGambar = document.getElementById('gambar_penghargaan');
     const previewImg = document.getElementById('preview-image');
     const previewPlaceholder = document.getElementById('preview-placeholder');
 

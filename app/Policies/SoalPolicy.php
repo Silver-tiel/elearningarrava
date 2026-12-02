@@ -2,10 +2,10 @@
 
 namespace App\Policies;
 
+use App\Models\Quiz;
 use App\Models\Soal;
 use App\Models\User;
 
-/** Soal mengikuti kepemilikan quiz induknya. */
 class SoalPolicy
 {
     public function viewAny(User $user): bool
@@ -24,26 +24,24 @@ class SoalPolicy
             return true;
         }
 
-        // Bank Soal standalone (tanpa quiz)
-        if ($soal->id_quiz === null) {
+        if ($soal->kode_kuis === null) {
             return $user->isGuru()
                 && $soal->id_penulis !== null
-                && (int) $soal->id_penulis === (int) $user->id_user;
+                && (string) $soal->id_penulis === (string) $user->id_pengguna;
         }
 
-        /** @var \App\Models\Quiz|null $quiz */
-        $quiz = $soal->relationLoaded('quiz') ? $soal->quiz : \App\Models\Quiz::find($soal->id_quiz);
+        $quiz = $soal->relationLoaded('quiz') ? $soal->quiz : Quiz::find($soal->kode_kuis);
 
         if ($quiz && $quiz->isDungeon()) {
             return $user->isGuru()
                 && $soal->id_penulis !== null
-                && (int) $soal->id_penulis === (int) $user->id_user;
+                && (string) $soal->id_penulis === (string) $user->id_pengguna;
         }
 
         return $user->isGuru()
             && $quiz !== null
             && $quiz->id_pembuat !== null
-            && (int) $quiz->id_pembuat === (int) $user->id_user;
+            && (string) $quiz->id_pembuat === (string) $user->id_pengguna;
     }
 
     public function delete(User $user, Soal $soal): bool

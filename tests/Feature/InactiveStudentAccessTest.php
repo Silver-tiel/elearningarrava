@@ -2,27 +2,21 @@
 
 namespace Tests\Feature;
 
+use App\Models\MasterReferensi;
 use App\Models\User;
-use Illuminate\Database\Schema\Blueprint;
+use Database\Seeders\MasterDataSeeder;
+use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
-use Illuminate\Support\Facades\Schema;
 use Tests\TestCase;
 
 class InactiveStudentAccessTest extends TestCase
 {
+    use RefreshDatabase;
+
     protected function setUp(): void
     {
         parent::setUp();
-
-        Schema::create('user', function (Blueprint $table) {
-            $table->increments('id_user');
-            $table->string('nama');
-            $table->string('email')->unique();
-            $table->string('password');
-            $table->unsignedInteger('id_tipeuser')->default(3);
-            $table->string('status_akun')->nullable();
-            $table->timestamps();
-        });
+        $this->seed(MasterDataSeeder::class);
     }
 
     public function test_inactive_student_cannot_log_in_through_web_or_api(): void
@@ -123,12 +117,6 @@ class InactiveStudentAccessTest extends TestCase
 
     public function test_api_login_returns_token_without_otp(): void
     {
-        Schema::create('tipeuser', function (Blueprint $table) {
-            $table->increments('id_tipeUser');
-        });
-        $migration = require database_path('migrations/2026_09_29_170812_create_personal_access_tokens_table.php');
-        $migration->up();
-
         $student = $this->createStudent('Aktif');
         $challenge = $this->postJson('/api/login', [
             'email' => $student->email,
@@ -139,19 +127,19 @@ class InactiveStudentAccessTest extends TestCase
             'login_id' => $challenge->json('login_id'),
             'code' => $this->latestRegistrationCode(),
         ])->assertOk()->assertJsonStructure(['token'])
-            ->assertJsonPath('user.id_user', $student->id_user);
+            ->assertJsonPath('user.id_pengguna', $student->id_pengguna);
 
         $this->withToken($login->json('token'))->getJson('/api/me')
-            ->assertOk()->assertJsonPath('user.id_user', $student->id_user);
+            ->assertOk()->assertJsonPath('user.id_pengguna', $student->id_pengguna);
     }
 
     private function createStudent(string $status): User
     {
         return User::create([
-            'nama' => 'Siswa Tes',
+            'nama_pengguna' => 'Siswa Tes',
             'email' => uniqid('siswa-', true) . '@example.com',
             'password' => Hash::make('password123'),
-            'id_tipeuser' => 3,
+            'kode_tipe_pengguna' => MasterReferensi::PERAN_SISWA,
             'status_akun' => $status,
         ]);
     }

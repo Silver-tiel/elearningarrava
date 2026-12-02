@@ -35,7 +35,7 @@
                         @endif
                     </div>
                     <div class="text-xs text-slate-400 mb-3">
-                        🕒 {{ $sesi->selesai ? $sesi->selesai->format('d M Y, H:i') : '-' }}
+                        🕒 {{ $sesi->waktu_selesai ? $sesi->waktu_selesai->format('d M Y, H:i') : '-' }}
                     </div>
                     {{-- Ringkasan Skor & Lantai --}}
                     <div
@@ -86,7 +86,7 @@
                     @forelse($riwayat as $sesi)
                         <tr class="hover:bg-slate-50/80 dark:hover:bg-slate-700/30 transition">
                             <td class="py-4 px-6 text-xs text-slate-500 whitespace-nowrap">
-                                {{ $sesi->selesai ? $sesi->selesai->format('d M Y, H:i') : '-' }}
+                                {{ $sesi->waktu_selesai ? $sesi->waktu_selesai->format('d M Y, H:i') : '-' }}
                             </td>
                             <td class="py-4 px-6 font-bold text-slate-800 dark:text-white whitespace-nowrap">
                                 {{ $sesi->mapel->nama_mapel ?? 'Dungeon' }}

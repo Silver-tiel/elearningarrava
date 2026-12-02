@@ -2,60 +2,36 @@
 
 namespace Tests\Feature;
 
-use App\Models\Guru;
+use App\Models\MasterReferensi;
 use App\Models\User;
-use Illuminate\Database\Schema\Blueprint;
+use Database\Seeders\MasterDataSeeder;
+use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
-use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Tests\TestCase;
 
 class AdminGuruAccountTest extends TestCase
 {
+    use RefreshDatabase;
+
     protected function setUp(): void
     {
         parent::setUp();
 
-        Schema::create('user', function (Blueprint $table) {
-            $table->increments('id_user');
-            $table->string('nama');
-            $table->string('email')->unique();
-            $table->string('password');
-            $table->string('nisn')->unique();
-            $table->string('nomor_hp')->nullable();
-            $table->unsignedInteger('id_tipeuser')->default(1);
-            $table->unsignedInteger('id_jenjang')->nullable();
-            $table->integer('total_poin')->default(0);
-            $table->string('status_akun', 50)->default('Aktif');
-            $table->unsignedInteger('id_modul')->nullable();
-            $table->string('foto_profil')->nullable();
-            $table->rememberToken();
-            $table->timestamps();
-        });
-
-        Schema::create('guru', function (Blueprint $table) {
-            $table->increments('id_guru');
-            $table->string('nama', 100);
-            $table->string('nik', 16)->unique();
-            $table->string('no_telepon', 13);
-            $table->string('foto')->nullable();
-            $table->timestamps();
-        });
-
+        $this->seed(MasterDataSeeder::class);
         Storage::fake('public');
     }
 
     private function createAdmin(): User
     {
         return User::create([
-            'nama' => 'Admin Test',
+            'nama_pengguna' => 'Admin Test',
             'email' => 'admin_' . Str::random(8) . '@arrava.id',
             'password' => Hash::make('password'),
-            'nisn' => 'ADM-' . Str::random(8),
-            'id_tipeuser' => 1, // Admin
+            'kode_identitas_lain' => 'ADM-' . Str::random(8),
+            'kode_tipe_pengguna' => MasterReferensi::PERAN_ADMIN,
             'status_akun' => 'Aktif',
         ]);
     }
@@ -81,9 +57,9 @@ class AdminGuruAccountTest extends TestCase
         $foto = UploadedFile::fake()->image('guru_foto.jpg', 300, 300);
 
         $data = [
-            'nama' => 'Budi Santoso',
+            'nama_pengguna' => 'Budi Santoso',
             'nik' => $nik,
-            'no_telepon' => '081234567890',
+            'nomor_hp' => '081234567890',
             'email' => $email,
             'password' => 'rahasia123',
             'foto' => $foto,
@@ -94,30 +70,19 @@ class AdminGuruAccountTest extends TestCase
         $response->assertRedirect(route('admin.guru'));
         $response->assertSessionHas('success');
 
-        // Pastikan tabel guru tersimpan
-        $this->assertDatabaseHas('guru', [
-            'nama' => 'Budi Santoso',
-            'nik' => $nik,
-            'no_telepon' => '081234567890',
-        ]);
-
-        // Pastikan tabel user tersimpan dengan role Guru (id_tipeuser = 2)
-        $this->assertDatabaseHas('user', [
-            'nama' => 'Budi Santoso',
+        $this->assertDatabaseHas('pengguna', [
+            'nama_pengguna' => 'Budi Santoso',
             'email' => $email,
-            'nisn' => $nik,
+            'nik' => $nik,
             'nomor_hp' => '081234567890',
-            'id_tipeuser' => 2,
+            'kode_tipe_pengguna' => MasterReferensi::PERAN_GURU,
             'status_akun' => 'Aktif',
         ]);
 
-        // Cek relasi dan foto tersimpan
-        $guru = Guru::where('nik', $nik)->first();
+        $guru = User::where('nik', $nik)->first();
         $this->assertNotNull($guru);
-        $this->assertNotNull($guru->foto);
-        $this->assertNotNull($guru->user);
-        $this->assertSame($guru->foto, $guru->user->foto_profil);
-        Storage::disk('public')->assertExists($guru->foto);
+        $this->assertNotNull($guru->foto_profil);
+        Storage::disk('public')->assertExists($guru->foto_profil);
     }
 
     public function test_guru_yang_dibuat_admin_dapat_login_ke_sistem(): void
@@ -128,19 +93,17 @@ class AdminGuruAccountTest extends TestCase
         $email = 'siti_' . Str::random(8) . '@arrava.id';
 
         $data = [
-            'nama' => 'Siti Aminah',
+            'nama_pengguna' => 'Siti Aminah',
             'nik' => $nik,
-            'no_telepon' => '081234567891',
+            'nomor_hp' => '081234567891',
             'email' => $email,
             'password' => 'guruhebat123',
         ];
 
         $this->actingAs($admin)->post(route('admin.guru.store'), $data);
 
-        // Logout admin
         $this->post(route('logout'));
 
-        // Coba login sebagai guru baru via endpoint login
         $started = $this->post(route('login.submit'), [
             'email' => $email,
             'password' => 'guruhebat123',
@@ -173,47 +136,41 @@ class AdminGuruAccountTest extends TestCase
         $emailLama = 'rudi_' . Str::random(8) . '@arrava.id';
 
         $dataAwal = [
-            'nama' => 'Rudi Hartono',
+            'nama_pengguna' => 'Rudi Hartono',
             'nik' => $nik,
-            'no_telepon' => '081234567892',
+            'nomor_hp' => '081234567892',
             'email' => $emailLama,
             'password' => 'passlama123',
         ];
 
         $this->actingAs($admin)->post(route('admin.guru.store'), $dataAwal);
-        $guru = Guru::where('nik', $nik)->first();
+        $guru = User::where('nik', $nik)->firstOrFail();
 
-        // Update data guru dan email
         $emailBaru = 'rudi_baru_' . Str::random(8) . '@arrava.id';
         $fotoBaru = UploadedFile::fake()->image('rudi_baru.png', 400, 400);
 
         $dataBaru = [
-            'nama' => 'Rudi Hartono S.Pd',
+            'nama_pengguna' => 'Rudi Hartono S.Pd',
             'nik' => $nik,
-            'no_telepon' => '081299998888',
+            'nomor_hp' => '081299998888',
             'email' => $emailBaru,
             'password' => 'passbaru123',
             'foto' => $fotoBaru,
         ];
 
-        $response = $this->actingAs($admin)->put(route('admin.guru.update', $guru->id_guru), $dataBaru);
+        $response = $this->actingAs($admin)->put(route('admin.guru.update', $guru->id_pengguna), $dataBaru);
 
         $response->assertRedirect(route('admin.guru'));
 
-        $this->assertDatabaseHas('guru', [
-            'id_guru' => $guru->id_guru,
-            'nama' => 'Rudi Hartono S.Pd',
-            'no_telepon' => '081299998888',
-        ]);
-
-        $this->assertDatabaseHas('user', [
+        $this->assertDatabaseHas('pengguna', [
+            'id_pengguna' => $guru->id_pengguna,
             'email' => $emailBaru,
-            'nama' => 'Rudi Hartono S.Pd',
+            'nama_pengguna' => 'Rudi Hartono S.Pd',
             'nomor_hp' => '081299998888',
         ]);
 
         $guru->refresh();
-        Storage::disk('public')->assertExists($guru->foto);
+        Storage::disk('public')->assertExists($guru->foto_profil);
     }
 
     public function test_admin_menghapus_guru_dan_akun_user_ikut_terhapus(): void
@@ -225,29 +182,29 @@ class AdminGuruAccountTest extends TestCase
         $foto = UploadedFile::fake()->image('dewi.jpg', 200, 200);
 
         $data = [
-            'nama' => 'Dewi Sartika',
+            'nama_pengguna' => 'Dewi Sartika',
             'nik' => $nik,
-            'no_telepon' => '081234567893',
+            'nomor_hp' => '081234567893',
             'email' => $email,
             'password' => 'password123',
             'foto' => $foto,
         ];
 
         $this->actingAs($admin)->post(route('admin.guru.store'), $data);
-        $guru = Guru::where('nik', $nik)->first();
-        $fotoPath = $guru->foto;
+        $guru = User::where('nik', $nik)->firstOrFail();
+        $fotoPath = $guru->foto_profil;
 
         Storage::disk('public')->assertExists($fotoPath);
 
-        $response = $this->actingAs($admin)->delete(route('admin.guru.destroy', $guru->id_guru));
+        $response = $this->actingAs($admin)->delete(route('admin.guru.destroy', $guru->id_pengguna));
 
         $response->assertRedirect(route('admin.guru'));
 
-        $this->assertDatabaseMissing('guru', [
+        $this->assertDatabaseMissing('pengguna', [
             'nik' => $nik,
         ]);
 
-        $this->assertDatabaseMissing('user', [
+        $this->assertDatabaseMissing('pengguna', [
             'email' => $email,
         ]);
 
@@ -261,19 +218,13 @@ class AdminGuruAccountTest extends TestCase
         $nik = '3201' . str_pad((string) rand(1, 999999999999), 12, '0', STR_PAD_LEFT);
         $email = 'guru_card_' . Str::random(8) . '@arrava.id';
 
-        Guru::create([
-            'nama' => 'Kakashi Hatake',
-            'nik' => $nik,
-            'no_telepon' => '081299988877',
-        ]);
-
         User::create([
-            'nama' => 'Kakashi Hatake',
+            'nama_pengguna' => 'Kakashi Hatake',
             'email' => $email,
             'password' => Hash::make('password123'),
-            'nisn' => $nik,
+            'nik' => $nik,
             'nomor_hp' => '081299988877',
-            'id_tipeuser' => 2,
+            'kode_tipe_pengguna' => MasterReferensi::PERAN_GURU,
             'status_akun' => 'Aktif',
         ]);
 

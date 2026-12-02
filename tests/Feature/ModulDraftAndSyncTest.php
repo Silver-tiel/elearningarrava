@@ -2,153 +2,25 @@
 
 namespace Tests\Feature;
 
-use App\Models\Jenjang;
+use App\Models\MasterReferensi;
 use App\Models\Modul;
 use App\Models\Quiz;
-use App\Models\TipeModul;
 use App\Models\User;
-use Illuminate\Database\Schema\Blueprint;
+use Database\Seeders\MasterDataSeeder;
+use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
-use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
 class ModulDraftAndSyncTest extends TestCase
 {
+    use RefreshDatabase;
+
     protected function setUp(): void
     {
         parent::setUp();
         $this->withoutMiddleware();
-
-        Schema::create('user', function (Blueprint $table) {
-            $table->increments('id_user');
-            $table->string('nama');
-            $table->string('email')->unique();
-            $table->string('password');
-            $table->unsignedInteger('id_tipeuser')->nullable();
-            $table->unsignedInteger('id_jenjang')->nullable();
-            $table->integer('total_poin')->default(0);
-            $table->timestamps();
-        });
-
-        Schema::create('jenjang', function (Blueprint $table) {
-            $table->increments('id_jenjang');
-            $table->string('nama_tipe');
-        });
-
-        Schema::create('tipemodul', function (Blueprint $table) {
-            $table->increments('id_tipemodul');
-            $table->string('nama_tipe');
-        });
-
-        Schema::create('tipequiz', function (Blueprint $table) {
-            $table->increments('id_tipequiz');
-            $table->string('nama_tipe');
-        });
-
-        Schema::create('tingkatquiz', function (Blueprint $table) {
-            $table->increments('id_tingkatquiz');
-            $table->string('nama_tingkat');
-        });
-
-        Schema::create('quiz', function (Blueprint $table) {
-            $table->increments('id_quiz');
-            $table->string('kode_quiz')->nullable();
-            $table->string('judul');
-            $table->text('deskripsi')->nullable();
-            $table->unsignedInteger('id_tipequiz')->default(1);
-            $table->unsignedInteger('id_tingkatquiz')->default(1);
-            $table->unsignedInteger('id_jenjang')->nullable();
-            $table->dateTime('waktu_kadaluarsa')->nullable();
-            $table->string('mode_pengerjaan')->nullable();
-            $table->integer('durasi_total_menit')->nullable();
-            $table->string('token')->nullable();
-            $table->string('foto_quiz')->nullable();
-            $table->string('opsi_preview')->default('lengkap');
-            $table->string('proggressQuiz')->nullable();
-            $table->timestamps();
-        });
-
-        Schema::create('modul', function (Blueprint $table) {
-            $table->increments('id_modul');
-            $table->string('judul_modul');
-            $table->string('file_materi')->nullable();
-            $table->string('tipe_file', 50)->nullable();
-            $table->unsignedInteger('id_tipemodul')->default(1);
-            $table->unsignedInteger('id_jenjang');
-            $table->unsignedInteger('id_quiz')->nullable();
-            $table->string('progressModul')->nullable();
-            $table->integer('kkm_quiz')->default(70);
-            $table->integer('poin_modul')->default(50);
-            $table->string('foto_modul')->nullable();
-            $table->timestamps();
-        });
-
-        Schema::create('modul_soal', function (Blueprint $table) {
-            $table->increments('id_soal');
-            $table->unsignedInteger('id_modul');
-            $table->text('pertanyaan');
-            $table->integer('poin')->default(10);
-            $table->integer('urutan')->default(1);
-            $table->timestamps();
-        });
-
-        Schema::create('modul_soal_pilihan', function (Blueprint $table) {
-            $table->increments('id_pilihan');
-            $table->unsignedInteger('id_soal');
-            $table->string('label', 10)->nullable();
-            $table->text('teks_pilihan');
-            $table->boolean('is_benar')->default(false);
-            $table->timestamps();
-        });
-
-        Schema::create('progres_modul_siswa', function (Blueprint $table) {
-            $table->increments('id_progres');
-            $table->unsignedInteger('id_user');
-            $table->unsignedInteger('id_modul');
-            $table->boolean('materi_selesai')->default(false);
-            $table->boolean('quiz_selesai')->default(false);
-            $table->boolean('quiz_lulus')->default(false);
-            $table->integer('nilai_quiz')->default(0);
-            $table->boolean('is_tuntas')->default(false);
-            $table->integer('poin_didapat')->default(0);
-            $table->dateTime('waktu_materi_selesai')->nullable();
-            $table->dateTime('waktu_quiz_selesai')->nullable();
-            $table->dateTime('waktu_tuntas')->nullable();
-            $table->timestamps();
-            $table->unique(['id_user', 'id_modul']);
-        });
-
-        Schema::create('catatan_modul', function (Blueprint $table) {
-            $table->increments('id_catatan');
-            $table->unsignedInteger('id_modul');
-            $table->string('judul_catatan')->nullable();
-            $table->text('isi_catatan')->nullable();
-            $table->integer('urutan')->default(1);
-            $table->timestamps();
-        });
-
-        Schema::create('hasilquizmodul', function (Blueprint $table) {
-            $table->increments('id_hasil');
-            $table->unsignedInteger('id_user');
-            $table->unsignedInteger('id_quiz');
-            $table->integer('total_poin')->default(0);
-            $table->integer('poin_didapat')->default(0);
-            $table->boolean('is_lulus')->default(false);
-            $table->dateTime('waktu_dapat')->nullable();
-            $table->timestamps();
-        });
-
-        \Illuminate\Support\Facades\DB::table('jenjang')->insert([
-            ['id_jenjang' => 1, 'nama_tipe' => 'SD'],
-            ['id_jenjang' => 2, 'nama_tipe' => 'SMP'],
-            ['id_jenjang' => 3, 'nama_tipe' => 'SMA'],
-        ]);
-
-        \Illuminate\Support\Facades\DB::table('tipemodul')->insert([
-            ['id_tipemodul' => 1, 'nama_tipe' => 'Video'],
-            ['id_tipemodul' => 2, 'nama_tipe' => 'PDF'],
-        ]);
+        $this->seed(MasterDataSeeder::class);
     }
 
     public function test_admin_cannot_save_modul_as_draft_without_media(): void
@@ -158,8 +30,9 @@ class ModulDraftAndSyncTest extends TestCase
         $response = $this->post(route('admin.modul.store'), [
             'action_type' => 'draft',
             'judul_modul' => 'Modul Konsep Belum Matang',
-            'id_jenjang' => 1,
-            'id_tipemodul' => 1,
+            'kode_jenjang' => MasterReferensi::JENJANG_SD,
+            'kode_tingkat_kelas' => 'KLS-01',
+            'kode_tipe_modul' => MasterReferensi::MODUL_VIDEO,
         ]);
 
         $response->assertSessionHasErrors('file_link');
@@ -174,40 +47,45 @@ class ModulDraftAndSyncTest extends TestCase
         $this->post(route('admin.modul.store'), [
             'action_type' => 'publish',
             'judul_modul' => 'Modul: Aljabar',
-            'id_jenjang' => 1,
-            'id_tipemodul' => 1,
+            'kode_jenjang' => MasterReferensi::JENJANG_SD,
+            'kode_tingkat_kelas' => 'KLS-01',
+            'kode_tipe_modul' => MasterReferensi::MODUL_VIDEO,
             'file_link' => 'https://example.test/video',
         ])->assertSessionHasErrors('judul_modul');
 
         $this->post(route('admin.modul.store'), [
             'action_type' => 'publish',
             'judul_modul' => 'Modul Aljabar-Élan 2.1',
-            'id_jenjang' => 1,
-            'id_tipemodul' => 1,
+            'kode_jenjang' => MasterReferensi::JENJANG_SD,
+            'kode_tingkat_kelas' => 'KLS-01',
+            'kode_tipe_modul' => MasterReferensi::MODUL_VIDEO,
             'file_link' => 'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
         ])->assertRedirect(route('admin.modul'));
 
         $module = Modul::create([
             'judul_modul' => 'Modul Lama',
-            'id_jenjang' => 1,
-            'id_tipemodul' => 1,
-            'file_materi' => 'https://example.test/video',
-            'tipe_file' => 'link',
-            'progressModul' => 'Tersedia',
+            'kode_jenjang' => MasterReferensi::JENJANG_SD,
+            'kode_tingkat_kelas' => 'KLS-01',
+            'kode_tipe_modul' => MasterReferensi::MODUL_VIDEO,
+            'berkas_materi' => 'https://example.test/video',
+            'tipe_berkas' => 'tautan',
+            'status_modul' => 'Tersedia',
         ]);
 
-        $this->put(route('admin.modul.update', $module->id_modul), [
+        $this->put(route('admin.modul.update', $module->kode_modul), [
             'action_type' => 'publish',
             'judul_modul' => 'Modul (Baru)',
-            'id_jenjang' => 1,
-            'id_tipemodul' => 1,
+            'kode_jenjang' => MasterReferensi::JENJANG_SD,
+            'kode_tingkat_kelas' => 'KLS-01',
+            'kode_tipe_modul' => MasterReferensi::MODUL_VIDEO,
             'file_link' => 'https://example.test/video',
         ])->assertSessionHasErrors('judul_modul');
 
         $this->postJson('/api/modules', [
             'judul_modul' => 'API Modul #1',
-            'id_jenjang' => 1,
-            'id_tipemodul' => 1,
+            'kode_jenjang' => MasterReferensi::JENJANG_SD,
+            'kode_tingkat_kelas' => 'KLS-01',
+            'kode_tipe_modul' => MasterReferensi::MODUL_VIDEO,
             'file_link' => 'https://example.test/video',
         ])->assertStatus(422)->assertJsonValidationErrors('judul_modul');
     }
@@ -220,47 +98,53 @@ class ModulDraftAndSyncTest extends TestCase
         $this->post(route('admin.modul.store'), [
             'action_type' => 'publish',
             'judul_modul' => 'Video Modul Baru',
-            'id_jenjang' => 1,
-            'id_tipemodul' => 1,
+            'kode_jenjang' => MasterReferensi::JENJANG_SD,
+            'kode_tingkat_kelas' => 'KLS-01',
+            'kode_tipe_modul' => MasterReferensi::MODUL_VIDEO,
             'file_link' => 'https://vimeo.com/123456789',
         ])->assertSessionHasErrors('file_link');
 
         $this->post(route('admin.modul.store'), [
             'action_type' => 'publish',
             'judul_modul' => 'Video Modul Youtube',
-            'id_jenjang' => 1,
-            'id_tipemodul' => 1,
+            'kode_jenjang' => MasterReferensi::JENJANG_SD,
+            'kode_tingkat_kelas' => 'KLS-01',
+            'kode_tipe_modul' => MasterReferensi::MODUL_VIDEO,
             'file_link' => 'https://youtu.be/dQw4w9WgXcQ',
         ])->assertRedirect(route('admin.modul'));
 
         $module = Modul::create([
             'judul_modul' => 'Video Modul Lama',
-            'id_jenjang' => 1,
-            'id_tipemodul' => 1,
-            'file_materi' => 'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
-            'tipe_file' => 'link',
-            'progressModul' => 'Tersedia',
+            'kode_jenjang' => MasterReferensi::JENJANG_SD,
+            'kode_tingkat_kelas' => 'KLS-01',
+            'kode_tipe_modul' => MasterReferensi::MODUL_VIDEO,
+            'berkas_materi' => 'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
+            'tipe_berkas' => 'tautan',
+            'status_modul' => 'Tersedia',
         ]);
 
-        $this->put(route('admin.modul.update', $module->id_modul), [
+        $this->put(route('admin.modul.update', $module->kode_modul), [
             'action_type' => 'publish',
             'judul_modul' => 'Video Modul Lama',
-            'id_jenjang' => 1,
-            'id_tipemodul' => 1,
+            'kode_jenjang' => MasterReferensi::JENJANG_SD,
+            'kode_tingkat_kelas' => 'KLS-01',
+            'kode_tipe_modul' => MasterReferensi::MODUL_VIDEO,
             'file_link' => 'https://example.test/not-youtube',
         ])->assertSessionHasErrors('file_link');
 
         $this->postJson('/api/modules', [
             'judul_modul' => 'API Video Modul',
-            'id_jenjang' => 1,
-            'id_tipemodul' => 1,
+            'kode_jenjang' => MasterReferensi::JENJANG_SD,
+            'kode_tingkat_kelas' => 'KLS-01',
+            'kode_tipe_modul' => MasterReferensi::MODUL_VIDEO,
             'file_link' => 'https://example.test/video',
         ])->assertStatus(422)->assertJsonValidationErrors('file_link');
 
-        $this->putJson('/api/modules/' . $module->id_modul, [
+        $this->putJson('/api/modules/' . $module->kode_modul, [
             'judul_modul' => 'Video Modul Lama',
-            'id_jenjang' => 1,
-            'id_tipemodul' => 1,
+            'kode_jenjang' => MasterReferensi::JENJANG_SD,
+            'kode_tingkat_kelas' => 'KLS-01',
+            'kode_tipe_modul' => MasterReferensi::MODUL_VIDEO,
             'file_link' => 'https://example.test/video',
         ])->assertStatus(422)->assertJsonValidationErrors('file_link');
     }
@@ -274,8 +158,9 @@ class ModulDraftAndSyncTest extends TestCase
         $this->post(route('admin.modul.store'), [
             'action_type' => 'draft',
             'judul_modul' => 'Modul Tanpa Kuis',
-            'id_jenjang' => 1,
-            'id_tipemodul' => 1,
+            'kode_jenjang' => MasterReferensi::JENJANG_SD,
+            'kode_tingkat_kelas' => 'KLS-01',
+            'kode_tipe_modul' => MasterReferensi::MODUL_VIDEO,
             'file_link' => $videoLink,
         ])->assertRedirect(route('admin.modul'));
         $this->assertDatabaseHas('modul', ['judul_modul' => 'Modul Tanpa Kuis']);
@@ -283,8 +168,9 @@ class ModulDraftAndSyncTest extends TestCase
         $this->post(route('admin.modul.store'), [
             'action_type' => 'draft',
             'judul_modul' => 'Modul Pertanyaan Simbol',
-            'id_jenjang' => 1,
-            'id_tipemodul' => 1,
+            'kode_jenjang' => MasterReferensi::JENJANG_SD,
+            'kode_tingkat_kelas' => 'KLS-01',
+            'kode_tipe_modul' => MasterReferensi::MODUL_VIDEO,
             'file_link' => 'https://youtu.be/a1B2c3D4e5F',
             'soal' => [
                 ['pertanyaan' => 'Apa itu aljabar?', 'pilihan' => [
@@ -294,13 +180,14 @@ class ModulDraftAndSyncTest extends TestCase
             ],
         ])->assertRedirect(route('admin.modul'));
         $this->assertDatabaseHas('modul', ['judul_modul' => 'Modul Pertanyaan Simbol']);
-        $this->assertDatabaseHas('modul_soal', ['pertanyaan' => 'Apa itu aljabar?']);
+        $this->assertDatabaseHas('soal', ['teks_pertanyaan' => 'Apa itu aljabar?']);
 
         $this->post(route('admin.modul.store'), [
             'action_type' => 'draft',
             'judul_modul' => 'Modul Pilihan Kurang',
-            'id_jenjang' => 1,
-            'id_tipemodul' => 1,
+            'kode_jenjang' => MasterReferensi::JENJANG_SD,
+            'kode_tingkat_kelas' => 'KLS-01',
+            'kode_tipe_modul' => MasterReferensi::MODUL_VIDEO,
             'file_link' => 'https://youtu.be/z9Y8x7W6v5U',
             'soal' => [
                 ['pertanyaan' => 'Apa itu aljabar', 'pilihan' => [
@@ -315,18 +202,20 @@ class ModulDraftAndSyncTest extends TestCase
 
         $module = Modul::create([
             'judul_modul' => 'Modul Edit Kuis',
-            'id_jenjang' => 1,
-            'id_tipemodul' => 1,
-            'file_materi' => 'https://youtu.be/b2C3d4E5f6G',
-            'tipe_file' => 'link',
-            'progressModul' => 'Draft',
+            'kode_jenjang' => MasterReferensi::JENJANG_SD,
+            'kode_tingkat_kelas' => 'KLS-01',
+            'kode_tipe_modul' => MasterReferensi::MODUL_VIDEO,
+            'berkas_materi' => 'https://youtu.be/b2C3d4E5f6G',
+            'tipe_berkas' => 'tautan',
+            'status_modul' => 'Draf',
         ]);
 
-        $this->put(route('admin.modul.update', $module->id_modul), [
+        $this->put(route('admin.modul.update', $module->kode_modul), [
             'action_type' => 'draft',
             'judul_modul' => 'Modul Edit Kuis',
-            'id_jenjang' => 1,
-            'id_tipemodul' => 1,
+            'kode_jenjang' => MasterReferensi::JENJANG_SD,
+            'kode_tingkat_kelas' => 'KLS-01',
+            'kode_tipe_modul' => MasterReferensi::MODUL_VIDEO,
             'file_link' => 'https://youtu.be/b2C3d4E5f6G',
             'soal' => [
                 ['pertanyaan' => 'Pertanyaan valid?! (2 + 2)', 'pilihan' => [
@@ -347,8 +236,9 @@ class ModulDraftAndSyncTest extends TestCase
         $this->post(route('admin.modul.store'), [
             'action_type' => 'publish',
             'judul_modul' => 'Modul PDF Tanpa Berkas',
-            'id_jenjang' => 1,
-            'id_tipemodul' => 2,
+            'kode_jenjang' => MasterReferensi::JENJANG_SD,
+            'kode_tingkat_kelas' => 'KLS-01',
+            'kode_tipe_modul' => MasterReferensi::MODUL_PDF,
         ])->assertSessionHasErrors('file_upload');
 
         $this->assertDatabaseMissing('modul', ['judul_modul' => 'Modul PDF Tanpa Berkas']);
@@ -362,15 +252,17 @@ class ModulDraftAndSyncTest extends TestCase
         $this->post(route('admin.modul.store'), [
             'action_type' => 'publish',
             'judul_modul' => 'Modul PDF Terlalu Besar',
-            'id_jenjang' => 1,
-            'id_tipemodul' => 2,
+            'kode_jenjang' => MasterReferensi::JENJANG_SD,
+            'kode_tingkat_kelas' => 'KLS-01',
+            'kode_tipe_modul' => MasterReferensi::MODUL_PDF,
             'file_upload' => UploadedFile::fake()->create('materi-besar.pdf', 2049, 'application/pdf'),
         ])->assertSessionHasErrors('file_upload');
 
         $this->postJson('/api/modules', [
             'judul_modul' => 'API PDF Terlalu Besar',
-            'id_jenjang' => 1,
-            'id_tipemodul' => 2,
+            'kode_jenjang' => MasterReferensi::JENJANG_SD,
+            'kode_tingkat_kelas' => 'KLS-01',
+            'kode_tipe_modul' => MasterReferensi::MODUL_PDF,
             'file_upload' => UploadedFile::fake()->create('materi-besar-api.pdf', 2049, 'application/pdf'),
         ])->assertStatus(422)->assertJsonValidationErrors('file_upload');
     }
@@ -383,8 +275,9 @@ class ModulDraftAndSyncTest extends TestCase
         $this->post(route('admin.modul.store'), [
             'action_type' => 'publish',
             'judul_modul' => 'Modul PDF dengan Tautan Video',
-            'id_jenjang' => 1,
-            'id_tipemodul' => 2,
+            'kode_jenjang' => MasterReferensi::JENJANG_SD,
+            'kode_tingkat_kelas' => 'KLS-01',
+            'kode_tipe_modul' => MasterReferensi::MODUL_PDF,
             'file_upload' => UploadedFile::fake()->create('materi.pdf', 10, 'application/pdf'),
             'file_link' => 'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
         ])->assertSessionHasErrors('file_link');
@@ -400,14 +293,15 @@ class ModulDraftAndSyncTest extends TestCase
         $this->post(route('admin.modul.store'), [
             'action_type' => 'publish',
             'judul_modul' => 'Modul PDF dengan Berkas',
-            'id_jenjang' => 1,
-            'id_tipemodul' => 2,
+            'kode_jenjang' => MasterReferensi::JENJANG_SD,
+            'kode_tingkat_kelas' => 'KLS-01',
+            'kode_tipe_modul' => MasterReferensi::MODUL_PDF,
             'file_upload' => UploadedFile::fake()->create('materi.pdf', 10, 'application/pdf'),
         ])->assertRedirect(route('admin.modul'));
 
         $modul = Modul::where('judul_modul', 'Modul PDF dengan Berkas')->firstOrFail();
-        $this->assertSame('pdf', $modul->tipe_file);
-        Storage::disk('public')->assertExists($modul->file_materi);
+        $this->assertSame('pdf', $modul->tipe_berkas);
+        Storage::disk('public')->assertExists($modul->berkas_materi);
     }
 
     public function test_api_rejects_modules_without_media_matching_the_selected_type(): void
@@ -417,14 +311,16 @@ class ModulDraftAndSyncTest extends TestCase
 
         $this->postJson('/api/modules', [
             'judul_modul' => 'API Video Tanpa Tautan',
-            'id_jenjang' => 1,
-            'id_tipemodul' => 1,
+            'kode_jenjang' => MasterReferensi::JENJANG_SD,
+            'kode_tingkat_kelas' => 'KLS-01',
+            'kode_tipe_modul' => MasterReferensi::MODUL_VIDEO,
         ])->assertStatus(422)->assertJsonValidationErrors('file_link');
 
         $this->postJson('/api/modules', [
             'judul_modul' => 'API PDF Tanpa Berkas',
-            'id_jenjang' => 1,
-            'id_tipemodul' => 2,
+            'kode_jenjang' => MasterReferensi::JENJANG_SD,
+            'kode_tingkat_kelas' => 'KLS-01',
+            'kode_tipe_modul' => MasterReferensi::MODUL_PDF,
         ])->assertStatus(422)->assertJsonValidationErrors('file_upload');
 
         $this->assertDatabaseMissing('modul', ['judul_modul' => 'API Video Tanpa Tautan']);
@@ -432,14 +328,16 @@ class ModulDraftAndSyncTest extends TestCase
 
         $modul = Modul::create([
             'judul_modul' => 'API Modul Lama Tanpa Media',
-            'id_jenjang' => 1,
-            'id_tipemodul' => 1,
-            'progressModul' => 'Tersedia',
+            'kode_jenjang' => MasterReferensi::JENJANG_SD,
+            'kode_tingkat_kelas' => 'KLS-01',
+            'kode_tipe_modul' => MasterReferensi::MODUL_VIDEO,
+            'status_modul' => 'Tersedia',
         ]);
-        $this->putJson('/api/modules/' . $modul->id_modul, [
+        $this->putJson('/api/modules/' . $modul->kode_modul, [
             'judul_modul' => 'API Modul Lama Tanpa Media',
-            'id_jenjang' => 1,
-            'id_tipemodul' => 1,
+            'kode_jenjang' => MasterReferensi::JENJANG_SD,
+            'kode_tingkat_kelas' => 'KLS-01',
+            'kode_tipe_modul' => MasterReferensi::MODUL_VIDEO,
         ])->assertStatus(422)->assertJsonValidationErrors('file_link');
     }
 
@@ -450,8 +348,9 @@ class ModulDraftAndSyncTest extends TestCase
         $response = $this->post(route('admin.modul.store'), [
             'action_type' => 'draft',
             'judul_modul' => 'Modul Draf dengan Tautan',
-            'id_jenjang' => 1,
-            'id_tipemodul' => 1,
+            'kode_jenjang' => MasterReferensi::JENJANG_SD,
+            'kode_tingkat_kelas' => 'KLS-01',
+            'kode_tipe_modul' => MasterReferensi::MODUL_VIDEO,
             'file_link' => 'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
         ]);
 
@@ -461,7 +360,7 @@ class ModulDraftAndSyncTest extends TestCase
         $modul = Modul::where('judul_modul', 'Modul Draf dengan Tautan')->first();
         $this->assertNotNull($modul);
         $this->assertTrue($modul->isDraft());
-        $this->assertSame('Draft', $modul->progressModul);
+        $this->assertSame('Draf', $modul->status_modul);
     }
 
     public function test_admin_can_publish_modul(): void
@@ -471,8 +370,9 @@ class ModulDraftAndSyncTest extends TestCase
         $response = $this->post(route('admin.modul.store'), [
             'action_type' => 'publish',
             'judul_modul' => 'Modul Siap Terbit',
-            'id_jenjang' => 2,
-            'id_tipemodul' => 1,
+            'kode_jenjang' => MasterReferensi::JENJANG_SMP,
+            'kode_tingkat_kelas' => 'KLS-07',
+            'kode_tipe_modul' => MasterReferensi::MODUL_VIDEO,
             'file_link' => 'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
         ]);
 
@@ -480,7 +380,7 @@ class ModulDraftAndSyncTest extends TestCase
         $modul = Modul::where('judul_modul', 'Modul Siap Terbit')->first();
         $this->assertNotNull($modul);
         $this->assertTrue($modul->isPublished());
-        $this->assertSame('Tersedia', $modul->progressModul);
+        $this->assertSame('Tersedia', $modul->status_modul);
     }
 
     public function test_admin_cannot_publish_modul_with_removed_article_type(): void
@@ -490,12 +390,13 @@ class ModulDraftAndSyncTest extends TestCase
         $response = $this->post(route('admin.modul.store'), [
             'action_type' => 'publish',
             'judul_modul' => 'Modul Tipe Tidak Tersedia',
-            'id_jenjang' => 1,
-            'id_tipemodul' => 3,
+            'kode_jenjang' => MasterReferensi::JENJANG_SD,
+            'kode_tingkat_kelas' => 'KLS-01',
+            'kode_tipe_modul' => 'MDL-ARTIKEL-TIDAK-ADA',
             'file_link' => 'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
         ]);
 
-        $response->assertSessionHasErrors('id_tipemodul');
+        $response->assertSessionHasErrors('kode_tipe_modul');
         $this->assertDatabaseMissing('modul', ['judul_modul' => 'Modul Tipe Tidak Tersedia']);
     }
 
@@ -504,24 +405,28 @@ class ModulDraftAndSyncTest extends TestCase
         $this->actingAs($this->makeAdmin());
 
         $quizSma = Quiz::create([
-            'judul' => 'Kuis Fisika SMA',
-            'id_jenjang' => 3,
-            'proggressQuiz' => 'Tersedia',
+            'judul_kuis' => 'Kuis Fisika SMA',
+            'kode_jenjang' => MasterReferensi::JENJANG_SMA,
+            'kode_tingkat_kelas' => 'KLS-10',
+            'kode_tipe_kuis' => MasterReferensi::KUIS_HARIAN,
+            'kode_tingkat_kuis' => MasterReferensi::TINGKAT_MUDAH,
+            'status_kuis' => 'Tersedia',
         ]);
 
         $response = $this->post(route('admin.modul.store'), [
             'action_type' => 'publish',
             'judul_modul' => 'Modul Fisika Gelombang',
-            'id_jenjang' => 3, // Jenjang sama (SMA)
-            'id_tipemodul' => 1,
-            'id_quiz' => $quizSma->id_quiz,
+            'kode_jenjang' => MasterReferensi::JENJANG_SMA, // Jenjang sama (SMA)
+            'kode_tingkat_kelas' => 'KLS-10',
+            'kode_tipe_modul' => MasterReferensi::MODUL_VIDEO,
+            'kode_kuis' => $quizSma->kode_kuis,
             'file_link' => 'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
         ]);
 
         $response->assertRedirect(route('admin.modul'));
         $modul = Modul::where('judul_modul', 'Modul Fisika Gelombang')->first();
         $this->assertNotNull($modul);
-        $this->assertSame($quizSma->id_quiz, (int) $modul->id_quiz);
+        $this->assertSame($quizSma->kode_kuis, $modul->kode_kuis);
     }
 
     public function test_modul_quiz_sync_rejects_quiz_with_different_jenjang(): void
@@ -529,21 +434,25 @@ class ModulDraftAndSyncTest extends TestCase
         $this->actingAs($this->makeAdmin());
 
         $quizSmp = Quiz::create([
-            'judul' => 'Kuis IPA SMP',
-            'id_jenjang' => 2, // SMP
-            'proggressQuiz' => 'Tersedia',
+            'judul_kuis' => 'Kuis IPA SMP',
+            'kode_jenjang' => MasterReferensi::JENJANG_SMP, // SMP
+            'kode_tingkat_kelas' => 'KLS-07',
+            'kode_tipe_kuis' => MasterReferensi::KUIS_HARIAN,
+            'kode_tingkat_kuis' => MasterReferensi::TINGKAT_MUDAH,
+            'status_kuis' => 'Tersedia',
         ]);
 
         $response = $this->post(route('admin.modul.store'), [
             'action_type' => 'publish',
             'judul_modul' => 'Modul Biologi SMA',
-            'id_jenjang' => 3, // SMA (berbeda jenjang dengan quiz)
-            'id_tipemodul' => 1,
-            'id_quiz' => $quizSmp->id_quiz,
+            'kode_jenjang' => MasterReferensi::JENJANG_SMA, // SMA (berbeda jenjang dengan quiz)
+            'kode_tingkat_kelas' => 'KLS-10',
+            'kode_tipe_modul' => MasterReferensi::MODUL_VIDEO,
+            'kode_kuis' => $quizSmp->kode_kuis,
             'file_link' => 'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
         ]);
 
-        $response->assertSessionHasErrors('id_quiz');
+        $response->assertSessionHasErrors('kode_kuis');
         $this->assertNull(Modul::where('judul_modul', 'Modul Biologi SMA')->first());
     }
 
@@ -553,44 +462,48 @@ class ModulDraftAndSyncTest extends TestCase
 
         $modul = Modul::create([
             'judul_modul' => 'Modul Draf Pertama',
-            'id_jenjang' => 1,
-            'id_tipemodul' => 1,
-            'progressModul' => 'Draft',
+            'kode_jenjang' => MasterReferensi::JENJANG_SD,
+            'kode_tingkat_kelas' => 'KLS-01',
+            'kode_tipe_modul' => MasterReferensi::MODUL_VIDEO,
+            'status_modul' => 'Draf',
         ]);
 
         // Modul tanpa media tidak dapat diterbitkan.
-        $this->put(route('admin.modul.update', $modul->id_modul), [
+        $this->put(route('admin.modul.update', $modul->kode_modul), [
             'action_type' => 'publish',
             'judul_modul' => 'Modul Draf Pertama',
-            'id_jenjang' => 1,
-            'id_tipemodul' => 1,
+            'kode_jenjang' => MasterReferensi::JENJANG_SD,
+            'kode_tingkat_kelas' => 'KLS-01',
+            'kode_tipe_modul' => MasterReferensi::MODUL_VIDEO,
         ])->assertSessionHasErrors('file_link');
         $this->assertTrue($modul->fresh()->isDraft());
 
         // Update ke Publish setelah tautan video diisi.
-        $this->put(route('admin.modul.update', $modul->id_modul), [
+        $this->put(route('admin.modul.update', $modul->kode_modul), [
             'action_type' => 'publish',
             'judul_modul' => 'Modul Draf Pertama',
-            'id_jenjang' => 1,
-            'id_tipemodul' => 1,
+            'kode_jenjang' => MasterReferensi::JENJANG_SD,
+            'kode_tingkat_kelas' => 'KLS-01',
+            'kode_tipe_modul' => MasterReferensi::MODUL_VIDEO,
             'file_link' => 'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
         ])->assertRedirect(route('admin.modul'));
 
         $modul->refresh();
         $this->assertTrue($modul->isPublished());
-        $this->assertSame('Tersedia', $modul->progressModul);
+        $this->assertSame('Tersedia', $modul->status_modul);
 
         // Update kembali ke Draf
-        $this->put(route('admin.modul.update', $modul->id_modul), [
+        $this->put(route('admin.modul.update', $modul->kode_modul), [
             'action_type' => 'draft',
             'judul_modul' => 'Modul Draf Pertama',
-            'id_jenjang' => 1,
-            'id_tipemodul' => 1,
+            'kode_jenjang' => MasterReferensi::JENJANG_SD,
+            'kode_tingkat_kelas' => 'KLS-01',
+            'kode_tipe_modul' => MasterReferensi::MODUL_VIDEO,
         ])->assertRedirect(route('admin.modul'));
 
         $modul->refresh();
         $this->assertTrue($modul->isDraft());
-        $this->assertSame('Draft', $modul->progressModul);
+        $this->assertSame('Draf', $modul->status_modul);
     }
 
     public function test_admin_can_filter_and_sort_modul(): void
@@ -599,16 +512,18 @@ class ModulDraftAndSyncTest extends TestCase
 
         Modul::create([
             'judul_modul' => 'Modul Z Terbit SD',
-            'id_jenjang' => 1,
-            'id_tipemodul' => 1,
-            'progressModul' => 'Tersedia',
+            'kode_jenjang' => MasterReferensi::JENJANG_SD,
+            'kode_tingkat_kelas' => 'KLS-01',
+            'kode_tipe_modul' => MasterReferensi::MODUL_VIDEO,
+            'status_modul' => 'Tersedia',
         ]);
 
         Modul::create([
             'judul_modul' => 'Modul A Draf SMP',
-            'id_jenjang' => 2,
-            'id_tipemodul' => 2,
-            'progressModul' => 'Draft',
+            'kode_jenjang' => MasterReferensi::JENJANG_SMP,
+            'kode_tingkat_kelas' => 'KLS-07',
+            'kode_tipe_modul' => MasterReferensi::MODUL_PDF,
+            'status_modul' => 'Draf',
         ]);
 
         // Filter status: draft
@@ -623,8 +538,8 @@ class ModulDraftAndSyncTest extends TestCase
             ->assertSee('Modul Z Terbit SD')
             ->assertDontSee('Modul A Draf SMP');
 
-        // Filter jenjang: 1 (SD)
-        $this->get(route('admin.modul', ['jenjang' => 1]))
+        // Filter jenjang: JNJ-SD
+        $this->get(route('admin.modul', ['jenjang' => MasterReferensi::JENJANG_SD]))
             ->assertOk()
             ->assertSee('Modul Z Terbit SD')
             ->assertDontSee('Modul A Draf SMP');
@@ -633,23 +548,25 @@ class ModulDraftAndSyncTest extends TestCase
     public function test_draft_modul_is_hidden_from_siswa(): void
     {
         $siswa = User::create([
-            'nama' => 'Siswa Pengakses',
+            'nama_pengguna' => 'Siswa Pengakses',
             'email' => 'siswa-modul-draft@example.com',
             'password' => bcrypt('password123'),
-            'id_tipeuser' => 3,
-            'id_jenjang' => 1,
+            'kode_tipe_pengguna' => MasterReferensi::PERAN_SISWA,
+            'kode_jenjang' => MasterReferensi::JENJANG_SD,
         ]);
 
         Modul::create([
             'judul_modul' => 'Modul Terbit Siswa',
-            'id_jenjang' => 1,
-            'progressModul' => 'Tersedia',
+            'kode_jenjang' => MasterReferensi::JENJANG_SD,
+            'kode_tipe_modul' => MasterReferensi::MODUL_VIDEO,
+            'status_modul' => 'Tersedia',
         ]);
 
         Modul::create([
             'judul_modul' => 'Modul Rahasia Draf',
-            'id_jenjang' => 1,
-            'progressModul' => 'Draft',
+            'kode_jenjang' => MasterReferensi::JENJANG_SD,
+            'kode_tipe_modul' => MasterReferensi::MODUL_VIDEO,
+            'status_modul' => 'Draf',
         ]);
 
         $this->actingAs($siswa);
@@ -670,28 +587,29 @@ class ModulDraftAndSyncTest extends TestCase
     public function test_siswa_cannot_access_draft_modul_detail_or_latihan(): void
     {
         $siswa = User::create([
-            'nama' => 'Siswa Coba Akses Draf',
+            'nama_pengguna' => 'Siswa Coba Akses Draf',
             'email' => 'siswa-forbidden-modul@example.com',
             'password' => bcrypt('password123'),
-            'id_tipeuser' => 3,
-            'id_jenjang' => 1,
+            'kode_tipe_pengguna' => MasterReferensi::PERAN_SISWA,
+            'kode_jenjang' => MasterReferensi::JENJANG_SD,
         ]);
 
         $modulDraft = Modul::create([
             'judul_modul' => 'Modul Draf Belum Boleh Dibuka',
-            'id_jenjang' => 1,
-            'progressModul' => 'Draft',
+            'kode_jenjang' => MasterReferensi::JENJANG_SD,
+            'kode_tipe_modul' => MasterReferensi::MODUL_VIDEO,
+            'status_modul' => 'Draf',
         ]);
 
         $this->actingAs($siswa);
 
         // Detail materi modul
-        $this->get(route('siswa.modul.materi', $modulDraft->id_modul))
+        $this->get(route('siswa.modul.materi', $modulDraft->kode_modul))
             ->assertRedirect(route('siswa.modul'))
             ->assertSessionHasErrors('modul');
 
         // Latihan soal modul
-        $this->get(route('siswa.modul.latihan', $modulDraft->id_modul))
+        $this->get(route('siswa.modul.latihan', $modulDraft->kode_modul))
             ->assertRedirect(route('siswa.modul'))
             ->assertSessionHasErrors('modul');
     }
@@ -699,23 +617,25 @@ class ModulDraftAndSyncTest extends TestCase
     public function test_siswa_only_sees_modul_matching_their_jenjang(): void
     {
         $siswaSD = User::create([
-            'nama' => 'Siswa SD Jenjang 1',
+            'nama_pengguna' => 'Siswa SD Jenjang 1',
             'email' => 'siswa-sd-' . uniqid() . '@example.com',
             'password' => bcrypt('password123'),
-            'id_tipeuser' => 3,
-            'id_jenjang' => 1,
+            'kode_tipe_pengguna' => MasterReferensi::PERAN_SISWA,
+            'kode_jenjang' => MasterReferensi::JENJANG_SD,
         ]);
 
-        $modulSD = Modul::create([
+        Modul::create([
             'judul_modul' => 'Matematika Dasar SD Khusus',
-            'id_jenjang' => 1,
-            'progressModul' => 'Tersedia',
+            'kode_jenjang' => MasterReferensi::JENJANG_SD,
+            'kode_tipe_modul' => MasterReferensi::MODUL_VIDEO,
+            'status_modul' => 'Tersedia',
         ]);
 
-        $modulSMP = Modul::create([
+        Modul::create([
             'judul_modul' => 'Biologi Ekosistem SMP Khusus',
-            'id_jenjang' => 2,
-            'progressModul' => 'Tersedia',
+            'kode_jenjang' => MasterReferensi::JENJANG_SMP,
+            'kode_tipe_modul' => MasterReferensi::MODUL_VIDEO,
+            'status_modul' => 'Tersedia',
         ]);
 
         $this->actingAs($siswaSD);
@@ -746,57 +666,40 @@ class ModulDraftAndSyncTest extends TestCase
     public function test_siswa_cannot_access_different_jenjang_modul_detail_or_latihan(): void
     {
         $siswaSD = User::create([
-            'nama' => 'Siswa SD Penasaran',
+            'nama_pengguna' => 'Siswa SD Penasaran',
             'email' => 'siswa-sd-penasaran-' . uniqid() . '@example.com',
             'password' => bcrypt('password123'),
-            'id_tipeuser' => 3,
-            'id_jenjang' => 1,
+            'kode_tipe_pengguna' => MasterReferensi::PERAN_SISWA,
+            'kode_jenjang' => MasterReferensi::JENJANG_SD,
         ]);
 
         $modulSMA = Modul::create([
             'judul_modul' => 'Fisika Kuantum SMA',
-            'id_jenjang' => 3,
-            'progressModul' => 'Tersedia',
+            'kode_jenjang' => MasterReferensi::JENJANG_SMA,
+            'kode_tipe_modul' => MasterReferensi::MODUL_VIDEO,
+            'status_modul' => 'Tersedia',
         ]);
 
         $this->actingAs($siswaSD);
 
         // Akses materi modul beda jenjang langsung via URL
-        $this->get(route('siswa.modul.materi', $modulSMA->id_modul))
+        $this->get(route('siswa.modul.materi', $modulSMA->kode_modul))
             ->assertRedirect(route('siswa.modul'))
             ->assertSessionHasErrors('modul');
 
         // Akses latihan soal modul beda jenjang langsung via URL
-        $this->get(route('siswa.modul.latihan', $modulSMA->id_modul))
+        $this->get(route('siswa.modul.latihan', $modulSMA->kode_modul))
             ->assertRedirect(route('siswa.modul'))
             ->assertSessionHasErrors('modul');
-    }
-
-    protected function tearDown(): void
-    {
-        Schema::dropIfExists('progres_modul_siswa');
-        Schema::dropIfExists('modul_soal_pilihan');
-        Schema::dropIfExists('modul_soal');
-        Schema::dropIfExists('hasilquizmodul');
-        Schema::dropIfExists('catatan_modul');
-        Schema::dropIfExists('modul');
-        Schema::dropIfExists('quiz');
-        Schema::dropIfExists('tingkatquiz');
-        Schema::dropIfExists('tipequiz');
-        Schema::dropIfExists('tipemodul');
-        Schema::dropIfExists('jenjang');
-        Schema::dropIfExists('user');
-
-        parent::tearDown();
     }
 
     private function makeAdmin(): User
     {
         return User::create([
-            'nama' => 'Admin Modul',
+            'nama_pengguna' => 'Admin Modul',
             'email' => 'admin-modul-' . uniqid() . '@example.com',
             'password' => bcrypt('password123'),
-            'id_tipeuser' => 1,
+            'kode_tipe_pengguna' => MasterReferensi::PERAN_ADMIN,
         ]);
     }
 }

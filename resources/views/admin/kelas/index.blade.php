@@ -37,14 +37,14 @@
                     @forelse($kelasList as $k)
                         <tr class="hover:bg-[#F0F6FF]/60 transition">
                             <td class="px-4 py-3 font-heading font-black text-[#082765]">{{ $k->nama_tampilan }}</td>
-                            <td class="px-4 py-3 text-[#465673]">{{ $k->jenjang->nama_tipe ?? '—' }}</td>
-                            <td class="px-4 py-3 text-[#465673]">{{ $k->tingkatKelas->nama ?? '—' }}</td>
+                            <td class="px-4 py-3 text-[#465673]">{{ $k->jenjang->nama_referensi ?? '—' }}</td>
+                            <td class="px-4 py-3 text-[#465673]">{{ $k->tingkatKelas->nama_tingkat_kelas ?? '—' }}</td>
                             <td class="px-4 py-3 text-center font-bold text-[#082765]">
                                 {{ $k->peserta_count }}</td>
                             <td class="px-4 py-3 text-center font-bold text-[#082765]">{{ $k->guru_count }}</td>
                             <td class="px-4 py-3 text-[#72839E] text-xs font-medium">{{ $k->ringkasJadwal() }}</td>
                             <td class="px-4 py-3">
-                                @if(!$k->aktif)
+                                @if(!$k->status_aktif)
                                     <span
                                         class="inline-block px-2.5 py-1 rounded-full text-[11px] font-black bg-slate-100 text-slate-600 border border-slate-200">Nonaktif</span>
                                 @elseif($k->aktifHariIni())
@@ -58,7 +58,7 @@
                                 @endif
                             </td>
                             <td class="px-4 py-3 text-right">
-                                <a href="{{ route('admin.kelas.show', $k->id_kelas) }}"
+                                <a href="{{ route('admin.kelas.show', $k->kode_kelas) }}"
                                     class="inline-flex items-center h-9 px-3.5 rounded-xl border-2 border-[#B2E7FC] bg-white hover:bg-[#F0F6FF] text-[#007FBE] text-xs font-bold shadow-[0_2px_0_#B2E7FC] active:translate-y-0.5 transition">Kelola</a>
                             </td>
                         </tr>

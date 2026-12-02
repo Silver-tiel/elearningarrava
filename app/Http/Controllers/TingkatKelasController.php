@@ -2,10 +2,12 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\Jenjang;
+use App\Models\MasterReferensi;
 use App\Models\TingkatKelas;
+use App\Support\KodeGenerator;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Validation\Rule;
 
 class TingkatKelasController extends Controller
 {
@@ -13,9 +15,9 @@ class TingkatKelasController extends Controller
     {
         Gate::authorize('kelola-sistem');
 
-        $jenjangList = Jenjang::with(['tingkatKelas' => function ($q) {
-            $q->orderBy('urutan');
-        }])->orderBy('id_jenjang')->get();
+        $jenjangList = MasterReferensi::jenjang()->with(['tingkatKelas' => function ($q) {
+            $q->orderBy('urutan_tingkat');
+        }])->get();
 
         return view('admin.tingkat-kelas.index', compact('jenjangList'));
     }
@@ -24,18 +26,29 @@ class TingkatKelasController extends Controller
     {
         Gate::authorize('kelola-sistem');
 
-        $validated = $request->validate([
-            'id_jenjang' => ['required', 'integer', 'exists:jenjang,id_jenjang'],
-            'nama' => ['required', 'string', 'max:50'],
-            'urutan' => ['nullable', 'integer', 'min:1'],
-        ]);
-
-        if (empty($validated['urutan'])) {
-            $max = TingkatKelas::where('id_jenjang', $validated['id_jenjang'])->max('urutan') ?? 0;
-            $validated['urutan'] = $max + 1;
+        if (!$request->has('kode_jenjang') && $request->has('id_jenjang')) {
+            $request->merge(['kode_jenjang' => $request->input('id_jenjang')]);
+        }
+        if (!$request->has('nama_tingkat_kelas') && $request->has('nama')) {
+            $request->merge(['nama_tingkat_kelas' => $request->input('nama')]);
+        }
+        if (!$request->has('urutan_tingkat') && $request->has('urutan')) {
+            $request->merge(['urutan_tingkat' => $request->input('urutan')]);
         }
 
-        $validated['aktif'] = true;
+        $validated = $request->validate([
+            'kode_jenjang' => ['required', 'string', Rule::exists('master_referensi', 'kode_referensi')->where('grup_referensi', MasterReferensi::GRUP_JENJANG)],
+            'nama_tingkat_kelas' => ['required', 'string', 'max:50'],
+            'urutan_tingkat' => ['nullable', 'integer', 'min:1'],
+        ]);
+
+        if (empty($validated['urutan_tingkat'])) {
+            $max = TingkatKelas::where('kode_jenjang', $validated['kode_jenjang'])->max('urutan_tingkat') ?? 0;
+            $validated['urutan_tingkat'] = $max + 1;
+        }
+
+        $validated['kode_tingkat_kelas'] = KodeGenerator::berikutnya('tingkat_kelas', 'kode_tingkat_kelas', 'KLS-', 2);
+        $validated['status_aktif'] = true;
 
         TingkatKelas::create($validated);
 
@@ -48,14 +61,24 @@ class TingkatKelasController extends Controller
 
         $tingkat = TingkatKelas::findOrFail($id);
 
+        if (!$request->has('kode_jenjang') && $request->has('id_jenjang')) {
+            $request->merge(['kode_jenjang' => $request->input('id_jenjang')]);
+        }
+        if (!$request->has('nama_tingkat_kelas') && $request->has('nama')) {
+            $request->merge(['nama_tingkat_kelas' => $request->input('nama')]);
+        }
+        if (!$request->has('urutan_tingkat') && $request->has('urutan')) {
+            $request->merge(['urutan_tingkat' => $request->input('urutan')]);
+        }
+
         $validated = $request->validate([
-            'id_jenjang' => ['required', 'integer', 'exists:jenjang,id_jenjang'],
-            'nama' => ['required', 'string', 'max:50'],
-            'urutan' => ['required', 'integer', 'min:1'],
-            'aktif' => ['nullable', 'boolean'],
+            'kode_jenjang' => ['required', 'string', Rule::exists('master_referensi', 'kode_referensi')->where('grup_referensi', MasterReferensi::GRUP_JENJANG)],
+            'nama_tingkat_kelas' => ['required', 'string', 'max:50'],
+            'urutan_tingkat' => ['required', 'integer', 'min:1'],
+            'status_aktif' => ['nullable', 'boolean'],
         ]);
 
-        $validated['aktif'] = $request->boolean('aktif');
+        $validated['status_aktif'] = $request->boolean('status_aktif', $request->boolean('aktif', true));
 
         $tingkat->update($validated);
 
@@ -79,23 +102,23 @@ class TingkatKelasController extends Controller
 
     public function byJenjang(Request $request, $idJenjang = null)
     {
-        $jenjangId = $idJenjang ?? $request->query('jenjang') ?? $request->query('id_jenjang');
+        $kodeJenjang = $idJenjang ?? $request->query('jenjang') ?? $request->query('kode_jenjang') ?? $request->query('id_jenjang');
 
         $query = TingkatKelas::with('jenjang')
-            ->where('aktif', true)
-            ->orderBy('urutan');
+            ->where('status_aktif', true)
+            ->orderBy('urutan_tingkat');
 
-        if (!empty($jenjangId)) {
-            $query->where('id_jenjang', $jenjangId);
+        if (!empty($kodeJenjang)) {
+            $query->where('kode_jenjang', $kodeJenjang);
         }
 
         $list = $query->get()->map(function ($t) {
             return [
-                'id_tingkat' => (int) $t->id_tingkat,
-                'id_jenjang' => (int) $t->id_jenjang,
-                'nama' => $t->nama,
-                'urutan' => (int) $t->urutan,
-                'nama_jenjang' => $t->jenjang->nama_tipe ?? null,
+                'kode_tingkat_kelas' => $t->kode_tingkat_kelas,
+                'kode_jenjang' => $t->kode_jenjang,
+                'nama_tingkat_kelas' => $t->nama_tingkat_kelas,
+                'urutan_tingkat' => (int) $t->urutan_tingkat,
+                'nama_jenjang' => $t->jenjang->nama_referensi ?? null,
             ];
         });
 

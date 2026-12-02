@@ -2,7 +2,7 @@
 
 namespace Database\Seeders;
 
-use App\Models\Guru;
+use App\Models\MasterReferensi;
 use App\Models\TingkatKelas;
 use App\Models\User;
 use Illuminate\Database\Seeder;
@@ -12,25 +12,28 @@ class UserAwalSeeder extends Seeder
 {
     public function run(): void
     {
-        $kelasSd1 = TingkatKelas::where('id_jenjang', 1)->where('urutan', 1)->firstOrFail()->id_tingkat;
-        $kelasSd2 = TingkatKelas::where('id_jenjang', 1)->where('urutan', 2)->firstOrFail()->id_tingkat;
-        $kelasSmp7 = TingkatKelas::where('id_jenjang', 2)->where('urutan', 7)->firstOrFail()->id_tingkat;
-        $kelasSma10 = TingkatKelas::where('id_jenjang', 3)->where('urutan', 10)->firstOrFail()->id_tingkat;
+        $jenjangSd = MasterReferensi::jenjang()->where('nama_referensi', 'SD')->firstOrFail();
+        $jenjangSmp = MasterReferensi::jenjang()->where('nama_referensi', 'SMP')->firstOrFail();
+        $jenjangSma = MasterReferensi::jenjang()->where('nama_referensi', 'SMA')->firstOrFail();
+
+        $kelasSd1 = TingkatKelas::where('kode_jenjang', $jenjangSd->kode_referensi)->where('urutan_tingkat', 1)->firstOrFail();
+        $kelasSd2 = TingkatKelas::where('kode_jenjang', $jenjangSd->kode_referensi)->where('urutan_tingkat', 2)->firstOrFail();
+        $kelasSmp7 = TingkatKelas::where('kode_jenjang', $jenjangSmp->kode_referensi)->where('urutan_tingkat', 7)->firstOrFail();
+        $kelasSma10 = TingkatKelas::where('kode_jenjang', $jenjangSma->kode_referensi)->where('urutan_tingkat', 10)->firstOrFail();
 
         // ADMIN 1
         User::updateOrCreate(
-            ['nisn' => '1234567890'],
+            ['email' => 'a@gmail.com'],
             [
-                'nama' => 'amru',
-                'username' => 'amru',
-                'email' => 'a@gmail.com',
+                'nama_pengguna' => 'amru',
+                'nama_akun' => 'amru',
+                'nisn' => null,
+                'kode_identitas_lain' => 'ADM-0001',
                 'password' => Hash::make('password123'),
-                'id_tipeuser' => 1,
+                'kode_tipe_pengguna' => MasterReferensi::PERAN_ADMIN,
                 'nomor_hp' => '08123456789',
-                'id_jenjang' => null,
-                'total_poin' => 0,
+                'kode_jenjang' => null,
                 'status_akun' => 'Aktif',
-                'id_modul' => null,
                 'foto_profil' => null,
             ]
         );
@@ -39,17 +42,15 @@ class UserAwalSeeder extends Seeder
         User::updateOrCreate(
             ['email' => 'pakrofi@gmail.com'],
             [
-                'nama' => 'pakrofi',
-                'username' => 'pakrofi',
-                'email' => 'pakrofi@gmail.com',
+                'nama_pengguna' => 'pakrofi',
+                'nama_akun' => 'pakrofi',
+                'nisn' => null,
+                'kode_identitas_lain' => 'ADM-0002',
                 'password' => Hash::make('admin123'),
-                'nisn' => '1000000002',
-                'id_tipeuser' => 1,
+                'kode_tipe_pengguna' => MasterReferensi::PERAN_ADMIN,
                 'nomor_hp' => null,
-                'id_jenjang' => null,
-                'total_poin' => 0,
+                'kode_jenjang' => null,
                 'status_akun' => 'Aktif',
-                'id_modul' => null,
                 'foto_profil' => null,
             ]
         );
@@ -58,16 +59,14 @@ class UserAwalSeeder extends Seeder
         User::updateOrCreate(
             ['nisn' => '1234567891'],
             [
-                'nama' => 'dd',
+                'nama_pengguna' => 'dd',
                 'email' => 'dd@gmail.com',
                 'password' => Hash::make('password123'),
-                'id_tipeuser' => 3,
-                'id_jenjang' => 1,
-                'id_tingkat_kelas' => $kelasSd1,
+                'kode_tipe_pengguna' => MasterReferensi::PERAN_SISWA,
+                'kode_jenjang' => $jenjangSd->kode_referensi,
+                'kode_tingkat_kelas' => $kelasSd1->kode_tingkat_kelas,
                 'nomor_hp' => '081212121212',
-                'total_poin' => 0,
                 'status_akun' => 'Aktif',
-                'id_modul' => null,
                 'foto_profil' => null,
             ]
         );
@@ -76,16 +75,14 @@ class UserAwalSeeder extends Seeder
         User::updateOrCreate(
             ['nisn' => '1234567892'],
             [
-                'nama' => 'rolan',
+                'nama_pengguna' => 'rolan',
                 'email' => 'rolan@gmail.com',
                 'password' => Hash::make('password123'),
-                'id_tipeuser' => 3,
-                'id_jenjang' => 1,
-                'id_tingkat_kelas' => $kelasSd2,
+                'kode_tipe_pengguna' => MasterReferensi::PERAN_SISWA,
+                'kode_jenjang' => $jenjangSd->kode_referensi,
+                'kode_tingkat_kelas' => $kelasSd2->kode_tingkat_kelas,
                 'nomor_hp' => '081212121213',
-                'total_poin' => 150,
                 'status_akun' => 'Aktif',
-                'id_modul' => null,
                 'foto_profil' => null,
             ]
         );
@@ -94,16 +91,14 @@ class UserAwalSeeder extends Seeder
         User::updateOrCreate(
             ['nisn' => '1234567893'],
             [
-                'nama' => 'alip',
+                'nama_pengguna' => 'alip',
                 'email' => 'alip@gmail.com',
                 'password' => Hash::make('password123'),
-                'id_tipeuser' => 3,
-                'id_jenjang' => 2,
-                'id_tingkat_kelas' => $kelasSmp7,
+                'kode_tipe_pengguna' => MasterReferensi::PERAN_SISWA,
+                'kode_jenjang' => $jenjangSmp->kode_referensi,
+                'kode_tingkat_kelas' => $kelasSmp7->kode_tingkat_kelas,
                 'nomor_hp' => '081212121214',
-                'total_poin' => 120,
                 'status_akun' => 'Aktif',
-                'id_modul' => null,
                 'foto_profil' => null,
             ]
         );
@@ -112,43 +107,30 @@ class UserAwalSeeder extends Seeder
         User::updateOrCreate(
             ['nisn' => '1234567894'],
             [
-                'nama' => 'alim',
+                'nama_pengguna' => 'alim',
                 'email' => 'alim@gmail.com',
                 'password' => Hash::make('password123'),
-                'id_tipeuser' => 3,
-                'id_jenjang' => 3,
-                'id_tingkat_kelas' => $kelasSma10,
+                'kode_tipe_pengguna' => MasterReferensi::PERAN_SISWA,
+                'kode_jenjang' => $jenjangSma->kode_referensi,
+                'kode_tingkat_kelas' => $kelasSma10->kode_tingkat_kelas,
                 'nomor_hp' => '081212121215',
-                'total_poin' => 100,
                 'status_akun' => 'Nonaktif',
-                'id_modul' => null,
                 'foto_profil' => null,
             ]
         );
 
-        // GURU
+        // GURU (Digabung ke tabel pengguna)
         User::updateOrCreate(
-            ['nisn' => '3201010101900001'],
-            [
-                'nama' => 'abim',
-                'email' => 'abim@gmail.com',
-                'password' => Hash::make('password123'),
-                'id_tipeuser' => 2,
-                'id_jenjang' => 1,
-                'nomor_hp' => '081212121216',
-                'total_poin' => 100,
-                'status_akun' => 'Aktif',
-                'id_modul' => null,
-                'foto_profil' => null,
-            ]
-        );
-
-        // DATA TABEL GURU
-        Guru::updateOrCreate(
             ['nik' => '3201010101900001'],
             [
-                'nama' => 'abim',
-                'no_telepon' => '081212121216',
+                'nama_pengguna' => 'abim',
+                'email' => 'abim@gmail.com',
+                'password' => Hash::make('password123'),
+                'kode_tipe_pengguna' => MasterReferensi::PERAN_GURU,
+                'kode_jenjang' => MasterReferensi::JENJANG_SD,
+                'nomor_hp' => '081212121216',
+                'status_akun' => 'Aktif',
+                'foto_profil' => null,
             ]
         );
     }

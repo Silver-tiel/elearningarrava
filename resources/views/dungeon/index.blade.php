@@ -102,7 +102,7 @@
             $status = $item['status'];
             $terbuka = $item['bisa_main'];
             $sesiAktif = $item['sesi_aktif'];
-            $quizId = $item['quiz_id'];
+            $quizId = $item['kode_kuis'] ?? $item['quiz_id'] ?? null;
             $meta = getDungeonMeta($mapel->nama_mapel, $i);
             $names = parseMapelNames($mapel->nama_mapel);
 
@@ -111,11 +111,11 @@
             }
 
             $dungeonItems[] = [
-                'id' => $mapel->id_mapel,
+                'id' => $mapel->kode_mapel,
                 'name' => $mapel->nama_mapel,
                 'short_name' => $names['short'],
                 'full_name' => $names['full'],
-                'jenjang' => $selectedJenjang->nama_tipe ?? $selectedJenjang->nama_jenjang ?? 'SD',
+                'jenjang' => $selectedJenjang->nama_referensi ?? 'SD',
                 'desc' => $meta['desc'],
                 'img' => $meta['img'],
                 'pos' => $meta['pos'],
@@ -123,8 +123,8 @@
                 'sesi_aktif' => (bool) $sesiAktif,
                 'alasan' => $status['alasan'] ?? null,
                 'need' => $status['alasan'] ?: 'Syarat soal belum cukup',
-                'url' => route('dungeon.show', $mapel->id_mapel),
-                'trial_url' => route('dungeon.show', ['mapel' => $mapel->id_mapel, 'uji_coba' => 1]),
+                'url' => route('dungeon.show', $mapel->kode_mapel),
+                'trial_url' => route('dungeon.show', ['mapel' => $mapel->kode_mapel, 'uji_coba' => 1]),
                 'editor_url' => $quizId ? route('admin.quiz.edit', $quizId) : route('admin.quiz.create'),
                 'rekor' => $item['rekor_skor'] ?? 0,
                 'lantai' => $item['lantai_tertinggi'] ?? 1,
@@ -192,19 +192,19 @@
                     <span class="text-xs font-black uppercase text-[#465673] mr-1 shrink-0">Jenjang:</span>
                     @foreach($jenjangList as $j)
                         @php
-                            $isSelected = ($selectedJenjang->id_jenjang ?? 1) == $j->id_jenjang;
+                            $isSelected = ($selectedJenjang->kode_referensi ?? 'JNJ-SD') == $j->kode_referensi;
                         @endphp
-                        <a href="{{ route('dungeon.index', ['jenjang' => $j->id_jenjang]) }}"
+                        <a href="{{ route('dungeon.index', ['jenjang' => $j->kode_referensi]) }}"
                             class="px-3.5 py-1.5 rounded-full text-xs font-black leading-tight transition-all select-none shrink-0 border no-underline inline-flex items-center gap-1 {{ $isSelected ? 'bg-[#007FBE] text-white border-[#007FBE] shadow-[0_2px_0_#005580]' : 'bg-white text-[#465673] border-[#DCEFFF] hover:bg-[#F0F6FF] shadow-xs' }}">
                             <span>🎓</span>
-                            <span>{{ $j->nama_tipe ?? $j->nama_jenjang }}</span>
+                            <span>{{ $j->nama_referensi }}</span>
                         </a>
                     @endforeach
                 </div>
 
                 <div
                     class="text-xs font-extrabold text-[#007FBE] bg-white px-3 py-1 rounded-full border border-[#DCEFFF] shadow-xs">
-                    Aktif: {{ $selectedJenjang->nama_tipe ?? $selectedJenjang->nama_jenjang }} ({{ count($dungeonItems) }}
+                    Aktif: {{ $selectedJenjang->nama_referensi ?? 'SD' }} ({{ count($dungeonItems) }}
                     Mapel)
                 </div>
             </div>
@@ -348,7 +348,7 @@
 
                 <form id="importForm" method="POST" action="">
                     @csrf
-                    <input type="hidden" name="id_jenjang" value="{{ $selectedJenjang->id_jenjang ?? 1 }}">
+                    <input type="hidden" name="id_jenjang" value="{{ $selectedJenjang->kode_referensi ?? 'JNJ-SD' }}">
 
                     <div class="space-y-4 text-xs">
                         <div>
@@ -852,8 +852,8 @@
 
                     quizzes.forEach(q => {
                         const opt = document.createElement('option');
-                        opt.value = q.id_quiz;
-                        opt.textContent = `${q.judul} (${q.total_soal} Soal - Tingkat: ${q.tingkat})`;
+                        opt.value = q.kode_kuis ?? q.id_quiz;
+                        opt.textContent = `${q.judul_kuis ?? q.judul} (${q.total_soal} Soal - Tingkat: ${q.tingkat})`;
                         select.appendChild(opt);
                     });
                 }

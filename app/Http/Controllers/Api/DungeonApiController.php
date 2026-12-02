@@ -4,8 +4,8 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\DungeonSesi;
-use App\Models\Jenjang;
 use App\Models\Mapel;
+use App\Models\MasterReferensi;
 use App\Services\DungeonService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -19,10 +19,26 @@ class DungeonApiController extends Controller
 
     protected function resolveMapel(mixed $mapelId): Mapel
     {
-        if (is_numeric($mapelId)) {
-            return Mapel::findOrFail((int) $mapelId);
+        $mapel = Mapel::find((string) $mapelId);
+        if ($mapel) {
+            return $mapel;
         }
-        return Mapel::where('nama_mapel', $mapelId)->firstOrFail();
+
+        return Mapel::where('nama_mapel', (string) $mapelId)->firstOrFail();
+    }
+
+    private function resolveJenjangKode(?string $raw, string $fallback = MasterReferensi::JENJANG_SD): string
+    {
+        if (empty($raw)) {
+            return $fallback;
+        }
+        $str = strtoupper(trim($raw));
+        return match ($str) {
+            '1', 'SD', MasterReferensi::JENJANG_SD => MasterReferensi::JENJANG_SD,
+            '2', 'SMP', MasterReferensi::JENJANG_SMP => MasterReferensi::JENJANG_SMP,
+            '3', 'SMA', MasterReferensi::JENJANG_SMA => MasterReferensi::JENJANG_SMA,
+            default => $raw,
+        };
     }
 
     /**
@@ -31,34 +47,36 @@ class DungeonApiController extends Controller
     public function index(Request $request): JsonResponse
     {
         $user = $request->user();
-        $idJenjang = $user->id_jenjang ?? 1;
+        $kodeJenjang = $this->resolveJenjangKode($user->kode_jenjang ?? null);
+        $kunciAktif = DungeonService::kunciAktifUntukUser($user);
 
-        $mapelList = Mapel::forJenjang($idJenjang)
+        $mapelList = Mapel::forJenjang($kodeJenjang)
             ->orderBy('nama_mapel')
             ->get();
 
         $dungeons = [];
         foreach ($mapelList as $mapel) {
-            $status = $this->dungeonService->cekStatusDungeon($mapel->id_mapel, $idJenjang);
+            $status = $this->dungeonService->cekStatusDungeon($mapel->kode_mapel, $kodeJenjang);
 
-            $rekor = DungeonSesi::where('id_user', $user->id_user)
-                ->where('id_mapel', $mapel->id_mapel)
-                ->where('is_uji_coba', false)
-                ->whereNotNull('selesai')
+            $rekor = DungeonSesi::where('id_pengguna', $user->id_pengguna)
+                ->where('kode_mapel', $mapel->kode_mapel)
+                ->where('status_uji_coba', false)
+                ->whereNotNull('waktu_selesai')
                 ->max('skor_dungeon') ?? 0;
 
-            $lantai = DungeonSesi::where('id_user', $user->id_user)
-                ->where('id_mapel', $mapel->id_mapel)
-                ->where('is_uji_coba', false)
-                ->whereNotNull('selesai')
+            $lantai = DungeonSesi::where('id_pengguna', $user->id_pengguna)
+                ->where('kode_mapel', $mapel->kode_mapel)
+                ->where('status_uji_coba', false)
+                ->whereNotNull('waktu_selesai')
                 ->max('lantai_tertinggi') ?? 1;
 
-            $sesiAktif = DungeonSesi::where('kunci_aktif', $user->id_user)
-                ->where('id_mapel', $mapel->id_mapel)
+            $sesiAktif = DungeonSesi::where('kunci_aktif', $kunciAktif)
+                ->where('id_pengguna', $user->id_pengguna)
+                ->where('kode_mapel', $mapel->kode_mapel)
                 ->first();
 
             $dungeons[] = [
-                'id_mapel' => $mapel->id_mapel,
+                'kode_mapel' => $mapel->kode_mapel,
                 'nama_mapel' => $mapel->nama_mapel,
                 'terbuka' => $status['terbuka'],
                 'alasan_terkunci' => $status['alasan'],
@@ -71,7 +89,7 @@ class DungeonApiController extends Controller
 
         return response()->json([
             'success' => true,
-            'id_jenjang' => $idJenjang,
+            'kode_jenjang' => $kodeJenjang,
             'dungeons' => $dungeons,
         ]);
     }
@@ -83,26 +101,27 @@ class DungeonApiController extends Controller
     {
         $user = $request->user();
         $mapel = $this->resolveMapel($mapelId);
-        $idJenjang = $user->id_jenjang ?? $mapel->id_jenjang ?? 1;
+        $kodeJenjang = $this->resolveJenjangKode($user->kode_jenjang ?? $mapel->kode_jenjang);
 
-        $status = $this->dungeonService->cekStatusDungeon($mapel->id_mapel, $idJenjang);
+        $status = $this->dungeonService->cekStatusDungeon($mapel->kode_mapel, $kodeJenjang);
 
-        $sesiAktif = DungeonSesi::where('kunci_aktif', $user->id_user)
-            ->where('id_mapel', $mapel->id_mapel)
+        $sesiAktif = DungeonSesi::where('kunci_aktif', DungeonService::kunciAktifUntukUser($user))
+            ->where('id_pengguna', $user->id_pengguna)
+            ->where('kode_mapel', $mapel->kode_mapel)
             ->first();
 
         $soalAktif = $sesiAktif ? $this->dungeonService->ambilSoalAktif($sesiAktif) : null;
 
-        $rekor = DungeonSesi::where('id_user', $user->id_user)
-            ->where('id_mapel', $mapel->id_mapel)
-            ->where('is_uji_coba', false)
-            ->whereNotNull('selesai')
+        $rekor = DungeonSesi::where('id_pengguna', $user->id_pengguna)
+            ->where('kode_mapel', $mapel->kode_mapel)
+            ->where('status_uji_coba', false)
+            ->whereNotNull('waktu_selesai')
             ->max('skor_dungeon') ?? 0;
 
         return response()->json([
             'success' => true,
             'mapel' => [
-                'id_mapel' => $mapel->id_mapel,
+                'kode_mapel' => $mapel->kode_mapel,
                 'nama_mapel' => $mapel->nama_mapel,
             ],
             'status_dungeon' => $status,
@@ -122,16 +141,15 @@ class DungeonApiController extends Controller
 
         $isStaff = $user->isAdmin() || $user->isGuru();
         $isUjiCoba = $isStaff && $request->boolean('uji_coba', false);
-        $idJenjangOverride = ($isStaff && $request->filled('id_jenjang'))
-            ? (int) $request->input('id_jenjang')
-            : ($user->id_jenjang ?? $mapel->id_jenjang ?? 1);
+        $rawJenjang = $isStaff ? ($request->input('kode_jenjang') ?? $request->input('id_jenjang')) : null;
+        $kodeJenjangOverride = $this->resolveJenjangKode($rawJenjang ?: ($user->kode_jenjang ?? $mapel->kode_jenjang));
 
         try {
             $hasil = $this->dungeonService->mulaiSesi(
                 user: $user,
-                idMapel: $mapel->id_mapel,
+                kodeMapel: $mapel->kode_mapel,
                 isUjiCoba: $isUjiCoba,
-                idJenjangOverride: $idJenjangOverride
+                kodeJenjangOverride: $kodeJenjangOverride
             );
 
             return response()->json([
@@ -162,8 +180,9 @@ class DungeonApiController extends Controller
         $user = $request->user();
         $mapel = $this->resolveMapel($mapelId);
 
-        $sesi = DungeonSesi::where('kunci_aktif', $user->id_user)
-            ->where('id_mapel', $mapel->id_mapel)
+        $sesi = DungeonSesi::where('kunci_aktif', DungeonService::kunciAktifUntukUser($user))
+            ->where('id_pengguna', $user->id_pengguna)
+            ->where('kode_mapel', $mapel->kode_mapel)
             ->first();
 
         if (!$sesi) {
@@ -202,16 +221,21 @@ class DungeonApiController extends Controller
      */
     public function jawab(Request $request, mixed $mapelId): JsonResponse
     {
+        if (!$request->has('kode_soal') && $request->has('id_soal')) {
+            $request->merge(['kode_soal' => $request->input('id_soal')]);
+        }
+
         $request->validate([
-            'id_soal' => 'required|integer',
+            'kode_soal' => 'required|string',
             'jawaban' => 'required',
         ]);
 
         $user = $request->user();
         $mapel = $this->resolveMapel($mapelId);
 
-        $sesi = DungeonSesi::where('kunci_aktif', $user->id_user)
-            ->where('id_mapel', $mapel->id_mapel)
+        $sesi = DungeonSesi::where('kunci_aktif', DungeonService::kunciAktifUntukUser($user))
+            ->where('id_pengguna', $user->id_pengguna)
+            ->where('kode_mapel', $mapel->kode_mapel)
             ->first();
 
         if (!$sesi) {
@@ -221,11 +245,11 @@ class DungeonApiController extends Controller
             ], 400);
         }
 
-        $idSoal = (int) $request->input('id_soal');
+        $kodeSoal = (string) $request->input('kode_soal');
         $jawaban = $request->input('jawaban');
 
         try {
-            $hasil = $this->dungeonService->jawabSoal($sesi, $idSoal, $jawaban);
+            $hasil = $this->dungeonService->jawabSoal($sesi, $kodeSoal, $jawaban);
 
             return response()->json([
                 'success' => true,
@@ -247,8 +271,9 @@ class DungeonApiController extends Controller
         $user = $request->user();
         $mapel = $this->resolveMapel($mapelId);
 
-        $sesi = DungeonSesi::where('kunci_aktif', $user->id_user)
-            ->where('id_mapel', $mapel->id_mapel)
+        $sesi = DungeonSesi::where('kunci_aktif', DungeonService::kunciAktifUntukUser($user))
+            ->where('id_pengguna', $user->id_pengguna)
+            ->where('kode_mapel', $mapel->kode_mapel)
             ->first();
 
         if (!$sesi) {
@@ -272,16 +297,20 @@ class DungeonApiController extends Controller
      */
     public function lapor(Request $request, mixed $mapelId): JsonResponse
     {
+        if (!$request->has('kode_soal') && $request->has('id_soal')) {
+            $request->merge(['kode_soal' => $request->input('id_soal')]);
+        }
+
         $request->validate([
-            'id_soal' => 'required|integer|exists:soal,id_soal',
+            'kode_soal' => 'required|string|exists:soal,kode_soal',
             'alasan' => 'required|string|max:500',
         ]);
 
         $user = $request->user();
-        $idSoal = (int) $request->input('id_soal');
-        $alasan = trim($request->input('alasan'));
+        $kodeSoal = (string) $request->input('kode_soal');
+        $alasan = trim((string) $request->input('alasan'));
 
-        $hasil = $this->dungeonService->laporkanSoal($idSoal, $user, $alasan);
+        $hasil = $this->dungeonService->laporkanSoal($kodeSoal, $user, $alasan);
 
         return response()->json([
             'success' => true,
@@ -297,10 +326,10 @@ class DungeonApiController extends Controller
     {
         $user = $request->user();
 
-        $riwayat = DungeonSesi::with('mapel:id_mapel,nama_mapel')
-            ->where('id_user', $user->id_user)
-            ->whereNotNull('selesai')
-            ->orderByDesc('selesai')
+        $riwayat = DungeonSesi::with('mapel:kode_mapel,nama_mapel')
+            ->where('id_pengguna', $user->id_pengguna)
+            ->whereNotNull('waktu_selesai')
+            ->orderByDesc('waktu_selesai')
             ->paginate(15);
 
         return response()->json([

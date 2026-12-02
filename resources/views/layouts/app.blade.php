@@ -118,15 +118,15 @@
                     @auth
                         @php $headerUser = Auth::user(); @endphp
                         <div class="flex items-center gap-2 rounded-xl border border-[#DCEFFF] bg-[#F0F6FF]/70 px-2 py-1.5 sm:px-2.5">
-                            <span class="hidden max-w-32 truncate text-sm font-bold text-[#082765] lg:block" title="{{ $headerUser->nama }}">
-                                {{ $headerUser->nama }}
+                            <span class="hidden max-w-32 truncate text-sm font-bold text-[#082765] lg:block" title="{{ $headerUser->nama_pengguna }}">
+                                {{ $headerUser->nama_pengguna }}
                             </span>
-                            <div class="group relative flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white ring-2 ring-[#DCEFFF] overflow-hidden shadow-xs" title="{{ $headerUser->nama }}">
+                            <div class="group relative flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white ring-2 ring-[#DCEFFF] overflow-hidden shadow-xs" title="{{ $headerUser->nama_pengguna }}">
                                 @if(!empty($headerUser->foto_profil_url))
-                                    <img src="{{ $headerUser->foto_profil_url }}" alt="{{ $headerUser->nama }}" class="h-full w-full object-cover">
+                                    <img src="{{ $headerUser->foto_profil_url }}" alt="{{ $headerUser->nama_pengguna }}" class="h-full w-full object-cover">
                                 @else
                                     <span class="text-xs font-black text-[#007FBE]">
-                                        {{ strtoupper(substr($headerUser->nama ?? 'U', 0, 1)) }}
+                                        {{ strtoupper(substr($headerUser->nama_pengguna ?? 'U', 0, 1)) }}
                                     </span>
                                 @endif
                             </div>

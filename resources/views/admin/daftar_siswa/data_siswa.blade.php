@@ -895,7 +895,7 @@
                         class="mt-1 block w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500">
                         <option value="">Pilih jenjang</option>
                         @foreach ($jenjangs as $jenjang)
-                        <option value="{{ $jenjang->id_jenjang }}">{{ $jenjang->nama_tipe }}</option>
+                        <option value="{{ $jenjang->kode_referensi }}">{{ $jenjang->nama_referensi }}</option>
                         @endforeach
                     </select>
                 </label>
@@ -905,8 +905,8 @@
                         class="mt-1 block w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500">
                         <option value="">Pilih tingkat kelas</option>
                         @foreach ($tingkatKelasList as $tingkatKelas)
-                        <option value="{{ $tingkatKelas->id_tingkat }}" data-jenjang="{{ $tingkatKelas->id_jenjang }}">
-                            {{ $tingkatKelas->nama }}
+                        <option value="{{ $tingkatKelas->kode_tingkat_kelas }}" data-jenjang="{{ $tingkatKelas->kode_jenjang }}">
+                            {{ $tingkatKelas->nama_tingkat_kelas }}
                         </option>
                         @endforeach
                     </select>
@@ -957,40 +957,40 @@
             $isNonaktif = strcasecmp($rawStatus, 'Nonaktif') === 0;
             $status = $isNonaktif ? 'Nonaktif' : 'Aktif';
             $statusBg = $isNonaktif ? 'var(--danger)' : 'var(--ok)';
-            $monitor = $monitoringSiswa->get($siswa->id_user, []);
+            $monitor = $monitoringSiswa->get($siswa->id_pengguna, []);
             $siswaFoto = $siswa->foto_profil_url ?: (!empty($siswa->foto_profil) ? asset('storage/' . ltrim($siswa->foto_profil, '/')) : null);
             $cleanWa = !empty($siswa->nomor_hp) ? preg_replace('/^0/', '62', preg_replace('/[^\d]/', '', $siswa->nomor_hp)) : '';
             @endphp
             <div class="siswa-card"
-                id="siswa-card-{{ $siswa->id_user }}"
-                data-id="{{ $siswa->id_user }}"
-                data-nama="{{ strtolower($siswa->nama) }}"
+                id="siswa-card-{{ $siswa->id_pengguna }}"
+                data-id="{{ $siswa->id_pengguna }}"
+                data-nama="{{ strtolower($siswa->nama_pengguna) }}"
                 data-email="{{ strtolower($siswa->email) }}"
                 data-nisn="{{ strtolower($siswa->nisn ?? '') }}"
-                data-kelas="{{ strtolower($siswa->kelas ?? ($siswa->jenjang->nama_tipe ?? '')) }}"
-                data-jenjang="{{ strtolower($siswa->jenjang->nama_tipe ?? 'Umum') }}">
+                data-kelas="{{ strtolower($siswa->tingkatKelas->nama_tingkat_kelas ?? ($siswa->jenjang->nama_referensi ?? '')) }}"
+                data-jenjang="{{ strtolower($siswa->jenjang->nama_referensi ?? 'Umum') }}">
 
                 <!-- HERO HEADER (ASPECT RATIO 3:4) -->
                 <header class="hero">
                     <!-- LAYER 1: FOTO PROFIL -->
-                    <div id="hero-photo-layer-{{ $siswa->id_user }}" class="hero-photo-layer">
+                    <div id="hero-photo-layer-{{ $siswa->id_pengguna }}" class="hero-photo-layer">
                         @if(!empty($siswaFoto))
-                        <img id="foto-{{ $siswa->id_user }}"
+                        <img id="foto-{{ $siswa->id_pengguna }}"
                             src="{{ $siswaFoto }}"
-                            alt="Foto {{ $siswa->nama }}"
+                            alt="Foto {{ $siswa->nama_pengguna }}"
                             loading="lazy"
                             class="hero-img"
-                            onerror="this.style.display='none'; document.getElementById('fallback-{{ $siswa->id_user }}').style.display='flex';">
-                        <div id="fallback-{{ $siswa->id_user }}" class="hero-fallback" style="display: none;">
+                            onerror="this.style.display='none'; document.getElementById('fallback-{{ $siswa->id_pengguna }}').style.display='flex';">
+                        <div id="fallback-{{ $siswa->id_pengguna }}" class="hero-fallback" style="display: none;">
                             <div class="hero-fallback-avatar">
-                                {{ strtoupper(substr($siswa->nama ?? 'S', 0, 1)) }}
+                                {{ strtoupper(substr($siswa->nama_pengguna ?? 'S', 0, 1)) }}
                             </div>
                             <span class="hero-fallback-badge">Foto Belum Diatur</span>
                         </div>
                         @else
-                        <div id="fallback-{{ $siswa->id_user }}" class="hero-fallback" style="display: flex;">
+                        <div id="fallback-{{ $siswa->id_pengguna }}" class="hero-fallback" style="display: flex;">
                             <div class="hero-fallback-avatar">
-                                {{ strtoupper(substr($siswa->nama ?? 'S', 0, 1)) }}
+                                {{ strtoupper(substr($siswa->nama_pengguna ?? 'S', 0, 1)) }}
                             </div>
                             <span class="hero-fallback-badge">Foto Belum Diatur</span>
                         </div>
@@ -998,11 +998,11 @@
                     </div>
 
                     <!-- LAYER 2: QR CODE VIEW (MUNCUL KETIKA MODE QR DIAKTIFKAN) -->
-                    <div id="hero-qr-layer-{{ $siswa->id_user }}"
+                    <div id="hero-qr-layer-{{ $siswa->id_pengguna }}"
                         class="hero-qr-layer hidden"
-                        onclick="openQrPreviewModal('{{ $siswa->id_user }}')"
+                        onclick="openQrPreviewModal('{{ $siswa->id_pengguna }}')"
                         title="Klik untuk memperbesar / cetak QR Presensi">
-                        <div class="hero-qr-box" id="avatar-qr-{{ $siswa->id_user }}">
+                        <div class="hero-qr-box" id="avatar-qr-{{ $siswa->id_pengguna }}">
                             {!! $siswa->qrSvg(140) !!}
                         </div>
                         <span class="hero-qr-badge">
@@ -1017,8 +1017,8 @@
                     <div class="badges">
                         <div class="flex items-center gap-1.5">
                             <label class="check-btn" title="Pilih Siswa (Ubah Massal)">
-                                <input type="checkbox" name="student_ids[]" value="{{ $siswa->id_user }}"
-                                    aria-label="Pilih {{ $siswa->nama }}" data-student-checkbox
+                                <input type="checkbox" name="student_ids[]" value="{{ $siswa->id_pengguna }}"
+                                    aria-label="Pilih {{ $siswa->nama_pengguna }}" data-student-checkbox
                                     class="rounded border-white/50 text-blue-600 focus:ring-blue-500 w-3.5 h-3.5 cursor-pointer">
                             </label>
 
@@ -1026,14 +1026,14 @@
                                 <svg width="12" height="12" class="w-3 h-3 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 14l9-5-9-5-9 5 9 5z" />
                                 </svg>
-                                <span>{{ $siswa->jenjang->nama_tipe ?? $siswa->kelas ?? 'Siswa' }}</span>
+                                <span>{{ $siswa->jenjang->nama_referensi ?? 'Siswa' }}</span>
                             </span>
                         </div>
 
-                        <div class="pill status" id="pill-status-{{ $siswa->id_user }}" style="background: {{ $statusBg }};">
-                            <select id="select-status-{{ $siswa->id_user }}"
+                        <div class="pill status" id="pill-status-{{ $siswa->id_pengguna }}" style="background: {{ $statusBg }};">
+                            <select id="select-status-{{ $siswa->id_pengguna }}"
                                 data-current-status="{{ $status }}"
-                                onchange="confirmStatusChange('{{ $siswa->id_user }}', '{{ addslashes($siswa->nama) }}', this)"
+                                onchange="confirmStatusChange('{{ $siswa->id_pengguna }}', '{{ addslashes($siswa->nama_pengguna) }}', this)"
                                 title="Ubah status siswa">
                                 <option value="Aktif" {{ $status === 'Aktif' ? 'selected' : '' }} class="bg-white text-slate-800">● Aktif</option>
                                 <option value="Nonaktif" {{ $status === 'Nonaktif' ? 'selected' : '' }} class="bg-white text-slate-800">● Nonaktif</option>
@@ -1046,13 +1046,13 @@
 
                     <!-- TOMBOL BULAT TOGGLE FOTO <-> QR (SEPERTI KAMERA PADA CARD GURU) -->
                     <button type="button"
-                        id="btn-toggle-qr-{{ $siswa->id_user }}"
-                        onclick="toggleSingleCardQr('{{ $siswa->id_user }}')"
+                        id="btn-toggle-qr-{{ $siswa->id_pengguna }}"
+                        onclick="toggleSingleCardQr('{{ $siswa->id_pengguna }}')"
                         class="photo-btn student-toggle-btn"
                         aria-label="Beralih ke QR Presensi / Foto Profil"
                         title="Beralih ke QR Presensi">
                         <!-- Ikon QR Code (saat mode Foto) -->
-                        <svg id="icon-show-qr-{{ $siswa->id_user }}" width="15" height="15" style="width:15px;height:15px;max-width:15px;max-height:15px;flex-shrink:0;" class="w-[15px] h-[15px] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <svg id="icon-show-qr-{{ $siswa->id_pengguna }}" width="15" height="15" style="width:15px;height:15px;max-width:15px;max-height:15px;flex-shrink:0;" class="w-[15px] h-[15px] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                             <rect x="3" y="3" width="7" height="7" rx="1" />
                             <rect x="14" y="3" width="7" height="7" rx="1" />
                             <rect x="3" y="14" width="7" height="7" rx="1" />
@@ -1061,7 +1061,7 @@
                             <path d="M14 20h6" />
                         </svg>
                         <!-- Ikon Foto Profil (saat mode QR) -->
-                        <svg id="icon-show-photo-{{ $siswa->id_user }}" width="15" height="15" style="width:15px;height:15px;max-width:15px;max-height:15px;flex-shrink:0;" class="w-[15px] h-[15px] shrink-0 hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <svg id="icon-show-photo-{{ $siswa->id_pengguna }}" width="15" height="15" style="width:15px;height:15px;max-width:15px;max-height:15px;flex-shrink:0;" class="w-[15px] h-[15px] shrink-0 hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                             <path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2" />
                             <circle cx="12" cy="7" r="4" />
                         </svg>
@@ -1069,8 +1069,8 @@
 
                     <!-- IDENTITAS SISWA: NAMA, WHATSAPP, & TOMBOL BUKA INFO -->
                     <div class="ident">
-                        <a href="{{ route('admin.siswa.profil', $siswa->id_user) }}" class="block">
-                            <h3 title="{{ $siswa->nama }}">{{ $siswa->nama }}</h3>
+                        <a href="{{ route('admin.siswa.profil', $siswa->id_pengguna) }}" class="block">
+                            <h3 title="{{ $siswa->nama_pengguna }}">{{ $siswa->nama_pengguna }}</h3>
                         </a>
 
                         @if(!empty($cleanWa))
@@ -1088,9 +1088,9 @@
 
                         <button type="button"
                             class="toggle btn-open-sheet"
-                            data-target="sheet-{{ $siswa->id_user }}"
+                            data-target="sheet-{{ $siswa->id_pengguna }}"
                             aria-expanded="false"
-                            aria-controls="sheet-{{ $siswa->id_user }}">
+                            aria-controls="sheet-{{ $siswa->id_pengguna }}">
                             <span>Lihat info lengkap</span>
                             <svg width="18" height="18" style="width:18px;height:18px;max-width:18px;max-height:18px;flex-shrink:0;" class="w-[18px] h-[18px] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
                                 <path d="m6 15 6-6 6 6" />
@@ -1100,15 +1100,15 @@
                 </header>
 
                 <!-- SCRIM BACKDROP -->
-                <div class="scrim" id="scrim-{{ $siswa->id_user }}" data-target="sheet-{{ $siswa->id_user }}"></div>
+                <div class="scrim" id="scrim-{{ $siswa->id_pengguna }}" data-target="sheet-{{ $siswa->id_pengguna }}"></div>
 
                 <!-- PANEL BOTTOM SHEET INFO LENGKAP -->
-                <section class="sheet" id="sheet-{{ $siswa->id_user }}" aria-label="Info lengkap {{ $siswa->nama }}" inert>
+                <section class="sheet" id="sheet-{{ $siswa->id_pengguna }}" aria-label="Info lengkap {{ $siswa->nama_pengguna }}" inert>
                     <button type="button"
                         class="sheet-head btn-close-sheet"
-                        data-target="sheet-{{ $siswa->id_user }}"
+                        data-target="sheet-{{ $siswa->id_pengguna }}"
                         aria-expanded="true"
-                        aria-controls="sheet-{{ $siswa->id_user }}">
+                        aria-controls="sheet-{{ $siswa->id_pengguna }}">
                         <i class="grab"></i>
                         <span>Sembunyikan info</span>
                         <svg width="18" height="18" style="width:18px;height:18px;max-width:18px;max-height:18px;flex-shrink:0;" class="w-[18px] h-[18px] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
@@ -1126,7 +1126,7 @@
                                 <button type="button"
                                     class="mini btn-copy-nisn"
                                     data-nisn="{{ $siswa->nisn }}"
-                                    data-nama="{{ $siswa->nama }}"
+                                    data-nama="{{ $siswa->nama_pengguna }}"
                                     aria-label="Salin NISN"
                                     title="Salin NISN">
                                     <svg width="15" height="15" class="w-[15px] h-[15px] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -1200,7 +1200,7 @@
 
                         <!-- TOMBOL AKSI: LIHAT PROFIL & RESET QR -->
                         <div class="actions">
-                            <a href="{{ route('admin.siswa.profil', $siswa->id_user) }}" class="btn" title="Lihat Profil Lengkap">
+                            <a href="{{ route('admin.siswa.profil', $siswa->id_pengguna) }}" class="btn" title="Lihat Profil Lengkap">
                                 <svg width="18" height="18" style="width:18px;height:18px;max-width:18px;max-height:18px;flex-shrink:0;" class="w-[18px] h-[18px] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                                     <path d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
                                     <path d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
@@ -1210,8 +1210,8 @@
 
                             <button type="button"
                                 class="btn reset-qr"
-                                onclick="triggerRegenerateQr('{{ route('admin.qr.regenerate', $siswa->id_user) }}', '{{ addslashes($siswa->nama) }}')"
-                                title="Buat ulang token QR untuk {{ $siswa->nama }}">
+                                onclick="triggerRegenerateQr('{{ route('admin.qr.regenerate', $siswa->id_pengguna) }}', '{{ addslashes($siswa->nama_pengguna) }}')"
+                                title="Buat ulang token QR untuk {{ $siswa->nama_pengguna }}">
                                 <svg width="18" height="18" style="width:18px;height:18px;max-width:18px;max-height:18px;flex-shrink:0;" class="w-[18px] h-[18px] shrink-0 text-amber-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                                     <path d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
                                 </svg>
@@ -1378,10 +1378,10 @@
 
     const studentQrData = {
         @foreach($siswas as $s)
-        '{{ $s->id_user }}': {
-            name: @json($s -> nama),
-            nisn: @json($s -> nisn ?? '-'),
-            jenjang: @json($s -> jenjang ? ($s -> nama_tipe ?? $s -> kelas ?? 'Siswa') : 'Siswa'),
+        '{{ $s->id_pengguna }}': {
+            name: @json($s->nama_pengguna),
+            nisn: @json($s->nisn ?? '-'),
+            jenjang: @json($s->jenjang?->nama_referensi ?? 'Siswa'),
         },
         @endforeach
     };

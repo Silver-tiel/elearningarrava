@@ -23,8 +23,8 @@
                                 class="w-full h-full" frameborder="0"
                                 allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
                                 referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe>
-                    @elseif($modul->file_materi && Storage::disk('public')->exists($modul->file_materi))
-                        <video src="{{ Storage::url($modul->file_materi) }}" controls class="w-full h-full object-contain"></video>
+                    @elseif($modul->berkas_materi && Storage::disk('public')->exists($modul->berkas_materi))
+                        <video src="{{ Storage::url($modul->berkas_materi) }}" controls class="w-full h-full object-contain"></video>
                     @else
                         <div class="text-center p-8 text-slate-400">
                             <svg class="mx-auto h-16 w-16 text-slate-600 mb-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -37,9 +37,9 @@
 
             @elseif($modul->is_pdf)
                 {{-- Custom Viewer Dokumen PDF (Slide per Halaman, Non-scrollable, Next/Prev Center, Zoom & Fullscreen) --}}
-                @if($modul->file_materi && Storage::disk('public')->exists($modul->file_materi))
+                @if($modul->berkas_materi && Storage::disk('public')->exists($modul->berkas_materi))
                     <x-custom-pdf-viewer 
-                        :url="Storage::url($modul->file_materi)" 
+                        :url="Storage::url($modul->berkas_materi)" 
                         :title="$modul->judul_modul" 
                         height="h-[600px]" />
                 @else
@@ -59,7 +59,7 @@
                     </div>
                     <h2 class="text-lg font-bold text-[#172033] mb-2">Materi Melalui Tautan Eksternal</h2>
                     <p class="text-xs text-slate-500 max-w-md mx-auto mb-5">Materi pembelajaran ini tersedia pada situs eksternal atau tautan rujukan berikut.</p>
-                    <a href="{{ $modul->file_materi }}" target="_blank"
+                    <a href="{{ $modul->berkas_materi }}" target="_blank"
                        class="inline-flex items-center gap-2 px-6 py-2.5 bg-blue-600 text-white text-xs font-bold rounded-xl hover:bg-blue-700 transition shadow">
                         Buka Tautan Materi &rarr;
                     </a>
@@ -70,7 +70,7 @@
                 <div class="w-full rounded-2xl border border-[#dce4ed] bg-white p-8 shadow-sm">
                     <h2 class="text-lg font-bold text-[#172033] mb-3">{{ $modul->judul_modul }}</h2>
                     <p class="text-sm text-[#52617a] leading-relaxed">
-                        Materi pembelajaran digital untuk siswa {{ $modul->jenjang->nama_tipe ?? '' }}. Silakan pelajari catatan ringkasan atau lanjutkan langsung ke kuis evaluasi.
+                        Materi pembelajaran digital untuk siswa {{ $modul->jenjang->nama_referensi ?? '' }}. Silakan pelajari catatan ringkasan atau lanjutkan langsung ke kuis evaluasi.
                     </p>
                 </div>
             @endif
@@ -99,9 +99,9 @@
             @php
                 $hasQuiz = $modul->hasQuizModul();
                 $isMateriSelesai = (bool) ($progres->materi_selesai ?? false);
-                $isQuizLulus = (bool) ($progres->quiz_lulus ?? false);
-                $isTuntas = (bool) ($progres->is_tuntas ?? false);
-                $kkm = (int) ($modul->kkm_quiz ?: 70);
+                $isQuizLulus = (bool) ($progres->kuis_lulus ?? false);
+                $isTuntas = (bool) ($progres->status_tuntas ?? false);
+                $kkm = (int) ($modul->kkm_kuis ?: 70);
                 $poinReward = (int) ($modul->poin_modul ?: 50);
             @endphp
             <div class="mt-5 rounded-2xl sm:rounded-3xl border-2 {{ $isTuntas ? 'border-emerald-300 bg-emerald-50/80 shadow-[0_4px_0_#a7f3d0]' : 'border-[#DCEFFF] bg-white shadow-[0_4px_0_#B2E7FC]' }} p-5 sm:p-6 transition">
@@ -142,7 +142,7 @@
                             </div>
                         </div>
                         @if(!$isMateriSelesai)
-                            <form action="{{ route('siswa.modul.selesai_materi', $modul->id_modul) }}" method="POST" class="shrink-0">
+                            <form action="{{ route('siswa.modul.selesai_materi', $modul->kode_modul) }}" method="POST" class="shrink-0">
                                 @csrf
                                 <button type="submit" class="px-3.5 py-1.5 rounded-xl bg-[#007FBE] hover:bg-[#00679A] text-white font-black text-xs shadow-[0_2px_0_#005580] active:translate-y-0.5 active:shadow-none transition">
                                     Tandai Selesai
@@ -156,20 +156,20 @@
                     </div>
 
                     {{-- Langkah 2: Kuis Evaluasi Modul --}}
-                    <div class="rounded-2xl p-3.5 border-2 {{ $isQuizLulus ? 'border-emerald-200 bg-white text-emerald-900 shadow-[0_2px_0_#a7f3d0]' : (($progres->quiz_selesai ?? false) ? 'border-amber-200 bg-white text-amber-900' : 'border-[#DCEFFF] bg-[#F0F6FF] text-[#465673]') }} flex items-center justify-between gap-3">
+                    <div class="rounded-2xl p-3.5 border-2 {{ $isQuizLulus ? 'border-emerald-200 bg-white text-emerald-900 shadow-[0_2px_0_#a7f3d0]' : (($progres->kuis_selesai ?? false) ? 'border-amber-200 bg-white text-amber-900' : 'border-[#DCEFFF] bg-[#F0F6FF] text-[#465673]') }} flex items-center justify-between gap-3">
                         <div class="flex items-center gap-2.5 min-w-0">
-                            <span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-bold {{ $isQuizLulus ? 'bg-emerald-600 text-white' : (($progres->quiz_selesai ?? false) ? 'bg-amber-500 text-white' : 'bg-[#DDF3FF] text-[#007FBE] border border-[#B2E7FC]') }}">
+                            <span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-bold {{ $isQuizLulus ? 'bg-emerald-600 text-white' : (($progres->kuis_selesai ?? false) ? 'bg-amber-500 text-white' : 'bg-[#DDF3FF] text-[#007FBE] border border-[#B2E7FC]') }}">
                                 {{ $isQuizLulus ? '✓' : '2' }}
                             </span>
                             <div class="min-w-0">
                                 <p class="text-xs font-black truncate">2. Kuis Modul (KKM: {{ $kkm }})</p>
-                                <span class="text-[11px] font-semibold {{ $isQuizLulus ? 'text-emerald-700' : (($progres->quiz_selesai ?? false) ? 'text-amber-700' : 'text-[#72839E]') }}">
+                                <span class="text-[11px] font-semibold {{ $isQuizLulus ? 'text-emerald-700' : (($progres->kuis_selesai ?? false) ? 'text-amber-700' : 'text-[#72839E]') }}">
                                     @if(!$hasQuiz)
                                         Tanpa Kuis Evaluasi (Opsional)
                                     @elseif($isQuizLulus)
-                                        Lulus KKM (Nilai: {{ $progres->nilai_quiz }}%)
-                                    @elseif($progres->quiz_selesai ?? false)
-                                        Remedial (Nilai: {{ $progres->nilai_quiz }}%)
+                                        Lulus KKM (Nilai: {{ $progres->nilai_kuis }}%)
+                                    @elseif($progres->kuis_selesai ?? false)
+                                        Remedial (Nilai: {{ $progres->nilai_kuis }}%)
                                     @else
                                         Belum Dikerjakan ({{ $modul->soalModul->count() }} Soal)
                                     @endif
@@ -196,8 +196,8 @@
                             {{ $modul->judul_modul }}
                         </h1>
                         <p class="mt-1 text-[12px] font-semibold text-[#465673]">
-                            <span class="font-bold text-[#082765]">{{ $modul->tipeModul->nama_tipe ?? ($modul->is_video ? 'Video' : 'Dokumen') }}</span>
-                            • {{ $modul->jenjang->nama_tipe ?? 'Semua Jenjang' }}
+                            <span class="font-bold text-[#082765]">{{ $modul->tipeModul->nama_referensi ?? ($modul->is_video ? 'Video' : 'Dokumen') }}</span>
+                            • {{ $modul->jenjang->nama_referensi ?? 'Semua Jenjang' }}
                             • {{ $modul->is_video ? 'Video Pembelajaran' : ($modul->is_pdf ? 'Bahan Bacaan PDF' : 'Materi Pembelajaran') }}
                         </p>
                     </div>
@@ -230,7 +230,7 @@
                                 <p class="font-bold">Sudah selesai menyimak materi ini?</p>
                                 <p class="text-indigo-700">Tandai materi selesai untuk melengkapi langkah pertama penyelesaian modul.</p>
                             </div>
-                            <form action="{{ route('siswa.modul.selesai_materi', $modul->id_modul) }}" method="POST">
+                            <form action="{{ route('siswa.modul.selesai_materi', $modul->kode_modul) }}" method="POST">
                                 @csrf
                                 <button type="submit" class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs shadow-sm transition">
                                     <span>✓</span> Tandai Selesai Menonton/Membaca
@@ -244,8 +244,8 @@
                 <div id="tab-content-catatan" class="pt-5 hidden tab-content-panel">
                     @forelse($modul->catatan as $item)
                         <article class="mb-4 rounded-xl border border-slate-200 bg-slate-50/70 p-5 shadow-xs">
-                            <h2 class="text-[15px] font-extrabold text-[#172033]">{{ $item->judul }}</h2>
-                            <p class="mt-2 text-[13px] leading-6 text-[#52617a] whitespace-pre-line">{{ $item->isi }}</p>
+                            <h2 class="text-[15px] font-extrabold text-[#172033]">{{ $item->judul_catatan }}</h2>
+                            <p class="mt-2 text-[13px] leading-6 text-[#52617a] whitespace-pre-line">{{ $item->isi_catatan }}</p>
                         </article>
                     @empty
                         <div class="rounded-xl border border-dashed border-slate-200 bg-slate-50/50 p-10 text-center text-sm text-[#7c899c]">
@@ -267,18 +267,18 @@
                             <div class="flex items-center gap-2">
                                 @if($isQuizLulus)
                                     <span class="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-emerald-100 text-emerald-800 border border-emerald-300 font-extrabold text-xs">
-                                        ✓ Lulus (Nilai: {{ $progres->nilai_quiz }}%)
+                                        ✓ Lulus (Nilai: {{ $progres->nilai_kuis }}%)
                                     </span>
-                                @elseif($progres->quiz_selesai ?? false)
+                                @elseif($progres->kuis_selesai ?? false)
                                     <span class="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-amber-100 text-amber-800 border border-amber-300 font-extrabold text-xs">
-                                        ⚠️ Nilai Terakhir: {{ $progres->nilai_quiz }}% (Coba Lagi)
+                                        ⚠️ Nilai Terakhir: {{ $progres->nilai_kuis }}% (Coba Lagi)
                                     </span>
                                 @endif
                             </div>
                         </div>
 
                         {{-- Form Kuis Modul Interaktif --}}
-                        <form action="{{ route('siswa.modul.kuis_submit', $modul->id_modul) }}" method="POST" class="space-y-6">
+                        <form action="{{ route('siswa.modul.kuis_submit', $modul->kode_modul) }}" method="POST" class="space-y-6">
                             @csrf
                             @foreach($modul->soalModul as $sIdx => $soal)
                                 <div class="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
@@ -287,12 +287,12 @@
                                             Soal #{{ $sIdx + 1 }} dari {{ $modul->soalModul->count() }}
                                         </span>
                                         <span class="font-bold text-slate-400">
-                                            Bobot: +{{ $soal->poin ?: 10 }} Poin
+                                            Bobot: +{{ $soal->poin_soal ?: 10 }} Poin
                                         </span>
                                     </div>
 
                                     <h4 class="text-sm font-bold text-slate-900 leading-relaxed mb-4">
-                                        {{ $soal->pertanyaan }}
+                                        {{ $soal->teks_pertanyaan }}
                                     </h4>
 
                                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -305,13 +305,13 @@
                                             ];
                                         @endphp
 
-                                        @foreach($soal->pilihan as $pIdx => $pilihan)
+                                        @foreach($soal->pilihanSoal as $pIdx => $pilihan)
                                             @php $palette = $kahootPalette[$pIdx % 4]; @endphp
                                             <label class="relative flex items-center p-3 rounded-xl border {{ $palette['border'] }} {{ $palette['bg'] }} has-[:checked]:border-indigo-600 has-[:checked]:ring-2 has-[:checked]:ring-indigo-300 has-[:checked]:bg-indigo-50/60 cursor-pointer transition select-none">
-                                                <input type="radio" name="jawaban[{{ $soal->id_soal }}]" value="{{ $pilihan->id_pilihan }}" required class="peer sr-only">
+                                                <input type="radio" name="jawaban[{{ $soal->kode_soal }}]" value="{{ $pilihan->id_pilihan }}" required class="peer sr-only">
                                                 <div class="flex items-center gap-3 w-full">
                                                     <span class="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-xs font-black {{ $palette['badge'] }} shadow-xs">
-                                                        {{ $pilihan->label ?: chr(65 + $pIdx) }}
+                                                        {{ $pilihan->label_pilihan ?: chr(65 + $pIdx) }}
                                                     </span>
                                                     <span class="text-xs font-semibold text-slate-800 leading-snug">
                                                         {{ $pilihan->teks_pilihan }}

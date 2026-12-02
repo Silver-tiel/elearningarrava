@@ -148,11 +148,11 @@
                     <div class="flex items-center gap-2.5 rounded-xl border border-[#DCEFFF] bg-[#F0F6FF]/70 px-2 py-1.5 sm:px-2.5">
                         <div
                             class="w-9 h-9 rounded-full bg-[#DDF3FF] ring-2 ring-[#DCEFFF] flex items-center justify-center text-[#007FBE] font-black text-sm shrink-0 shadow-xs">
-                            {{ strtoupper(substr(Auth::user()->nama ?? 'O', 0, 1)) }}
+                            {{ strtoupper(substr(Auth::user()->nama_pengguna ?? 'O', 0, 1)) }}
                         </div>
                         <div class="hidden sm:block leading-tight">
                             <p class="text-sm font-black text-[#082765] leading-none">
-                                {{ Auth::user()->nama ?? 'Orang Tua' }}</p>
+                                {{ Auth::user()->nama_pengguna ?? 'Orang Tua' }}</p>
                             <p class="text-[11px] font-bold text-[#72839E] mt-0.5">Wali Murid</p>
                         </div>
                     </div>

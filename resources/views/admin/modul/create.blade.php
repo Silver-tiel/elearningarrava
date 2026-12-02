@@ -80,7 +80,7 @@
                         <select id="id_tipemodul" name="id_tipemodul" onchange="toggleInputType(); updatePreview();" required
                             class="w-full px-4 py-2.5 rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent text-sm transition">
                             @foreach ($tipeModul as $tipe)
-                                <option value="{{ $tipe->id_tipemodul }}" data-name="{{ $tipe->nama_tipe }}" {{ old('id_tipemodul', strtolower($tipe->nama_tipe) === 'pdf' ? $tipe->id_tipemodul : '') == $tipe->id_tipemodul ? 'selected' : '' }}>{{ $tipe->nama_tipe }}</option>
+                                <option value="{{ $tipe->kode_referensi }}" data-name="{{ $tipe->nama_referensi }}" {{ old('id_tipemodul', strtolower($tipe->nama_referensi) === 'pdf' ? $tipe->kode_referensi : '') == $tipe->kode_referensi ? 'selected' : '' }}>{{ $tipe->nama_referensi }}</option>
                             @endforeach
                         </select>
                     </div>
@@ -93,7 +93,7 @@
                         <select id="id_jenjang" name="id_jenjang" onchange="updatePreview(); filterAndSortQuizzes();" required
                             class="w-full px-4 py-2.5 rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent text-sm transition">
                             @foreach ($jenjang as $j)
-                                <option value="{{ $j->id_jenjang }}" data-name="{{ $j->nama_tipe }}" {{ old('id_jenjang') == $j->id_jenjang ? 'selected' : '' }}>{{ $j->nama_tipe }}</option>
+                                <option value="{{ $j->kode_referensi }}" data-name="{{ $j->nama_referensi }}" {{ old('id_jenjang') == $j->kode_referensi ? 'selected' : '' }}>{{ $j->nama_referensi }}</option>
                             @endforeach
                         </select>
                     </div>
@@ -108,8 +108,8 @@
                             <option value="" disabled {{ old('id_tingkat_kelas') ? '' : 'selected' }}>-- Pilih Tingkat Kelas --</option>
                             @if(isset($tingkatKelasList))
                                 @foreach ($tingkatKelasList as $tk)
-                                    <option value="{{ $tk->id_tingkat }}" data-jenjang="{{ $tk->id_jenjang }}" {{ old('id_tingkat_kelas') == $tk->id_tingkat ? 'selected' : '' }}>
-                                        {{ $tk->nama }}
+                                    <option value="{{ $tk->kode_tingkat_kelas }}" data-jenjang="{{ $tk->kode_jenjang }}" {{ old('id_tingkat_kelas') == $tk->kode_tingkat_kelas ? 'selected' : '' }}>
+                                        {{ $tk->nama_tingkat_kelas }}
                                     </option>
                                 @endforeach
                             @endif
@@ -127,8 +127,8 @@
                             <option value="">-- Pilih Mata Pelajaran --</option>
                             @if(isset($mapelList))
                                 @foreach ($mapelList as $m)
-                                    <option value="{{ $m->id_mapel }}" data-label="{{ $m->nama_mapel }}" data-jenjang="{{ $m->id_jenjang ?? '' }}" data-name="{{ $m->nama_mapel }}" {{ old('id_mapel') == $m->id_mapel ? 'selected' : '' }}>
-                                        {{ $m->nama_mapel }}{{ $m->jenjang ? ' (' . $m->jenjang->nama_tipe . ')' : '' }}
+                                    <option value="{{ $m->kode_mapel }}" data-label="{{ $m->nama_mapel }}" data-jenjang="{{ $m->kode_jenjang ?? '' }}" data-name="{{ $m->nama_mapel }}" {{ old('id_mapel') == $m->kode_mapel ? 'selected' : '' }}>
+                                        {{ $m->nama_mapel }}{{ $m->jenjang ? ' (' . $m->jenjang->nama_referensi . ')' : '' }}
                                     </option>
                                 @endforeach
                             @endif
@@ -145,8 +145,8 @@
                                 class="w-full px-4 py-2.5 rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent text-sm transition">
                                 <option value="">-- Otomatis Akun Saat Ini --</option>
                                 @foreach ($guruUsers as $gUser)
-                                    <option value="{{ $gUser->id_user }}" {{ old('id_pembuat') == $gUser->id_user ? 'selected' : '' }}>
-                                        {{ $gUser->nama }} ({{ $gUser->email }})
+                                    <option value="{{ $gUser->id_pengguna }}" {{ old('id_pembuat') == $gUser->id_pengguna ? 'selected' : '' }}>
+                                        {{ $gUser->nama_pengguna }} ({{ $gUser->email }})
                                     </option>
                                 @endforeach
                             </select>
@@ -267,15 +267,15 @@
                                 class="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent text-xs transition font-medium">
                                 <option value="" data-jenjang="" data-judul="" data-nama="">-- Tanpa Kuis Eksternal --</option>
                                 @foreach ($quizzes as $quiz)
-                                    <option value="{{ $quiz->id_quiz }}"
-                                        data-jenjang="{{ $quiz->id_jenjang }}"
-                                        data-judul="{{ strtolower($quiz->judul) }}"
-                                        data-nama="{{ $quiz->judul }}"
+                                    <option value="{{ $quiz->kode_kuis }}"
+                                        data-jenjang="{{ $quiz->kode_jenjang }}"
+                                        data-judul="{{ strtolower($quiz->judul_kuis) }}"
+                                        data-nama="{{ $quiz->judul_kuis }}"
                                         data-draft="{{ $quiz->isDraft() ? '1' : '0' }}"
                                         data-created="{{ $quiz->created_at ? $quiz->created_at->timestamp : 0 }}"
-                                        data-jenjang-nama="{{ $quiz->jenjang->nama_tipe ?? '-' }}"
-                                        {{ old('id_quiz') == $quiz->id_quiz ? 'selected' : '' }}>
-                                        [{{ $quiz->jenjang->nama_tipe ?? 'Umum' }}] {{ $quiz->judul }}{{ $quiz->isDraft() ? ' (Draf)' : '' }}
+                                        data-jenjang-nama="{{ $quiz->jenjang->nama_referensi ?? '-' }}"
+                                        {{ old('id_quiz') == $quiz->kode_kuis ? 'selected' : '' }}>
+                                        [{{ $quiz->jenjang->nama_referensi ?? 'Umum' }}] {{ $quiz->judul_kuis }}{{ $quiz->isDraft() ? ' (Draf)' : '' }}
                                     </option>
                                 @endforeach
                             </select>
@@ -565,30 +565,30 @@
         // ---- FUNGSI UPDATE LIVE PREVIEW KANAN ----
         function applyJenjangMapelFilter(jenjangSelect, mapelSelect) {
             if (!jenjangSelect || !mapelSelect) return;
-            const jenjangId = parseInt(jenjangSelect.value) || 0;
+            const jenjangCode = (jenjangSelect.value || '').trim().toUpperCase();
             const currentVal = mapelSelect.value;
             let currentValid = false;
-            const smaOnlyIds = [11, 12, 13];
-            const ipaUmumId = 4;
+            const smaOnlyCodes = ['FIS', 'KIM', 'BIO'];
+            const ipaIpsCodes = ['IPA', 'IPS'];
 
             Array.from(mapelSelect.options).forEach(opt => {
                 if (!opt.value) {
                     opt.hidden = false;
                     return;
                 }
-                const mapelId = parseInt(opt.value);
-                const mapelJenjang = opt.getAttribute('data-jenjang') ? parseInt(opt.getAttribute('data-jenjang')) : null;
+                const mapelCode = opt.value.trim().toUpperCase();
+                const mapelJenjang = (opt.getAttribute('data-jenjang') || '').trim().toUpperCase();
                 const mapelName = (opt.getAttribute('data-name') || opt.text || '').toLowerCase();
                 let visible = true;
 
-                const isSmaOnly = mapelJenjang === 3 || smaOnlyIds.includes(mapelId) ||
+                const isSmaOnly = mapelJenjang === 'JNJ-SMA' || smaOnlyCodes.includes(mapelCode) ||
                     mapelName.includes('fisika') || mapelName.includes('kimia') || mapelName.includes('biologi');
-                const isIpaIpsUmum = mapelId === 4 || mapelId === 5 ||
+                const isIpaIpsUmum = ipaIpsCodes.includes(mapelCode) ||
                     mapelName.includes('ilmu pengetahuan alam') || mapelName.includes('ilmu pengetahuan sosial');
 
-                if (jenjangId === 1 || jenjangId === 2) {
+                if (jenjangCode === 'JNJ-SD' || jenjangCode === 'JNJ-SMP') {
                     if (isSmaOnly) visible = false;
-                } else if (jenjangId === 3) {
+                } else if (jenjangCode === 'JNJ-SMA') {
                     if (isIpaIpsUmum) visible = false;
                 }
 
@@ -608,7 +608,7 @@
         // Filter Tingkat Kelas berdasarkan Jenjang
         function applyJenjangTingkatKelasFilter(jenjangSelect, tingkatSelect) {
             if (!jenjangSelect || !tingkatSelect) return;
-            const jenjangId = parseInt(jenjangSelect.value) || 0;
+            const jenjangCode = (jenjangSelect.value || '').trim().toUpperCase();
             const currentVal = tingkatSelect.value;
             let currentValid = false;
 
@@ -617,8 +617,8 @@
                     opt.hidden = false;
                     return;
                 }
-                const optJenjang = opt.getAttribute('data-jenjang') ? parseInt(opt.getAttribute('data-jenjang')) : null;
-                const visible = (jenjangId === 0) || (optJenjang === jenjangId);
+                const optJenjang = (opt.getAttribute('data-jenjang') || '').trim().toUpperCase();
+                const visible = (!jenjangCode) || (optJenjang === jenjangCode);
                 opt.hidden = !visible;
                 opt.disabled = !visible;
                 if (opt.value === currentVal && visible) {

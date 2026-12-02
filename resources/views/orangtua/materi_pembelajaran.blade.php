@@ -30,15 +30,15 @@
             <input type="hidden" name="q"      value="{{ $searchQuery }}">
             <div class="flex items-center gap-2 bg-white border border-slate-200 rounded-xl px-3 py-2.5 shadow-sm min-w-[260px] cursor-pointer hover:border-indigo-300 transition">
                 <div class="w-9 h-9 rounded-full bg-indigo-600 flex items-center justify-center text-white font-bold text-sm shrink-0">
-                    {{ strtoupper(substr($siswa->nama, 0, 2)) }}
+                    {{ strtoupper(substr($siswa->nama_pengguna, 0, 2)) }}
                 </div>
                 <div class="flex-1 min-w-0">
                     <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest leading-none mb-0.5">Siswa Terpilih</p>
                     <select name="siswa_id" onchange="document.getElementById('siswaForm').submit()"
                             class="w-full text-sm font-semibold text-slate-800 border-0 bg-transparent p-0 focus:ring-0 cursor-pointer">
                         @foreach($siswaList as $s)
-                        <option value="{{ $s->id_user }}" {{ $s->id_user == $siswa->id_user ? 'selected' : '' }}>
-                            {{ $s->nama }} ({{ $s->jenjang->nama_tipe ?? '-' }})
+                        <option value="{{ $s->id_pengguna }}" {{ (string) $s->id_pengguna === (string) $siswa->id_pengguna ? 'selected' : '' }}>
+                            {{ $s->nama_pengguna }} ({{ $s->jenjang->nama_referensi ?? '-' }})
                         </option>
                         @endforeach
                     </select>
@@ -160,7 +160,7 @@
     ================================================================ --}}
     <div class="bg-white rounded-xl border border-slate-100 p-4 mb-5">
         <form method="GET" action="{{ route('orangtua.materi-pembelajaran') }}" id="filterForm">
-            <input type="hidden" name="siswa_id" value="{{ $siswa->id_user }}">
+            <input type="hidden" name="siswa_id" value="{{ $siswa->id_pengguna }}">
 
             <div class="flex flex-col sm:flex-row gap-3 items-start sm:items-center">
                 {{-- Search --}}
@@ -178,8 +178,8 @@
                         class="text-sm border border-slate-200 rounded-lg px-3 py-2 text-slate-700 focus:outline-none focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100 bg-white min-w-[180px]">
                     <option value="">Semua Mata Pelajaran</option>
                     @foreach($tipeList as $tipe)
-                    <option value="{{ $tipe->id_tipemodul }}" {{ $tipeAktif == $tipe->id_tipemodul ? 'selected' : '' }}>
-                        {{ $tipe->nama_tipe }}
+                    <option value="{{ $tipe->kode_referensi }}" {{ $tipeAktif == $tipe->kode_referensi ? 'selected' : '' }}>
+                        {{ $tipe->nama_referensi }}
                     </option>
                     @endforeach
                 </select>
@@ -194,7 +194,7 @@
                 </select>
 
                 {{-- Reset --}}
-                <a href="{{ route('orangtua.materi-pembelajaran', ['siswa_id' => $siswa->id_user]) }}"
+                <a href="{{ route('orangtua.materi-pembelajaran', ['siswa_id' => $siswa->id_pengguna]) }}"
                    title="Reset Filter"
                    class="flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 text-slate-400 hover:bg-slate-50 hover:text-slate-600 transition shrink-0">
                     <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -245,7 +245,7 @@
                 @foreach($moduls as $modul)
                 @php
                     // Warna & ikon tipe modul
-                    $tipeName = $modul->tipeModul->nama_tipe ?? 'Lainnya';
+                    $tipeName = $modul->tipeModul->nama_referensi ?? 'Lainnya';
                     $tipeConfig = match(true) {
                         $modul->is_link => [
                             'icon'    => '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 13a5 5 0 007.54.54l3-3a5 5 0 00-7.07-7.07l-1.72 1.71"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14 11a5 5 0 00-7.54-.54l-3 3a5 5 0 007.07 7.07l1.72-1.71"/>',
@@ -288,7 +288,7 @@
                     };
 
                     // Label mapel / jenjang
-                    $mapelLabel = $modul->mapel?->nama_mapel ?? ($modul->jenjang->nama_tipe ?? '-');
+                    $mapelLabel = $modul->mapel?->nama_mapel ?? ($modul->jenjang->nama_referensi ?? '-');
 
                     // Format materi
                     $isVideo = $modul->is_video;
@@ -371,7 +371,7 @@
 
                     {{-- Aksi --}}
                     <td class="px-4 py-4 text-center">
-                        <a href="{{ route('modul.show', ['id' => $modul->id_modul, 'siswa_id' => $siswa->id_user]) }}"
+                        <a href="{{ route('modul.show', ['id' => $modul->kode_modul, 'siswa_id' => $siswa->id_pengguna]) }}"
                            class="inline-flex items-center gap-1 text-[12px] font-semibold text-indigo-600 hover:text-indigo-800 transition group-hover:underline">
                             Rincian
                             <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">

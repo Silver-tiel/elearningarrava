@@ -7,8 +7,7 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Schema;
 
 /**
- * Mengisi id_pembuat otomatis dengan user yang sedang login saat konten dibuat.
- * Dicek keberadaan kolomnya agar tetap aman pada skema minimal (mis. test lama).
+ * Mengisi id_pembuat otomatis dengan id_pengguna yang sedang login saat konten dibuat.
  */
 trait MemilikiPembuat
 {
@@ -23,6 +22,6 @@ trait MemilikiPembuat
 
     public function pembuat()
     {
-        return $this->belongsTo(User::class, 'id_pembuat', 'id_user');
+        return $this->belongsTo(User::class, 'id_pembuat', 'id_pengguna');
     }
 }

@@ -51,9 +51,9 @@
                 <option value="">Semua Jenjang Pendidikan</option>
 
                 @foreach ($jenjangList as $jenjang)
-                <option value="{{ $jenjang->id_jenjang }}"
-                    @selected((string) $jenjangAktif===(string) $jenjang->id_jenjang)>
-                    {{ $jenjang->nama_tipe }}
+                <option value="{{ $jenjang->kode_referensi }}"
+                    @selected((string) $jenjangAktif === (string) $jenjang->kode_referensi)>
+                    {{ $jenjang->nama_referensi }}
                 </option>
                 @endforeach
             </select>
@@ -85,7 +85,7 @@
         @foreach ($siswaList as $index => $siswa)
 
         @php
-        $nama = $siswa->nama ?? 'Siswa';
+        $nama = $siswa->nama_pengguna ?? 'Siswa';
         $inisial = collect(explode(' ', trim($nama)))
         ->filter()
         ->take(2)
@@ -103,8 +103,8 @@
         $avatarClass = $index % 2 === 0 ? 'bg-indigo-600 text-white' : 'bg-teal-700 text-white';
         $barClass = $index % 2 === 0 ? 'bg-indigo-600' : 'bg-teal-700';
 
-        // Label kurikulum berdasarkan nama jenjang (kolom: nama_tipe)
-        $namaJenjang = strtolower($siswa->jenjang->nama_tipe ?? '');
+        // Label kurikulum berdasarkan nama jenjang (kolom: nama_referensi)
+        $namaJenjang = strtolower($siswa->jenjang->nama_referensi ?? '');
         if (str_contains($namaJenjang, 'sd') || str_contains($namaJenjang, 'dasar')) {
         $labelKurikulum = 'Ketuntasan Kurikulum Sekolah Dasar';
         } elseif (str_contains($namaJenjang, 'sma') || str_contains($namaJenjang, 'atas')) {
@@ -261,7 +261,7 @@
                     Aktivitas Terakhir: {{ $aktivitas }}
                 </p>
 
-                <a href="{{ route('orangtua.dashboard', ['siswa_id' => $siswa->id_user]) }}"
+                <a href="{{ route('orangtua.dashboard', ['siswa_id' => $siswa->id_pengguna]) }}"
                     class="inline-flex items-center justify-center gap-2 rounded-lg bg-indigo-600 px-4 py-2 text-xs font-semibold text-white transition hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-300">
                     Lihat Perkembangan
                     <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">

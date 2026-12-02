@@ -2,13 +2,15 @@
 
 namespace Tests\Feature;
 
-use App\Models\Guru;
 use App\Models\Mapel;
+use App\Models\MasterReferensi;
 use App\Models\Modul;
 use App\Models\Quiz;
 use App\Models\Soal;
+use App\Models\TingkatKelas;
 use App\Models\User;
 use Database\Seeders\MasterDataSeeder;
+use Database\Seeders\TingkatKelasSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
 use Tests\TestCase;
@@ -21,16 +23,17 @@ class AdminStudentStyleFilterTest extends TestCase
     {
         parent::setUp();
         $this->seed(MasterDataSeeder::class);
+        $this->seed(TingkatKelasSeeder::class);
     }
 
     private function createAdmin(): User
     {
         return User::create([
-            'nama' => 'Admin Filter',
+            'nama_pengguna' => 'Admin Filter',
             'email' => 'admin.filter@arrava.test',
             'password' => Hash::make('password'),
-            'nisn' => 'ADM-FILT-001',
-            'id_tipeuser' => 1,
+            'kode_identitas_lain' => 'ADM-FILT-001',
+            'kode_tipe_pengguna' => MasterReferensi::PERAN_ADMIN,
             'status_akun' => 'Aktif',
         ]);
     }
@@ -39,24 +42,21 @@ class AdminStudentStyleFilterTest extends TestCase
     {
         $admin = $this->createAdmin();
 
-        $mapel = Mapel::first() ?? Mapel::create([
-            'nama_mapel' => 'Matematika',
-            'id_jenjang' => 1,
-        ]);
+        $mapel = Mapel::firstOrFail();
 
         Modul::create([
             'judul_modul' => 'Modul Pecahan Terbit',
-            'id_tipemodul' => 1,
-            'id_jenjang' => 1,
-            'id_mapel' => $mapel->id_mapel,
-            'progressModul' => 'published',
+            'kode_tipe_modul' => MasterReferensi::MODUL_VIDEO,
+            'kode_jenjang' => MasterReferensi::JENJANG_SD,
+            'kode_mapel' => $mapel->kode_mapel,
+            'status_modul' => 'Tersedia',
         ]);
 
         Modul::create([
             'judul_modul' => 'Modul Aljabar Draft',
-            'id_tipemodul' => 2,
-            'id_jenjang' => 2,
-            'progressModul' => 'draft',
+            'kode_tipe_modul' => MasterReferensi::MODUL_PDF,
+            'kode_jenjang' => MasterReferensi::JENJANG_SMP,
+            'status_modul' => 'Draf',
         ]);
 
         $response = $this->actingAs($admin)->get(route('admin.modul'));
@@ -70,7 +70,7 @@ class AdminStudentStyleFilterTest extends TestCase
         $response->assertSee($mapel->nama_mapel);
 
         $filteredByMapel = $this->actingAs($admin)->get(route('admin.modul', [
-            'mapel' => $mapel->id_mapel,
+            'mapel' => $mapel->kode_mapel,
         ]));
 
         $filteredByMapel->assertOk();
@@ -82,62 +82,59 @@ class AdminStudentStyleFilterTest extends TestCase
     {
         $admin = $this->createAdmin();
 
-        Guru::create([
-            'nama' => 'Guru Aktif Uji',
-            'nik' => '3201000000000001',
-            'no_telepon' => '081234567890',
-        ]);
-
         User::create([
-            'nama' => 'Guru Aktif Uji',
+            'nama_pengguna' => 'Guru Aktif Uji',
             'email' => 'guru.aktif@arrava.test',
             'password' => Hash::make('password'),
-            'nisn' => '3201000000000001',
-            'id_tipeuser' => 2,
+            'nik' => '3201000000000001',
+            'nomor_hp' => '081234567890',
+            'kode_tipe_pengguna' => MasterReferensi::PERAN_GURU,
             'status_akun' => 'Aktif',
         ]);
 
-        Guru::create([
-            'nama' => 'Guru Tanpa Akun Uji',
+        User::create([
+            'nama_pengguna' => 'Guru Tanpa Telepon Uji',
+            'email' => 'guru.notelepon@arrava.test',
+            'password' => Hash::make('password'),
             'nik' => '3201000000000002',
-            'no_telepon' => '',
+            'nomor_hp' => null,
+            'kode_tipe_pengguna' => MasterReferensi::PERAN_GURU,
+            'status_akun' => 'Aktif',
         ]);
 
         $response = $this->actingAs($admin)->get(route('admin.guru'));
 
         $response->assertOk();
         $response->assertSee('Guru Aktif Uji');
-        $response->assertSee('Guru Tanpa Akun Uji');
-        $response->assertSee('Tanpa Akun');
-        $response->assertSee('Ada Email');
+        $response->assertSee('Guru Tanpa Telepon Uji');
         $response->assertSee('Ada Telepon');
-        $response->assertSee('data-has-email="1"', false);
         $response->assertSee('data-has-telepon="1"', false);
     }
 
     public function test_halaman_daftar_siswa_menampilkan_choice_chip_dan_mendukung_filter_umum_serta_nisn(): void
     {
         $admin = $this->createAdmin();
+        $kelasSd = TingkatKelas::where('kode_jenjang', MasterReferensi::JENJANG_SD)->firstOrFail();
 
         User::create([
-            'nama' => 'Siswa SD Uji',
+            'nama_pengguna' => 'Siswa SD Uji',
             'email' => 'siswa.sd@arrava.test',
             'password' => Hash::make('password'),
             'nisn' => '10000001',
-            'kelas' => '4 SD',
-            'id_tipeuser' => 3,
-            'id_jenjang' => 1,
+            'kode_tingkat_kelas' => $kelasSd->kode_tingkat_kelas,
+            'kode_tipe_pengguna' => MasterReferensi::PERAN_SISWA,
+            'kode_jenjang' => MasterReferensi::JENJANG_SD,
             'status_akun' => 'Aktif',
         ]);
 
         User::create([
-            'nama' => 'Siswa Umum Nonaktif',
+            'nama_pengguna' => 'Siswa Umum Nonaktif',
             'email' => 'siswa.umum@arrava.test',
             'password' => Hash::make('password'),
             'nisn' => '99008877',
-            'kelas' => null,
-            'id_tipeuser' => 3,
-            'id_jenjang' => null,
+            'kode_tingkat_kelas' => null,
+            'kode_tipe_pengguna' => MasterReferensi::PERAN_SISWA,
+            'kode_jenjang' => null,
             'status_akun' => 'Nonaktif',
         ]);
 
@@ -170,24 +167,24 @@ class AdminStudentStyleFilterTest extends TestCase
         $admin = $this->createAdmin();
 
         Quiz::create([
-            'kode_quiz' => 'QZ-WG01',
-            'judul' => 'Kuis Wayground SD',
-            'id_tipequiz' => 1,
-            'id_tingkatquiz' => 1,
-            'id_jenjang' => 1,
+            'kode_kuis' => 'QZ-WG01',
+            'judul_kuis' => 'Kuis Wayground SD',
+            'kode_tipe_kuis' => MasterReferensi::KUIS_HARIAN,
+            'kode_tingkat_kuis' => MasterReferensi::TINGKAT_MUDAH,
+            'kode_jenjang' => MasterReferensi::JENJANG_SD,
             'mode_pengerjaan' => 'wayground',
-            'proggressQuiz' => 'published',
+            'status_kuis' => 'Tersedia',
         ]);
 
         Quiz::create([
-            'kode_quiz' => 'QZ-KL01',
-            'judul' => 'Kuis Klasik SMP',
-            'id_tipequiz' => 1,
-            'id_tingkatquiz' => 2,
-            'id_jenjang' => 2,
+            'kode_kuis' => 'QZ-KL01',
+            'judul_kuis' => 'Kuis Klasik SMP',
+            'kode_tipe_kuis' => MasterReferensi::KUIS_HARIAN,
+            'kode_tingkat_kuis' => MasterReferensi::TINGKAT_SEDANG,
+            'kode_jenjang' => MasterReferensi::JENJANG_SMP,
             'mode_pengerjaan' => 'biasa',
             'durasi_total_menit' => 15,
-            'proggressQuiz' => 'published',
+            'status_kuis' => 'Tersedia',
         ]);
 
         $response = $this->actingAs($admin)->get(route('admin.quiz'));
@@ -202,7 +199,7 @@ class AdminStudentStyleFilterTest extends TestCase
 
         $filteredModeAndJenjang = $this->actingAs($admin)->get(route('admin.quiz', [
             'mode' => 'biasa',
-            'jenjang' => 2,
+            'jenjang' => MasterReferensi::JENJANG_SMP,
         ]));
         $filteredModeAndJenjang->assertOk();
         $filteredModeAndJenjang->assertSee('Kuis Klasik SMP');
@@ -214,39 +211,39 @@ class AdminStudentStyleFilterTest extends TestCase
         $admin = $this->createAdmin();
 
         $quiz = Quiz::create([
-            'kode_quiz' => 'QZ-SOAL1',
-            'judul' => 'Kuis Bank Soal',
-            'id_tipequiz' => 1,
-            'id_tingkatquiz' => 1,
-            'id_jenjang' => 1,
+            'kode_kuis' => 'QZ-SOAL1',
+            'judul_kuis' => 'Kuis Bank Soal',
+            'kode_tipe_kuis' => MasterReferensi::KUIS_HARIAN,
+            'kode_tingkat_kuis' => MasterReferensi::TINGKAT_MUDAH,
+            'kode_jenjang' => MasterReferensi::JENJANG_SD,
             'mode_pengerjaan' => 'wayground',
-            'proggressQuiz' => 'published',
+            'status_kuis' => 'Tersedia',
         ]);
 
         Soal::create([
             'kode_soal' => 'SL-001',
-            'id_quiz' => $quiz->id_quiz,
-            'id_jenjang' => 1,
-            'id_jenis_soal' => 1,
-            'pertanyaan' => 'Pertanyaan Pilihan Ganda Uji',
+            'kode_kuis' => $quiz->kode_kuis,
+            'kode_jenjang' => MasterReferensi::JENJANG_SD,
+            'kode_jenis_soal' => MasterReferensi::SOAL_PG,
+            'teks_pertanyaan' => 'Pertanyaan Pilihan Ganda Uji',
             'jawaban_benar' => 'A',
         ]);
 
         Soal::create([
             'kode_soal' => 'SL-002',
-            'id_quiz' => $quiz->id_quiz,
-            'id_jenjang' => 1,
-            'id_jenis_soal' => 3,
-            'pertanyaan' => 'Pertanyaan Benar Salah Uji',
+            'kode_kuis' => $quiz->kode_kuis,
+            'kode_jenjang' => MasterReferensi::JENJANG_SD,
+            'kode_jenis_soal' => MasterReferensi::SOAL_BS,
+            'teks_pertanyaan' => 'Pertanyaan Benar Salah Uji',
             'jawaban_benar' => 'Benar',
         ]);
 
         Soal::create([
             'kode_soal' => 'SL-003',
-            'id_quiz' => $quiz->id_quiz,
-            'id_jenjang' => 1,
-            'id_jenis_soal' => 2,
-            'pertanyaan' => 'Pertanyaan Isian Bergambar Uji',
+            'kode_kuis' => $quiz->kode_kuis,
+            'kode_jenjang' => MasterReferensi::JENJANG_SD,
+            'kode_jenis_soal' => MasterReferensi::SOAL_ESAI,
+            'teks_pertanyaan' => 'Pertanyaan Isian Bergambar Uji',
             'jawaban_benar' => 'Jakarta',
             'foto_soal' => 'soal/contoh.png',
         ]);

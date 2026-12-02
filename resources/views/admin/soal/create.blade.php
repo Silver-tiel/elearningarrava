@@ -404,7 +404,7 @@
                                 class="w-full bg-white border border-blue-300 rounded-lg px-3 py-2 text-xs font-bold text-blue-950 focus:ring-2 focus:ring-blue-500 transition">
                                 <option value="">-- Pilih Mata Pelajaran --</option>
                                 @foreach($mapelList as $mapel)
-                                    <option value="{{ $mapel->id_mapel }}" data-jenjang="{{ $mapel->id_jenjang ?? '' }}" data-name="{{ $mapel->nama_mapel }}" @selected(old('id_mapel') == $mapel->id_mapel)>
+                                    <option value="{{ $mapel->kode_mapel }}" data-jenjang="{{ $mapel->kode_jenjang ?? '' }}" data-name="{{ $mapel->nama_mapel }}" @selected(old('id_mapel') == $mapel->kode_mapel)>
                                         {{ $mapel->nama_mapel }}
                                     </option>
                                 @endforeach
@@ -420,8 +420,8 @@
                                 class="w-full bg-white border border-blue-300 rounded-lg px-3 py-2 text-xs font-bold text-blue-950 focus:ring-2 focus:ring-blue-500 transition">
                                 <option value="">-- Pilih Jenjang (SD/SMP/SMA) --</option>
                                 @foreach($jenjangList as $jenjang)
-                                    <option value="{{ $jenjang->id_jenjang }}" @selected(old('id_jenjang') == $jenjang->id_jenjang)>
-                                        {{ $jenjang->nama_tipe ?? $jenjang->nama_jenjang }}
+                                    <option value="{{ $jenjang->kode_referensi }}" @selected(old('id_jenjang') == $jenjang->kode_referensi)>
+                                        {{ $jenjang->nama_referensi }}
                                     </option>
                                 @endforeach
                             </select>
@@ -987,30 +987,30 @@
         // Filter Mapel berdasarkan Jenjang
         function applyJenjangMapelFilter(jenjangSelect, mapelSelect) {
             if (!jenjangSelect || !mapelSelect) return;
-            const jenjangId = parseInt(jenjangSelect.value) || 0;
+            const jenjangCode = (jenjangSelect.value || '').trim().toUpperCase();
             const currentVal = mapelSelect.value;
             let currentValid = false;
-            const smaOnlyIds = [11, 12, 13];
-            const ipaUmumId = 4;
+            const smaOnlyCodes = ['FIS', 'KIM', 'BIO'];
+            const ipaIpsCodes = ['IPA', 'IPS'];
 
             Array.from(mapelSelect.options).forEach(opt => {
                 if (!opt.value) {
                     opt.hidden = false;
                     return;
                 }
-                const mapelId = parseInt(opt.value);
-                const mapelJenjang = opt.getAttribute('data-jenjang') ? parseInt(opt.getAttribute('data-jenjang')) : null;
+                const mapelCode = opt.value.trim().toUpperCase();
+                const mapelJenjang = (opt.getAttribute('data-jenjang') || '').trim().toUpperCase();
                 const mapelName = (opt.getAttribute('data-name') || opt.text || '').toLowerCase();
                 let visible = true;
 
-                const isSmaOnly = mapelJenjang === 3 || smaOnlyIds.includes(mapelId) ||
+                const isSmaOnly = mapelJenjang === 'JNJ-SMA' || smaOnlyCodes.includes(mapelCode) ||
                     mapelName.includes('fisika') || mapelName.includes('kimia') || mapelName.includes('biologi');
-                const isIpaIpsUmum = mapelId === 4 || mapelId === 5 ||
+                const isIpaIpsUmum = ipaIpsCodes.includes(mapelCode) ||
                     mapelName.includes('ilmu pengetahuan alam') || mapelName.includes('ilmu pengetahuan sosial');
 
-                if (jenjangId === 1 || jenjangId === 2) {
+                if (jenjangCode === 'JNJ-SD' || jenjangCode === 'JNJ-SMP') {
                     if (isSmaOnly) visible = false;
-                } else if (jenjangId === 3) {
+                } else if (jenjangCode === 'JNJ-SMA') {
                     if (isIpaIpsUmum) visible = false;
                 }
 

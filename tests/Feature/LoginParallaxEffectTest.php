@@ -34,10 +34,10 @@ class LoginParallaxEffectTest extends TestCase
     public function test_siswa_dashboard_view_renders_with_pixel_wave_parallax_effect(): void
     {
         $dummyUser = new User([
-            'id_user' => 1,
-            'nama' => 'Siswa Pengujian',
+            'id_pengguna' => 'USR-SIS-9999',
+            'nama_pengguna' => 'Siswa Pengujian',
             'email' => 'siswa@example.com',
-            'id_tipeuser' => 3,
+            'kode_tipe_pengguna' => \App\Models\MasterReferensi::PERAN_SISWA,
             'status_akun' => 'Aktif',
         ]);
 

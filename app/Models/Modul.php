@@ -1,102 +1,101 @@
 <?php
+
 namespace App\Models;
 
 use App\Models\Concerns\MemilikiPembuat;
+use App\Support\KodeGenerator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Support\Carbon;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Support\Facades\Storage;
 
 /**
- * Class Modul
- *
- * @property int $id_modul
+ * @property string $kode_modul
  * @property string $judul_modul
- * @property string|null $deskripsi
- * @property string|null $file_materi
- * @property string|null $tipe_file
- * @property int|null $id_tipemodul
- * @property int|null $id_jenjang
- * @property int|null $id_tingkat_kelas
- * @property int|null $id_mapel
- * @property int|null $id_quiz
- * @property int|null $id_pembuat
- * @property string|null $progressModul
- * @property string|null $proggressModul
+ * @property string|null $berkas_materi
+ * @property string|null $tipe_berkas
+ * @property string $kode_tipe_modul
+ * @property string $kode_jenjang
+ * @property string|null $kode_tingkat_kelas
+ * @property string|null $kode_mapel
+ * @property string|null $kode_kuis
+ * @property string $status_modul
+ * @property int $kkm_kuis
+ * @property int $poin_modul
  * @property string|null $foto_modul
- * @property int|null $kkm_quiz
- * @property int|null $poin_modul
- * @property string|null $youtube_id
- * @property string|null $youtube_embed_url
- * @property Carbon|null $created_at
- * @property Carbon|null $updated_at
- *
- * @property-read TipeModul|null $tipeModul
- * @property-read Jenjang|null $jenjang
- * @property-read Mapel|null $mapel
- * @property-read Quiz|null $quiz
- * @property-read User|null $pembuat
- *
- * @method static Builder<Modul> published()
- * @method static Builder<Modul> draft()
- * @mixin Builder<Modul>
+ * @property string|null $id_pembuat
  */
 class Modul extends Model
 {
     use MemilikiPembuat;
 
-    //menentukan nama tabel
     protected $table = 'modul';
-    //menentukan primary key
-    protected $primaryKey = 'id_modul';
+    protected $primaryKey = 'kode_modul';
+    public $incrementing = false;
+    protected $keyType = 'string';
     public $timestamps = true;
-    //menentukan kolom yang bisa diisi
+
     protected $fillable = [
+        'kode_modul',
         'judul_modul',
-        'file_materi',
-        'tipe_file',
-        'id_tipemodul',
-        'id_jenjang',
-        'id_tingkat_kelas',
-        'id_mapel',
-        'id_quiz',
-        'id_pembuat',
-        'progressModul',
-        'foto_modul',
-        'kkm_quiz',
+        'berkas_materi',
+        'tipe_berkas',
+        'kode_tipe_modul',
+        'kode_jenjang',
+        'kode_tingkat_kelas',
+        'kode_mapel',
+        'kode_kuis',
+        'status_modul',
+        'kkm_kuis',
         'poin_modul',
+        'foto_modul',
+        'id_pembuat',
     ];
 
-    // Relasi ke tabel tipe modul (1: Video, 2: PDF)
-    public function tipeModul()
+    protected $casts = [
+        'kkm_kuis' => 'integer',
+        'poin_modul' => 'integer',
+    ];
+
+    protected static function booted(): void
     {
-        return $this->belongsTo(TipeModul::class, 'id_tipemodul', 'id_tipemodul');
-    }
-    // Relasi ke tabel jenjang (SD, SMP, SMA)
-    public function jenjang()
-    {
-        return $this->belongsTo(Jenjang::class, 'id_jenjang', 'id_jenjang');
+        static::creating(function (Modul $modul) {
+            if (empty($modul->kode_modul)) {
+                $modul->kode_modul = KodeGenerator::berikutnya('modul', 'kode_modul', 'MDL-');
+            }
+        });
     }
 
-    public function tingkatKelas()
+    public function tipeModul(): BelongsTo
     {
-        return $this->belongsTo(TingkatKelas::class, 'id_tingkat_kelas', 'id_tingkat');
+        return $this->belongsTo(MasterReferensi::class, 'kode_tipe_modul', 'kode_referensi');
     }
 
-    // Relasi ke tabel mapel (Mata Pelajaran)
-    public function mapel()
+    public function jenjang(): BelongsTo
     {
-        return $this->belongsTo(Mapel::class, 'id_mapel', 'id_mapel');
+        return $this->belongsTo(MasterReferensi::class, 'kode_jenjang', 'kode_referensi');
     }
-    // Relasi opsional ke kuis terkait
-    public function quiz()
+
+    public function tingkatKelas(): BelongsTo
     {
-        return $this->belongsTo(Quiz::class, 'id_quiz', 'id_quiz');
+        return $this->belongsTo(TingkatKelas::class, 'kode_tingkat_kelas', 'kode_tingkat_kelas');
+    }
+
+    public function mapel(): BelongsTo
+    {
+        return $this->belongsTo(Mapel::class, 'kode_mapel', 'kode_mapel');
+    }
+
+    public function quiz(): BelongsTo
+    {
+        return $this->belongsTo(Quiz::class, 'kode_kuis', 'kode_kuis');
     }
 
     public function isDraft(): bool
     {
-        return strcasecmp((string) $this->progressModul, 'Draft') === 0;
+        return in_array(strtolower((string) ($this->status_modul ?? '')), ['draf', 'draft'], true);
     }
 
     public function isPublished(): bool
@@ -104,40 +103,38 @@ class Modul extends Model
         return !$this->isDraft();
     }
 
-    public function scopePublished($query)
+    public function scopePublished(Builder $query): Builder
     {
-        return $query->where(function ($q) {
-            $q->whereNull('progressModul')
-              ->orWhere('progressModul', '!=', 'Draft');
+        return $query->where(function (Builder $q) {
+            $q->whereNull('status_modul')
+                ->orWhereNotIn('status_modul', ['Draf', 'Draft', 'Arsip']);
         });
     }
 
-    public function scopeDraft($query)
+    public function scopeDraft(Builder $query): Builder
     {
-        return $query->where('progressModul', 'Draft');
+        return $query->whereIn('status_modul', ['Draf', 'Draft']);
     }
 
-    // Helper accessor untuk mendapatkan URL lengkap file materi
-
-    public function catatan()
+    public function catatan(): HasMany
     {
-        return $this->hasMany(CatatanModul::class, 'id_modul', 'id_modul')->orderBy('urutan');
+        return $this->hasMany(CatatanModul::class, 'kode_modul', 'kode_modul')->orderBy('urutan_catatan');
     }
 
-    public function soalModul()
+    public function soalModul(): HasMany
     {
-        return $this->hasMany(ModulSoal::class, 'id_modul', 'id_modul')->orderBy('urutan');
+        return $this->hasMany(Soal::class, 'kode_modul', 'kode_modul')->orderBy('urutan_soal');
     }
 
-    public function progresSiswa()
+    public function progresSiswa(): HasMany
     {
-        return $this->hasMany(ProgresModulSiswa::class, 'id_modul', 'id_modul');
+        return $this->hasMany(ProgresModulSiswa::class, 'kode_modul', 'kode_modul');
     }
 
-    public function progresUser(?int $userId = null)
+    public function progresUser(?string $userId = null): HasOne
     {
-        $userId = $userId ?? auth()->id();
-        return $this->hasOne(ProgresModulSiswa::class, 'id_modul', 'id_modul')->where('id_user', $userId);
+        $userId = $userId ?? (string) auth()->id();
+        return $this->hasOne(ProgresModulSiswa::class, 'kode_modul', 'kode_modul')->where('id_siswa', $userId);
     }
 
     public function hasQuizModul(): bool
@@ -145,47 +142,44 @@ class Modul extends Model
         return $this->soalModul()->count() > 0;
     }
 
-    public function getFileUrlAttribute()
+    public function getFileUrlAttribute(): ?string
     {
-        if (!$this->file_materi) {
+        if (!$this->berkas_materi) {
             return null;
         }
-        // Jika berupa link eksternal (misal URL video youtube)
-        if (filter_var($this->file_materi, FILTER_VALIDATE_URL)) {
-            return $this->file_materi;
+
+        if (filter_var($this->berkas_materi, FILTER_VALIDATE_URL)) {
+            return $this->berkas_materi;
         }
-        // Jika file diupload lokal di storage
-        return Storage::url($this->file_materi);
+
+        return Storage::url($this->berkas_materi);
     }
-    // Helper accessor untuk mendapatkan URL lengkap foto cover
-    public function getFotoUrlAttribute()
+
+    public function getFotoUrlAttribute(): string
     {
         if ($this->foto_modul && Storage::disk('public')->exists($this->foto_modul)) {
             return Storage::url($this->foto_modul);
         }
 
-        // Gambar placeholder jika cover tidak diunggah
         return asset('images/default-cover.jpg');
     }
 
-    // Helper accessor untuk mengekstrak YouTube Video ID dari berbagai format link
-    public function getYoutubeIdAttribute()
+    public function getYoutubeIdAttribute(): ?string
     {
-        $raw = $this->file_materi ?? null;
-        if (!$raw) return null;
+        $raw = $this->berkas_materi ?? null;
+        if (!$raw) {
+            return null;
+        }
         $raw = trim($raw);
 
-        // Jika terdapat tag iframe dari copy-paste embed code, ambil nilai atribut src
         if (preg_match('/src=["\']([^"\']+)["\']/', $raw, $srcMatch)) {
             $raw = $srcMatch[1];
         }
 
-        // Ekstraksi 11 karakter YouTube video ID (watch, youtu.be, embed, live, shorts)
         if (preg_match('%(?:youtube(?:-nocookie)?\.com/(?:[^/]+/.+/|(?:v|e(?:mbed)?|live|shorts)/|.*[?&]v=)|youtu\.be/)([^"&?/\s]{11})%i', $raw, $match)) {
             return $match[1];
         }
 
-        // Jika user hanya menginput ID 11 karakter langsung
         if (preg_match('/^[a-zA-Z0-9_-]{11}$/', $raw)) {
             return $raw;
         }
@@ -193,32 +187,28 @@ class Modul extends Model
         return null;
     }
 
-    // Helper accessor untuk mendapatkan URL YouTube Embed
-    public function getYoutubeEmbedUrlAttribute()
+    public function getYoutubeEmbedUrlAttribute(): ?string
     {
         $id = $this->youtube_id;
         return $id ? "https://www.youtube.com/embed/{$id}" : null;
     }
 
-    // Helper accessor pengecekan apakah materi ini berformat video
     public function getIsVideoAttribute(): bool
     {
         return !empty($this->youtube_id)
-            || in_array(strtolower($this->tipe_file ?? ''), ['mp4', 'webm', 'video'])
-            || ($this->id_tipemodul == 1 && strtolower($this->tipe_file ?? '') !== 'link');
+            || in_array(strtolower($this->tipe_berkas ?? ''), ['mp4', 'webm', 'video'])
+            || ($this->kode_tipe_modul === MasterReferensi::MODUL_VIDEO && strtolower($this->tipe_berkas ?? '') !== 'tautan');
     }
 
-    // Helper accessor pengecekan apakah materi ini berformat PDF/Dokumen
     public function getIsPdfAttribute(): bool
     {
-        return $this->id_tipemodul == 2 
-            || strtolower($this->tipe_file ?? '') === 'pdf'
-            || str_ends_with(strtolower($this->file_materi ?? ''), '.pdf');
+        return $this->kode_tipe_modul === MasterReferensi::MODUL_PDF
+            || strtolower($this->tipe_berkas ?? '') === 'pdf'
+            || str_ends_with(strtolower($this->berkas_materi ?? ''), '.pdf');
     }
 
-    // Helper accessor pengecekan apakah materi ini berupa tautan eksternal
     public function getIsLinkAttribute(): bool
     {
-        return $this->tipe_file === 'link' && !$this->is_video;
+        return $this->tipe_berkas === 'tautan' && !$this->is_video;
     }
 }

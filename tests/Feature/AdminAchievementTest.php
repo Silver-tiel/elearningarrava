@@ -3,16 +3,20 @@
 namespace Tests\Feature;
 
 use App\Models\Achievement;
-use App\Models\PencapaianUser;
+use App\Models\HasilQuizModul;
+use App\Models\MasterReferensi;
+use App\Models\Quiz;
 use App\Models\User;
-use Illuminate\Database\Schema\Blueprint;
+use Database\Seeders\MasterDataSeeder;
+use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
-use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
 class AdminAchievementTest extends TestCase
 {
+    use RefreshDatabase;
+
     protected User $admin;
     protected User $student;
 
@@ -20,59 +24,49 @@ class AdminAchievementTest extends TestCase
     {
         parent::setUp();
 
-        // Buat skema SQLite in-memory untuk testing
-        Schema::create('user', function (Blueprint $table) {
-            $table->increments('id_user');
-            $table->string('nama');
-            $table->string('email')->unique();
-            $table->string('password');
-            $table->unsignedInteger('id_tipeuser')->default(1);
-            $table->integer('total_poin')->default(0);
-            $table->string('status_akun')->default('Aktif');
-            $table->timestamps();
-        });
-
-        Schema::create('achievements', function (Blueprint $table) {
-            $table->increments('id_achievement');
-            $table->string('nama_achivement', 255);
-            $table->unsignedInteger('minimal_poin_achivement')->default(0);
-            $table->string('gambar_achivement', 255)->nullable();
-            $table->text('deskripsi')->nullable();
-            $table->boolean('is_active')->default(true);
-            $table->timestamps();
-        });
-
-        Schema::create('pencapaianuser', function (Blueprint $table) {
-            $table->increments('id_pencapaian');
-            $table->unsignedInteger('id_user');
-            $table->unsignedInteger('id_achievement')->nullable();
-            $table->string('nama');
-            $table->dateTime('waktu_pencapaian');
-            $table->timestamps();
-        });
+        $this->seed(MasterDataSeeder::class);
 
         $this->admin = User::create([
-            'nama' => 'Admin Test',
+            'nama_pengguna' => 'Admin Test',
             'email' => 'admin@test.com',
             'password' => bcrypt('password'),
-            'id_tipeuser' => 1,
+            'kode_tipe_pengguna' => MasterReferensi::PERAN_ADMIN,
+            'status_akun' => 'Aktif',
         ]);
 
         $this->student = User::create([
-            'nama' => 'Siswa Hebat',
+            'nama_pengguna' => 'Siswa Hebat',
             'email' => 'siswa@test.com',
             'password' => bcrypt('password'),
-            'id_tipeuser' => 3,
+            'kode_tipe_pengguna' => MasterReferensi::PERAN_SISWA,
+            'kode_jenjang' => MasterReferensi::JENJANG_SD,
+            'status_akun' => 'Aktif',
+        ]);
+
+        $quiz = Quiz::create([
+            'judul_kuis' => 'Kuis Poin Awal',
+            'kode_jenjang' => MasterReferensi::JENJANG_SD,
+            'kode_tipe_kuis' => MasterReferensi::KUIS_HARIAN,
+            'kode_tingkat_kuis' => MasterReferensi::TINGKAT_MUDAH,
+        ]);
+
+        HasilQuizModul::create([
+            'id_pengguna' => $this->student->id_pengguna,
+            'kode_kuis' => $quiz->kode_kuis,
             'total_poin' => 150,
+            'poin_didapat' => 150,
+            'poin_profil_diberikan' => 150,
+            'status_lulus' => true,
+            'waktu_pengerjaan' => now(),
         ]);
     }
 
     public function test_admin_can_view_achievement_index_page(): void
     {
         Achievement::create([
-            'nama_achivement' => 'Juara Matematika',
-            'minimal_poin_achivement' => 100,
-            'is_active' => true,
+            'nama_penghargaan' => 'Juara Matematika',
+            'minimal_poin_penghargaan' => 100,
+            'status_aktif' => true,
         ]);
 
         $response = $this->actingAs($this->admin)->get(route('admin.achievement'));
@@ -90,45 +84,44 @@ class AdminAchievementTest extends TestCase
         $file = UploadedFile::fake()->image('lencana.png', 200, 200);
 
         $response = $this->actingAs($this->admin)->post(route('admin.achievement.store'), [
-            'nama_achivement' => 'Bintang Belajar',
-            'minimal_poin_achivement' => 100,
-            'gambar_achivement' => $file,
-            'deskripsi' => 'Diberikan kepada siswa yang giat belajar',
-            'is_active' => 1,
+            'nama_penghargaan' => 'Bintang Belajar',
+            'minimal_poin_penghargaan' => 100,
+            'gambar_penghargaan' => $file,
+            'deskripsi_penghargaan' => 'Diberikan kepada siswa yang giat belajar',
+            'status_aktif' => 1,
         ]);
 
         $response->assertRedirect(route('admin.achievement'));
         $response->assertSessionHas('success');
 
-        $this->assertDatabaseHas('achievements', [
-            'nama_achivement' => 'Bintang Belajar',
-            'minimal_poin_achivement' => 100,
-            'deskripsi' => 'Diberikan kepada siswa yang giat belajar',
-            'is_active' => true,
+        $this->assertDatabaseHas('penghargaan', [
+            'nama_penghargaan' => 'Bintang Belajar',
+            'minimal_poin_penghargaan' => 100,
+            'deskripsi_penghargaan' => 'Diberikan kepada siswa yang giat belajar',
+            'status_aktif' => true,
         ]);
 
-        $achievement = Achievement::where('nama_achivement', 'Bintang Belajar')->first();
+        $achievement = Achievement::where('nama_penghargaan', 'Bintang Belajar')->first();
         $this->assertNotNull($achievement);
-        $this->assertNotNull($achievement->gambar_achivement);
-        Storage::disk('public')->assertExists($achievement->gambar_achivement);
+        $this->assertNotNull($achievement->gambar_penghargaan);
+        Storage::disk('public')->assertExists($achievement->gambar_penghargaan);
 
         // Siswa dengan 150 poin harus otomatis mendapat pencapaian ini
-        $this->assertDatabaseHas('pencapaianuser', [
-            'id_user' => $this->student->id_user,
-            'id_achievement' => $achievement->id_achievement,
-            'nama' => 'Bintang Belajar',
+        $this->assertDatabaseHas('pencapaian_pengguna', [
+            'id_pengguna' => $this->student->id_pengguna,
+            'kode_penghargaan' => $achievement->kode_penghargaan,
         ]);
     }
 
     public function test_create_achievement_requires_name_points_and_image(): void
     {
         $response = $this->actingAs($this->admin)->post(route('admin.achievement.store'), [
-            'nama_achivement' => '',
-            'minimal_poin_achivement' => '',
-            'gambar_achivement' => '',
+            'nama_penghargaan' => '',
+            'minimal_poin_penghargaan' => '',
+            'gambar_penghargaan' => '',
         ]);
 
-        $response->assertSessionHasErrors(['nama_achivement', 'minimal_poin_achivement', 'gambar_achivement']);
+        $response->assertSessionHasErrors(['nama_penghargaan', 'minimal_poin_penghargaan', 'gambar_penghargaan']);
     }
 
     public function test_admin_can_update_achievement(): void
@@ -139,32 +132,32 @@ class AdminAchievementTest extends TestCase
         $oldPath = $oldFile->store('achievements', 'public');
 
         $achievement = Achievement::create([
-            'nama_achivement' => 'Nama Awal',
-            'minimal_poin_achivement' => 50,
-            'gambar_achivement' => $oldPath,
-            'deskripsi' => 'Deskripsi lama',
-            'is_active' => true,
+            'nama_penghargaan' => 'Nama Awal',
+            'minimal_poin_penghargaan' => 50,
+            'gambar_penghargaan' => $oldPath,
+            'deskripsi_penghargaan' => 'Deskripsi lama',
+            'status_aktif' => true,
         ]);
 
         $newFile = UploadedFile::fake()->image('new_badge.png');
 
-        $response = $this->actingAs($this->admin)->put(route('admin.achievement.update', $achievement->id_achievement), [
-            'nama_achivement' => 'Nama Diperbarui',
-            'minimal_poin_achivement' => 200,
-            'gambar_achivement' => $newFile,
-            'deskripsi' => 'Deskripsi baru',
-            'is_active' => 1,
+        $response = $this->actingAs($this->admin)->put(route('admin.achievement.update', $achievement->kode_penghargaan), [
+            'nama_penghargaan' => 'Nama Diperbarui',
+            'minimal_poin_penghargaan' => 200,
+            'gambar_penghargaan' => $newFile,
+            'deskripsi_penghargaan' => 'Deskripsi baru',
+            'status_aktif' => 1,
         ]);
 
         $response->assertRedirect(route('admin.achievement'));
 
         $achievement->refresh();
-        $this->assertSame('Nama Diperbarui', $achievement->nama_achivement);
-        $this->assertSame(200, $achievement->minimal_poin_achivement);
-        $this->assertSame('Deskripsi baru', $achievement->deskripsi);
+        $this->assertSame('Nama Diperbarui', $achievement->nama_penghargaan);
+        $this->assertSame(200, $achievement->minimal_poin_penghargaan);
+        $this->assertSame('Deskripsi baru', $achievement->deskripsi_penghargaan);
 
         Storage::disk('public')->assertMissing($oldPath);
-        Storage::disk('public')->assertExists($achievement->gambar_achivement);
+        Storage::disk('public')->assertExists($achievement->gambar_penghargaan);
     }
 
     public function test_admin_can_delete_achievement(): void
@@ -175,17 +168,17 @@ class AdminAchievementTest extends TestCase
         $path = $file->store('achievements', 'public');
 
         $achievement = Achievement::create([
-            'nama_achivement' => 'Penghargaan Dihapus',
-            'minimal_poin_achivement' => 300,
-            'gambar_achivement' => $path,
-            'is_active' => true,
+            'nama_penghargaan' => 'Penghargaan Dihapus',
+            'minimal_poin_penghargaan' => 300,
+            'gambar_penghargaan' => $path,
+            'status_aktif' => true,
         ]);
 
-        $response = $this->actingAs($this->admin)->delete(route('admin.achievement.destroy', $achievement->id_achievement));
+        $response = $this->actingAs($this->admin)->delete(route('admin.achievement.destroy', $achievement->kode_penghargaan));
 
         $response->assertRedirect(route('admin.achievement'));
-        $this->assertDatabaseMissing('achievements', [
-            'id_achievement' => $achievement->id_achievement,
+        $this->assertDatabaseMissing('penghargaan', [
+            'kode_penghargaan' => $achievement->kode_penghargaan,
         ]);
         Storage::disk('public')->assertMissing($path);
     }

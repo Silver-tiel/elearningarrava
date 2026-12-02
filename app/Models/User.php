@@ -2,52 +2,53 @@
 
 namespace App\Models;
 
-use App\Models\Achievement;
-use App\Models\OrangtuaSiswa;
+use App\Support\KodeGenerator;
 use App\Support\QrToken;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Laravel\Sanctum\HasApiTokens;
-use Illuminate\Foundation\Auth\User as Authenticatable;
 
-#[\AllowDynamicProperties]
 /**
- * Class User
- *
- * @property int $id_user
- * @property string $nama
- * @property string $username
+ * @property string $id_pengguna
+ * @property string $nama_pengguna
+ * @property string|null $nama_akun
  * @property string $email
- * @property string $password
  * @property string|null $nisn
+ * @property string|null $nik
+ * @property string|null $kode_identitas_lain
  * @property string|null $nomor_hp
- * @property string|null $kelas
+ * @property string $kode_tipe_pengguna
+ * @property string|null $kode_jenjang
+ * @property string|null $kode_tingkat_kelas
  * @property string|null $asal_sekolah
- * @property int $id_tipeuser
- * @property int|null $id_jenjang
- * @property int|null $id_tingkat_kelas
- * @property int|null $total_poin
- * @property string $status_akun
- * @property int|null $id_modul
  * @property string|null $foto_profil
- * @property string|null $hero_theme
- * @property string|null $qr_token
- * @property Carbon|\Carbon\CarbonInterface|string|null $qr_dibuat_pada
- * @property Carbon|null $created_at
- * @property Carbon|null $updated_at
- * @property-read Jenjang|null $jenjang
- * @property-read TipeUser|null $tipeUser
+ * @property string $tema_tampilan
+ * @property string $status_akun
+ * @property string|null $token_qr
+ * @property Carbon|null $waktu_buat_qr
+ * @property-read int $total_poin
+ * @property-read MasterReferensi|null $jenjang
+ * @property-read MasterReferensi|null $tipeUser
+ * @property-read TingkatKelas|null $tingkatKelas
  * @property-read array $rank_tier
  * @mixin Builder<User>
  */
 class User extends Authenticatable
 {
     use HasApiTokens;
-    protected $table = 'user';
-    protected $primaryKey = 'id_user';
+
+    protected $table = 'pengguna';
+    protected $primaryKey = 'id_pengguna';
+    public $incrementing = false;
+    protected $keyType = 'string';
     public $timestamps = true;
 
     protected ?array $memoizedRankTier = null;
@@ -64,64 +65,73 @@ class User extends Authenticatable
     ];
 
     protected $fillable = [
-        'nama',
-        'username',
+        'id_pengguna',
+        'nama_pengguna',
+        'nama_akun',
         'email',
         'password',
         'nisn',
+        'nik',
+        'kode_identitas_lain',
         'nomor_hp',
-        'kelas',
+        'kode_tipe_pengguna',
+        'kode_jenjang',
+        'kode_tingkat_kelas',
         'asal_sekolah',
-        'id_tipeuser',
-        'id_jenjang',
-        'id_tingkat_kelas',
-        'total_poin',
-        'status_akun',
-        'id_modul',
         'foto_profil',
-        'hero_theme',
+        'tema_tampilan',
+        'status_akun',
+        'token_qr',
+        'waktu_buat_qr',
     ];
 
     protected $hidden = [
         'password',
         'remember_token',
-        'qr_token', // jangan pernah ikut terserialisasi (JSON/API)
+        'token_qr',
     ];
 
     protected $casts = [
         'password' => 'hashed',
-        'qr_dibuat_pada' => 'datetime',
+        'waktu_buat_qr' => 'datetime',
     ];
 
     protected static function booted(): void
     {
-        // Siswa baru otomatis mendapat token QR permanen. Dicek keberadaan kolomnya
-        // agar tetap aman pada skema minimal (test lama yang membuat tabel manual).
         static::creating(function (User $user) {
-            if ((int) $user->id_tipeuser !== 3 || !empty($user->qr_token)) {
-                return;
+            if (empty($user->id_pengguna)) {
+                $user->id_pengguna = KodeGenerator::berikutnya('pengguna', 'id_pengguna', 'PGN-');
             }
 
-            if (Schema::hasColumn('user', 'qr_token')) {
-                $user->qr_token = QrToken::baru();
-                $user->qr_dibuat_pada = Carbon::now();
+            if (empty($user->kode_tipe_pengguna)) {
+                $user->kode_tipe_pengguna = MasterReferensi::PERAN_SISWA;
+            }
+
+            if ($user->kode_tipe_pengguna === MasterReferensi::PERAN_SISWA && empty($user->token_qr)) {
+                $user->token_qr = QrToken::baru();
+                $user->waktu_buat_qr = Carbon::now();
             }
         });
     }
 
     public function isAdmin(): bool
     {
-        return (int) $this->id_tipeuser === 1;
+        return $this->kode_tipe_pengguna === MasterReferensi::PERAN_ADMIN;
     }
 
     public function isGuru(): bool
     {
-        return (int) $this->id_tipeuser === 2;
+        return $this->kode_tipe_pengguna === MasterReferensi::PERAN_GURU;
     }
 
     public function isSiswa(): bool
     {
-        return (int) $this->id_tipeuser === 3;
+        return $this->kode_tipe_pengguna === MasterReferensi::PERAN_SISWA;
+    }
+
+    public function isOrangtua(): bool
+    {
+        return $this->kode_tipe_pengguna === MasterReferensi::PERAN_ORTU;
     }
 
     public function resolvedHeroTheme(?string $override = null): string
@@ -130,7 +140,7 @@ class User extends Authenticatable
             return $override;
         }
 
-        $theme = $this->getAttribute('hero_theme');
+        $theme = $this->getAttribute('tema_tampilan');
         if (is_string($theme) && array_key_exists($theme, self::HERO_THEMES)) {
             return $theme;
         }
@@ -143,13 +153,41 @@ class User extends Authenticatable
         return 'samudra';
     }
 
-    /** Isi QR (ARV1.<uuid>.<sig>) milik siswa ini; membuat token bila belum ada. */
+    public function scopeWithTotalPoin(Builder $query): Builder
+    {
+        if (empty($query->getQuery()->columns)) {
+            $query->select('pengguna.*');
+        }
+
+        return $query
+            ->leftJoin('v_total_poin_pengguna as vtp', 'vtp.id_pengguna', '=', 'pengguna.id_pengguna')
+            ->selectRaw('COALESCE(vtp.total_poin, 0) as total_poin');
+    }
+
+    public function getTotalPoinAttribute(): int
+    {
+        if (array_key_exists('total_poin', $this->attributes)) {
+            return (int) $this->attributes['total_poin'];
+        }
+
+        if (empty($this->id_pengguna)) {
+            return 0;
+        }
+
+        try {
+            return (int) (DB::table('v_total_poin_pengguna')
+                ->where('id_pengguna', $this->id_pengguna)
+                ->value('total_poin') ?? 0);
+        } catch (\Throwable) {
+            return 0;
+        }
+    }
+
     public function qrPayload(): string
     {
         return QrToken::payload($this->pastikanQrToken());
     }
 
-    /** Generate QR Code dalam bentuk string SVG murni */
     public function qrSvg(int $size = 200): string
     {
         $renderer = new \BaconQrCode\Renderer\ImageRenderer(
@@ -172,7 +210,7 @@ class User extends Authenticatable
 
         $cleanPath = preg_replace('#^storage/#', '', ltrim($this->foto_profil, '/'));
 
-        if (\Illuminate\Support\Facades\Storage::disk('public')->exists($cleanPath) || file_exists(storage_path('app/public/' . $cleanPath))) {
+        if (Storage::disk('public')->exists($cleanPath) || file_exists(storage_path('app/public/' . $cleanPath))) {
             return asset('storage/' . $cleanPath);
         }
 
@@ -182,128 +220,121 @@ class User extends Authenticatable
     public function pastikanQrToken(): string
     {
         try {
-            if (empty($this->qr_token)) {
-                $this->forceFill(['qr_token' => QrToken::baru(), 'qr_dibuat_pada' => Carbon::now()])->save();
+            if (empty($this->token_qr)) {
+                $this->forceFill([
+                    'token_qr' => QrToken::baru(),
+                    'waktu_buat_qr' => Carbon::now(),
+                ])->save();
             }
-            return (string) $this->qr_token;
+
+            return (string) $this->token_qr;
         } catch (\Throwable $e) {
-            // Fallback jika skema database pengujian tidak memiliki kolom qr_token
-            return $this->attributes['qr_token'] ?? (string) \Illuminate\Support\Str::uuid();
+            return $this->attributes['token_qr'] ?? (string) Str::uuid();
         }
     }
 
-    /** Cabut token lama dan buat yang baru. Token lama langsung tidak dikenali. */
     public function regenerasiQr(): void
     {
-        $this->forceFill(['qr_token' => QrToken::baru(), 'qr_dibuat_pada' => Carbon::now()])->save();
+        $this->forceFill([
+            'token_qr' => QrToken::baru(),
+            'waktu_buat_qr' => Carbon::now(),
+        ])->save();
     }
 
-    public function kelasDiampu(): \Illuminate\Database\Eloquent\Relations\BelongsToMany
+    public function kelasDiampu(): BelongsToMany
     {
-        return $this->belongsToMany(Kelas::class, 'kelas_guru', 'id_guru', 'id_kelas', 'id_user', 'id_kelas');
+        return $this->belongsToMany(Kelas::class, 'kelas_guru', 'id_guru', 'kode_kelas', 'id_pengguna', 'kode_kelas')
+            ->withTimestamps();
     }
 
     public function kelasDiikuti(): Builder
     {
-        $hasTingkat = Schema::hasColumn('user', 'id_tingkat_kelas')
-            && Schema::hasColumn('kelas', 'id_tingkat_kelas');
-        $query = Kelas::query()->where(function (Builder $kelas) use ($hasTingkat) {
-            if ($hasTingkat && $this->id_tingkat_kelas) {
-                $kelas->where('id_tingkat_kelas', $this->id_tingkat_kelas);
+        return Kelas::query()->where(function (Builder $kelas) {
+            if ($this->kode_tingkat_kelas) {
+                $kelas->where('kode_tingkat_kelas', $this->kode_tingkat_kelas);
             } else {
                 $kelas->whereRaw('1 = 0');
             }
 
             if (Schema::hasTable('kelas_siswa')) {
                 $rosterLama = DB::table('kelas_siswa')
-                    ->select('id_kelas')
-                    ->where('id_siswa', $this->id_user);
+                    ->select('kode_kelas')
+                    ->where('id_siswa', $this->id_pengguna)
+                    ->whereIn('kode_kelas', Kelas::whereNull('kode_tingkat_kelas')->select('kode_kelas'));
 
-                if ($hasTingkat) {
-                    $rosterLama->whereIn('id_kelas', Kelas::whereNull('id_tingkat_kelas')->select('id_kelas'));
-                }
-
-                $kelas->orWhereIn('id_kelas', $rosterLama);
+                $kelas->orWhereIn('kode_kelas', $rosterLama);
             }
         });
-
-        return $query;
     }
 
     public function jenjang(): BelongsTo
     {
-        // Hubungkan ke Model Jenjang, bukan User
-        return $this->belongsTo(Jenjang::class, 'id_jenjang');
+        return $this->belongsTo(MasterReferensi::class, 'kode_jenjang', 'kode_referensi');
     }
 
     public function tingkatKelas(): BelongsTo
     {
-        return $this->belongsTo(TingkatKelas::class, 'id_tingkat_kelas', 'id_tingkat');
+        return $this->belongsTo(TingkatKelas::class, 'kode_tingkat_kelas', 'kode_tingkat_kelas');
     }
 
     public function tipeUser(): BelongsTo
     {
-        // Hubungkan ke Model TipeUser (atau nama model tipe user kamu), bukan User
-        return $this->belongsTo(TipeUser::class, 'id_tipeuser');
+        return $this->belongsTo(MasterReferensi::class, 'kode_tipe_pengguna', 'kode_referensi');
     }
 
-    public function pencapaianUsers(): \Illuminate\Database\Eloquent\Relations\HasMany
+    public function pencapaianUsers(): HasMany
     {
-        return $this->hasMany(PencapaianUser::class, 'id_user', 'id_user');
+        return $this->hasMany(PencapaianUser::class, 'id_pengguna', 'id_pengguna');
     }
 
-    /**
-     * Siswa yang dapat dipantau oleh akun orang tua ini.
-     */
-    public function siswaList(): \Illuminate\Database\Eloquent\Relations\HasMany
+    public function siswaList(): HasMany
     {
-        return $this->hasMany(OrangtuaSiswa::class, 'id_orangtua', 'id_user');
+        return $this->hasMany(OrangtuaSiswa::class, 'id_orangtua', 'id_pengguna');
     }
 
-    /**
-     * Orang tua yang terhubung ke siswa ini.
-     */
-    public function orangtuaList(): \Illuminate\Database\Eloquent\Relations\HasMany
+    public function orangtuaList(): HasMany
     {
-        return $this->hasMany(OrangtuaSiswa::class, 'id_siswa', 'id_user');
+        return $this->hasMany(OrangtuaSiswa::class, 'id_siswa', 'id_pengguna');
     }
 
-    /**
-     * Profil guru terkait jika akun ini bertipe guru (id_tipeuser = 2).
-     */
-    public function guru(): \Illuminate\Database\Eloquent\Relations\HasOne
+    public function modulsDibuat(): HasMany
     {
-        return $this->hasOne(Guru::class, 'nik', 'nisn');
+        return $this->hasMany(Modul::class, 'id_pembuat', 'id_pengguna');
     }
 
-    /**
-     * Daftar modul yang dibuat oleh user/guru ini.
-     */
-    public function modulsDibuat(): \Illuminate\Database\Eloquent\Relations\HasMany
+    public function moduls(): HasMany
     {
-        return $this->hasMany(Modul::class, 'id_pembuat', 'id_user');
+        return $this->modulsDibuat();
     }
 
-    /**
-     * Daftar quiz yang dibuat oleh user/guru ini.
-     */
-    public function quizzesDibuat(): \Illuminate\Database\Eloquent\Relations\HasMany
+    public function quizzesDibuat(): HasMany
     {
-        return $this->hasMany(Quiz::class, 'id_pembuat', 'id_user');
+        return $this->hasMany(Quiz::class, 'id_pembuat', 'id_pengguna');
     }
 
-    /**
-     * Informasi status rank (tier penghargaan) dan progres EXP siswa berdasarkan total_poin.
-     */
+    public function quizzes(): HasMany
+    {
+        return $this->quizzesDibuat();
+    }
+
+    public function progresModul(): HasMany
+    {
+        return $this->hasMany(ProgresModulSiswa::class, 'id_siswa', 'id_pengguna');
+    }
+
     public function getRankTierInfo(bool $forceRefresh = false): array
     {
         if (!$forceRefresh && $this->memoizedRankTier !== null) {
             return $this->memoizedRankTier;
         }
 
-        $points = (int) ($this->total_poin ?? 0);
+        if ($forceRefresh) {
+            unset($this->attributes['total_poin']);
+        }
 
-        if (!Schema::hasTable('achievements')) {
+        $points = $this->total_poin;
+
+        if (!Schema::hasTable('penghargaan')) {
             return $this->memoizedRankTier = [
                 'current_rank' => 'Pemula',
                 'current_badge_url' => null,
@@ -318,8 +349,8 @@ class User extends Authenticatable
             ];
         }
 
-        $tiers = Achievement::where('is_active', true)
-            ->orderBy('minimal_poin_achivement', 'asc')
+        $tiers = Achievement::where('status_aktif', true)
+            ->orderBy('minimal_poin_penghargaan', 'asc')
             ->get();
 
         if ($tiers->isEmpty()) {
@@ -337,18 +368,17 @@ class User extends Authenticatable
             ];
         }
 
-        $unlocked = $tiers->filter(fn ($t) => (int) $t->minimal_poin_achivement <= $points);
-        $locked = $tiers->filter(fn ($t) => (int) $t->minimal_poin_achivement > $points);
+        $unlocked = $tiers->filter(fn ($t) => (int) $t->minimal_poin_penghargaan <= $points);
+        $locked = $tiers->filter(fn ($t) => (int) $t->minimal_poin_penghargaan > $points);
 
         $currentTier = $unlocked->last();
         $nextTier = $locked->first();
 
-        $currentMinPoints = $currentTier ? (int) $currentTier->minimal_poin_achivement : 0;
-        $currentRankName = $currentTier ? $currentTier->nama_achivement : 'Pemula';
+        $currentMinPoints = $currentTier ? (int) $currentTier->minimal_poin_penghargaan : 0;
+        $currentRankName = $currentTier ? $currentTier->nama_penghargaan : 'Pemula';
         $currentBadgeUrl = $currentTier ? $currentTier->gambar_url : null;
 
         if (!$nextTier) {
-            // Siswa sudah mencapai tingkat penghargaan tertinggi
             return $this->memoizedRankTier = [
                 'current_rank' => $currentRankName,
                 'current_badge_url' => $currentBadgeUrl,
@@ -363,7 +393,7 @@ class User extends Authenticatable
             ];
         }
 
-        $nextPoints = (int) $nextTier->minimal_poin_achivement;
+        $nextPoints = (int) $nextTier->minimal_poin_penghargaan;
         $pointsNeeded = max(0, $nextPoints - $points);
         $span = max(1, $nextPoints - $currentMinPoints);
         $earnedInBracket = max(0, $points - $currentMinPoints);
@@ -373,7 +403,7 @@ class User extends Authenticatable
         return $this->memoizedRankTier = [
             'current_rank' => $currentRankName,
             'current_badge_url' => $currentBadgeUrl,
-            'next_rank' => $nextTier->nama_achivement,
+            'next_rank' => $nextTier->nama_penghargaan,
             'next_badge_url' => $nextTier->gambar_url,
             'current_points' => $points,
             'next_points' => $nextPoints,
@@ -384,9 +414,6 @@ class User extends Authenticatable
         ];
     }
 
-    /**
-     * Accessor: $user->rank_tier
-     */
     public function getRankTierAttribute(): array
     {
         return $this->getRankTierInfo();
@@ -396,10 +423,5 @@ class User extends Authenticatable
     {
         $this->memoizedRankTier = null;
         return $this->getRankTierInfo(true);
-    }
-
-    public function progresModul()
-    {
-        return $this->hasMany(ProgresModulSiswa::class, 'id_user', 'id_user');
     }
 }

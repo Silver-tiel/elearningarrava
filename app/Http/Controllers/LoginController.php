@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\MasterReferensi;
 use App\Models\User;
 use App\Services\RegistrationOtp;
 use Illuminate\Http\Request;
@@ -38,8 +39,9 @@ class LoginController extends Controller
             return $this->loginError($request, 'Email atau password salah.', 422);
         }
 
+        /** @var User $user */
         $user = $guard->getLastAttempted();
-        if ((int) $user->id_tipeuser === 3 && $user->status_akun === 'Nonaktif') {
+        if ($user->isSiswa() && $user->status_akun === 'Nonaktif') {
             return $this->loginError($request, 'Akun Anda dinonaktifkan. Silakan hubungi administrator.', 403);
         }
 
@@ -186,7 +188,7 @@ class LoginController extends Controller
         $user = User::find($pending['user_id']);
         if (!$user || $user->email !== $pending['email']
             || !hash_equals($pending['password_fingerprint'], hash('sha256', $user->getAuthPassword()))
-            || ((int) $user->id_tipeuser === 3 && $user->status_akun === 'Nonaktif')) {
+            || ($user->isSiswa() && $user->status_akun === 'Nonaktif')) {
             return null;
         }
 
@@ -202,9 +204,9 @@ class LoginController extends Controller
 
     private function dashboard(User $user): string
     {
-        return match ((int) $user->id_tipeuser) {
-            1, 2 => '/admin',
-            4 => '/orangtua/dashboard',
+        return match ($user->kode_tipe_pengguna) {
+            MasterReferensi::PERAN_ADMIN, MasterReferensi::PERAN_GURU => '/admin',
+            MasterReferensi::PERAN_ORTU => '/orangtua/dashboard',
             default => '/siswa/dashboard',
         };
     }

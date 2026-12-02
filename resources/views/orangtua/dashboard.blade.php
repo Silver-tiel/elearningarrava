@@ -56,15 +56,15 @@
 
         <div id="tourOtStudentCard" class="flex items-center gap-3 rounded-2xl sm:rounded-3xl border-2 border-[#DCEFFF] bg-white p-3.5 shadow-[0_3px_0_#B2E7FC]">
             <div class="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-[#DDF3FF] font-black text-[#007FBE] border border-[#B2E7FC]">
-                {{ strtoupper(substr($siswa->nama, 0, 1)) }}
+                {{ strtoupper(substr($siswa->nama_pengguna, 0, 1)) }}
             </div>
 
             <div class="min-w-0 flex-1">
                 <p class="truncate text-xs sm:text-sm font-black text-[#082765]">
-                    {{ $siswa->nama }}
+                    {{ $siswa->nama_pengguna }}
                 </p>
                 <p class="text-[11px] font-bold text-[#72839E]">
-                    {{ $siswa->jenjang->nama_jenjang ?? $siswa->jenjang->nama_tipe ?? 'Jenjang belum tersedia' }}
+                    {{ $siswa->jenjang->nama_referensi ?? 'Jenjang belum tersedia' }}
                 </p>
             </div>
 
@@ -76,9 +76,9 @@
                     aria-label="Pilih siswa"
                     class="rounded-xl border-2 border-[#DCEFFF] bg-white px-3 py-1.5 text-xs font-bold text-[#082765] focus:border-[#007FBE] focus:outline-none">
                     @foreach($siswaList as $s)
-                    <option value="{{ $s->id_user }}"
-                        {{ (int) $s->id_user === (int) $siswa->id_user ? 'selected' : '' }}>
-                        {{ $s->nama }}
+                    <option value="{{ $s->id_pengguna }}"
+                        {{ (string) $s->id_pengguna === (string) $siswa->id_pengguna ? 'selected' : '' }}>
+                        {{ $s->nama_pengguna }}
                     </option>
                     @endforeach
                 </select>

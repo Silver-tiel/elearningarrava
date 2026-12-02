@@ -2,76 +2,46 @@
 
 namespace Tests\Feature;
 
+use App\Models\MasterReferensi;
+use App\Models\Quiz;
 use App\Models\Soal;
-use Illuminate\Database\Schema\Blueprint;
-use Illuminate\Support\Facades\DB;
+use Database\Seeders\MasterDataSeeder;
+use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
-use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
 class SoalUploadTest extends TestCase
 {
+    use RefreshDatabase;
+
+    private Quiz $quiz;
+
     protected function setUp(): void
     {
         parent::setUp();
+        $this->seed(MasterDataSeeder::class);
 
-        Schema::create('jenjang', function (Blueprint $table) {
-            $table->increments('id_jenjang');
-            $table->string('nama_jenjang');
-        });
-
-        Schema::create('jenis_soal', function (Blueprint $table) {
-            $table->increments('id_jenis_soal');
-            $table->string('nama_jenis');
-        });
-
-        Schema::create('quiz', function (Blueprint $table) {
-            $table->increments('id_quiz');
-            $table->string('kode_quiz')->nullable();
-            $table->string('judul_quiz');
-            $table->unsignedInteger('id_jenjang')->nullable();
-            $table->unsignedInteger('id_mapel')->nullable();
-        });
-
-        Schema::create('soal', function (Blueprint $table) {
-            $table->increments('id_soal');
-            $table->string('kode_soal')->nullable();
-            $table->unsignedInteger('id_quiz');
-            $table->unsignedInteger('id_mapel')->nullable();
-            $table->unsignedInteger('parent_soal_id')->nullable();
-            $table->unsignedInteger('id_jenjang')->nullable();
-            $table->unsignedInteger('id_jenis_soal')->nullable();
-            $table->text('pertanyaan');
-            $table->text('jawaban_benar');
-            $table->string('foto_soal')->nullable();
-            $table->integer('poin')->default(10);
-            $table->unsignedSmallInteger('durasi_detik')->default(20);
-            $table->timestamps();
-        });
-
-        Schema::create('pilihan_soal', function (Blueprint $table) {
-            $table->increments('id_pilihan');
-            $table->unsignedInteger('id_soal');
-            $table->string('label');
-            $table->text('teks_pilihan');
-            $table->boolean('is_correct')->default(false);
-            $table->timestamps();
-        });
-
-        DB::table('jenjang')->insert(['id_jenjang' => 1, 'nama_jenjang' => 'SMA']);
-        DB::table('jenis_soal')->insert(['id_jenis_soal' => 1, 'nama_jenis' => 'Pilihan Ganda']);
-        DB::table('quiz')->insert(['id_quiz' => 1, 'judul_quiz' => 'Quiz test', 'id_jenjang' => 1]);
+        $this->quiz = Quiz::create([
+            'kode_kuis' => 'KUIS-UPLOAD-01',
+            'judul_kuis' => 'Quiz test',
+            'kode_jenjang' => MasterReferensi::JENJANG_SMA,
+            'kode_tipe_kuis' => MasterReferensi::KUIS_HARIAN,
+            'kode_tingkat_kuis' => MasterReferensi::TINGKAT_MUDAH,
+            'status_kuis' => 'Tersedia',
+        ]);
     }
 
     public function test_valid_photo_is_saved_for_new_soal(): void
     {
+        Storage::fake('public');
         $this->withoutMiddleware();
 
         $response = $this->post('/admin/soal/store', [
-            'id_quiz' => 1,
-            'id_jenjang' => 1,
-            'id_jenis_soal' => 1,
-            'pertanyaan' => 'Apa itu Laravel?',
+            'kode_kuis' => $this->quiz->kode_kuis,
+            'kode_jenjang' => MasterReferensi::JENJANG_SMA,
+            'kode_jenis_soal' => MasterReferensi::SOAL_PG,
+            'teks_pertanyaan' => 'Apa itu Laravel?',
             'jawaban_benar' => 'Framework PHP',
             'correct_choice' => 'A',
             'pilihan' => [
@@ -83,10 +53,10 @@ class SoalUploadTest extends TestCase
 
         $response->assertSessionHas('success');
         $this->assertDatabaseHas('soal', [
-            'id_quiz' => 1,
-            'id_jenjang' => 1,
-            'id_jenis_soal' => 1,
-            'pertanyaan' => 'Apa itu Laravel?',
+            'kode_kuis' => $this->quiz->kode_kuis,
+            'kode_jenjang' => MasterReferensi::JENJANG_SMA,
+            'kode_jenis_soal' => MasterReferensi::SOAL_PG,
+            'teks_pertanyaan' => 'Apa itu Laravel?',
         ]);
 
         $soal = Soal::first();
@@ -98,10 +68,10 @@ class SoalUploadTest extends TestCase
         $this->withoutMiddleware();
 
         $response = $this->from('/admin/soal/create')->post('/admin/soal/store', [
-            'id_quiz' => 1,
-            'id_jenjang' => 1,
-            'id_jenis_soal' => 1,
-            'pertanyaan' => 'Apa itu Laravel?',
+            'kode_kuis' => $this->quiz->kode_kuis,
+            'kode_jenjang' => MasterReferensi::JENJANG_SMA,
+            'kode_jenis_soal' => MasterReferensi::SOAL_PG,
+            'teks_pertanyaan' => 'Apa itu Laravel?',
             'jawaban_benar' => 'Framework PHP',
             'correct_choice' => 'A',
             'pilihan' => [
@@ -117,25 +87,25 @@ class SoalUploadTest extends TestCase
     public function test_cannot_reupload_identical_photo_on_same_soal(): void
     {
         $this->withoutMiddleware();
-        \Illuminate\Support\Facades\Storage::fake('public');
+        Storage::fake('public');
 
         $image = UploadedFile::fake()->image('soal1.jpg', 300, 300);
         $path = $image->store('soal/foto', 'public');
 
         $soal = Soal::create([
-            'id_quiz' => 1,
-            'id_jenjang' => 1,
-            'id_jenis_soal' => 1,
-            'pertanyaan' => 'Soal dengan foto',
+            'kode_kuis' => $this->quiz->kode_kuis,
+            'kode_jenjang' => MasterReferensi::JENJANG_SMA,
+            'kode_jenis_soal' => MasterReferensi::SOAL_PG,
+            'teks_pertanyaan' => 'Soal dengan foto',
             'jawaban_benar' => 'A',
             'foto_soal' => $path,
         ]);
 
-        $response = $this->from("/admin/soal/{$soal->id_soal}/edit")->put("/admin/soal/{$soal->id_soal}", [
-            'id_quiz' => 1,
-            'id_jenjang' => 1,
-            'id_jenis_soal' => 1,
-            'pertanyaan' => 'Soal dengan foto diupdate',
+        $response = $this->from("/admin/soal/{$soal->kode_soal}/edit")->put("/admin/soal/{$soal->kode_soal}", [
+            'kode_kuis' => $this->quiz->kode_kuis,
+            'kode_jenjang' => MasterReferensi::JENJANG_SMA,
+            'kode_jenis_soal' => MasterReferensi::SOAL_PG,
+            'teks_pertanyaan' => 'Soal dengan foto diupdate',
             'jawaban_benar' => 'A',
             'correct_choice' => 'A',
             'pilihan' => [
@@ -151,16 +121,16 @@ class SoalUploadTest extends TestCase
     public function test_different_soals_in_same_quiz_can_use_identical_photo(): void
     {
         $this->withoutMiddleware();
-        \Illuminate\Support\Facades\Storage::fake('public');
+        Storage::fake('public');
 
         $image = UploadedFile::fake()->image('peta.jpg', 300, 300);
 
         // Soal pertama
         $this->post('/admin/soal/store', [
-            'id_quiz' => 1,
-            'id_jenjang' => 1,
-            'id_jenis_soal' => 1,
-            'pertanyaan' => 'Pertanyaan 1 tentang peta',
+            'kode_kuis' => $this->quiz->kode_kuis,
+            'kode_jenjang' => MasterReferensi::JENJANG_SMA,
+            'kode_jenis_soal' => MasterReferensi::SOAL_PG,
+            'teks_pertanyaan' => 'Pertanyaan 1 tentang peta',
             'jawaban_benar' => 'A',
             'correct_choice' => 'A',
             'pilihan' => [
@@ -172,10 +142,10 @@ class SoalUploadTest extends TestCase
 
         // Soal kedua dalam kuis yang sama dengan foto yang sama
         $this->post('/admin/soal/store', [
-            'id_quiz' => 1,
-            'id_jenjang' => 1,
-            'id_jenis_soal' => 1,
-            'pertanyaan' => 'Pertanyaan 2 tentang peta yang sama',
+            'kode_kuis' => $this->quiz->kode_kuis,
+            'kode_jenjang' => MasterReferensi::JENJANG_SMA,
+            'kode_jenis_soal' => MasterReferensi::SOAL_PG,
+            'teks_pertanyaan' => 'Pertanyaan 2 tentang peta yang sama',
             'jawaban_benar' => 'B',
             'correct_choice' => 'B',
             'pilihan' => [
@@ -185,7 +155,7 @@ class SoalUploadTest extends TestCase
             'foto_soal' => $image,
         ])->assertSessionHas('success');
 
-        $this->assertSame(2, Soal::where('id_quiz', 1)->count());
+        $this->assertSame(2, Soal::where('kode_kuis', $this->quiz->kode_kuis)->count());
     }
 
     public function test_duplicate_question_text_in_same_quiz_is_rejected(): void
@@ -193,18 +163,18 @@ class SoalUploadTest extends TestCase
         $this->withoutMiddleware();
 
         Soal::create([
-            'id_quiz' => 1,
-            'id_jenjang' => 1,
-            'id_jenis_soal' => 1,
-            'pertanyaan' => 'Pertanyaan unik pertama',
+            'kode_kuis' => $this->quiz->kode_kuis,
+            'kode_jenjang' => MasterReferensi::JENJANG_SMA,
+            'kode_jenis_soal' => MasterReferensi::SOAL_PG,
+            'teks_pertanyaan' => 'Pertanyaan unik pertama',
             'jawaban_benar' => 'A',
         ]);
 
         $response = $this->from('/admin/soal/create')->post('/admin/soal/store', [
-            'id_quiz' => 1,
-            'id_jenjang' => 1,
-            'id_jenis_soal' => 1,
-            'pertanyaan' => 'Pertanyaan unik pertama',
+            'kode_kuis' => $this->quiz->kode_kuis,
+            'kode_jenjang' => MasterReferensi::JENJANG_SMA,
+            'kode_jenis_soal' => MasterReferensi::SOAL_PG,
+            'teks_pertanyaan' => 'Pertanyaan unik pertama',
             'jawaban_benar' => 'A',
             'correct_choice' => 'A',
             'pilihan' => [
@@ -213,6 +183,6 @@ class SoalUploadTest extends TestCase
             ],
         ]);
 
-        $response->assertSessionHasErrors(['pertanyaan']);
+        $response->assertSessionHasErrors(['teks_pertanyaan']);
     }
 }

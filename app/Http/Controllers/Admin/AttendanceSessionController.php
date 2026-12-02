@@ -4,12 +4,12 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\StoreAttendanceSessionRequest;
-use App\Models\AttendanceSession;
+use App\Models\Presensi;
+use App\Models\SesiPresensi;
 use App\Services\AttendanceService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 
-/** Admin: membuat sesi absensi mentor, menampilkan QR, melihat rekap, menutup sesi. */
 class AttendanceSessionController extends Controller
 {
     public function __construct(private readonly AttendanceService $service)
@@ -18,16 +18,17 @@ class AttendanceSessionController extends Controller
 
     public function index()
     {
-        Gate::authorize('viewAny', AttendanceSession::class);
+        Gate::authorize('viewAny', SesiPresensi::class);
 
         $this->service->markExpired();
 
-        $sessions = AttendanceSession::query()
+        $sessions = SesiPresensi::mentorSessions()
             ->withCount([
-                'records as hadir_count' => fn ($q) => $q->where('status', 'hadir'),
-                'records as terlambat_count' => fn ($q) => $q->where('status', 'terlambat'),
+                'presensi as hadir_count' => fn ($q) => $q->where('status_kehadiran', Presensi::STATUS_HADIR),
+                'presensi as terlambat_count' => fn ($q) => $q->where('status_kehadiran', Presensi::STATUS_TERLAMBAT),
             ])
-            ->orderByDesc('starts_at')
+            ->orderByDesc('tanggal_sesi')
+            ->orderByDesc('waktu_mulai')
             ->paginate(15);
 
         return view('admin.attendance.index', compact('sessions'));
@@ -35,7 +36,7 @@ class AttendanceSessionController extends Controller
 
     public function create()
     {
-        Gate::authorize('create', AttendanceSession::class);
+        Gate::authorize('create', SesiPresensi::class);
 
         return view('admin.attendance.create', [
             'defaultMulai' => now()->format('Y-m-d\TH:i'),
@@ -52,7 +53,7 @@ class AttendanceSessionController extends Controller
             ->with('success', 'Sesi absensi berhasil dibuat. Tampilkan QR ini kepada mentor/guru.');
     }
 
-    public function qr(AttendanceSession $attendanceSession)
+    public function qr(SesiPresensi $attendanceSession)
     {
         Gate::authorize('view', $attendanceSession);
 
@@ -64,7 +65,7 @@ class AttendanceSessionController extends Controller
             ->header('Cache-Control', 'no-store, private');
     }
 
-    public function report(AttendanceSession $attendanceSession)
+    public function report(SesiPresensi $attendanceSession)
     {
         Gate::authorize('report', $attendanceSession);
 
@@ -77,16 +78,17 @@ class AttendanceSessionController extends Controller
         ));
     }
 
-    public function export(AttendanceSession $attendanceSession)
+    public function export(SesiPresensi $attendanceSession)
     {
         Gate::authorize('report', $attendanceSession);
 
         $baris = $this->service->csvRows($attendanceSession);
-        $nama = 'absensi-mentor-' . $attendanceSession->id . '-' . $attendanceSession->starts_at->format('Ymd') . '.csv';
+        $tgl = $attendanceSession->tanggal_sesi?->format('Ymd') ?? date('Ymd');
+        $nama = 'absensi-mentor-' . $attendanceSession->kode_sesi . '-' . $tgl . '.csv';
 
         return response()->streamDownload(function () use ($baris) {
             $out = fopen('php://output', 'w');
-            fwrite($out, "\xEF\xBB\xBF"); // BOM agar Excel membaca UTF-8
+            fwrite($out, "\xEF\xBB\xBF");
             foreach ($baris as $b) {
                 fputcsv($out, $b);
             }
@@ -94,7 +96,7 @@ class AttendanceSessionController extends Controller
         }, $nama, ['Content-Type' => 'text/csv; charset=UTF-8']);
     }
 
-    public function close(Request $request, AttendanceSession $attendanceSession)
+    public function close(Request $request, SesiPresensi $attendanceSession)
     {
         Gate::authorize('close', $attendanceSession);
 
@@ -102,6 +104,6 @@ class AttendanceSessionController extends Controller
 
         return redirect()
             ->route('admin.attendance.index')
-            ->with('success', 'Sesi absensi "' . $attendanceSession->title . '" telah ditutup.');
+            ->with('success', 'Sesi absensi "' . $attendanceSession->judul_sesi . '" telah ditutup.');
     }
 }

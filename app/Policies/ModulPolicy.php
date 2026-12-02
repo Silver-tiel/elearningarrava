@@ -29,9 +29,8 @@ class ModulPolicy
 
     private function milikGuru(User $user, Modul $modul): bool
     {
-        // Konten lama tanpa pemilik (id_pembuat null) hanya boleh diubah admin.
         return $user->isGuru()
             && $modul->id_pembuat !== null
-            && (int) $modul->id_pembuat === (int) $user->id_user;
+            && (string) $modul->id_pembuat === (string) $user->id_pengguna;
     }
 }

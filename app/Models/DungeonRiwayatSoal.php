@@ -2,34 +2,44 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\MemilikiCompositeKey;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class DungeonRiwayatSoal extends Model
 {
+    use MemilikiCompositeKey;
+
     protected $table = 'dungeon_riwayat_soal';
+    protected $primaryKey = 'id_pengguna';
+    public $timestamps = true;
 
     protected $fillable = [
-        'id_user',
-        'id_soal',
+        'id_pengguna',
+        'kode_soal',
         'ronde_terakhir',
-        'times_seen',
-        'times_correct',
+        'jumlah_dilihat',
+        'jumlah_benar',
     ];
 
     protected $casts = [
         'ronde_terakhir' => 'integer',
-        'times_seen' => 'integer',
-        'times_correct' => 'integer',
+        'jumlah_dilihat' => 'integer',
+        'jumlah_benar' => 'integer',
     ];
+
+    protected function compositeKeys(): array
+    {
+        return ['id_pengguna', 'kode_soal'];
+    }
 
     public function user(): BelongsTo
     {
-        return $this->belongsTo(User::class, 'id_user', 'id_user');
+        return $this->belongsTo(User::class, 'id_pengguna', 'id_pengguna');
     }
 
     public function soal(): BelongsTo
     {
-        return $this->belongsTo(Soal::class, 'id_soal', 'id_soal');
+        return $this->belongsTo(Soal::class, 'kode_soal', 'kode_soal');
     }
 }

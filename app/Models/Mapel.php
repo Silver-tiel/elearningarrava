@@ -2,73 +2,71 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
- * @property int $id_mapel
+ * @property string $kode_mapel
  * @property string $nama_mapel
- * @property int|null $id_jenjang
+ * @property string|null $kode_jenjang
+ * @property string|null $deskripsi_mapel
+ * @property string|null $ikon_mapel
  */
 class Mapel extends Model
 {
     protected $table = 'mapel';
-    protected $primaryKey = 'id_mapel';
+    protected $primaryKey = 'kode_mapel';
+    public $incrementing = false;
+    protected $keyType = 'string';
     public $timestamps = true;
 
     protected $fillable = [
+        'kode_mapel',
         'nama_mapel',
-        'id_jenjang',
-        'deskripsi',
-        'icon',
+        'kode_jenjang',
+        'deskripsi_mapel',
+        'ikon_mapel',
     ];
 
-    public function jenjang()
+    public function jenjang(): BelongsTo
     {
-        return $this->belongsTo(Jenjang::class, 'id_jenjang', 'id_jenjang');
+        return $this->belongsTo(MasterReferensi::class, 'kode_jenjang', 'kode_referensi');
     }
 
-    public function quiz()
+    public function quiz(): HasMany
     {
-        return $this->hasMany(Quiz::class, 'id_mapel', 'id_mapel');
+        return $this->hasMany(Quiz::class, 'kode_mapel', 'kode_mapel');
     }
 
-    public function modul()
+    public function modul(): HasMany
     {
-        return $this->hasMany(Modul::class, 'id_mapel', 'id_mapel');
+        return $this->hasMany(Modul::class, 'kode_mapel', 'kode_mapel');
     }
 
-    /**
-     * Scope untuk memfilter mapel berdasarkan jenjang:
-     * - SD (1) & SMP (2): Matematika, Bahasa Indonesia, Bahasa Inggris, IPA, IPS, dsb. (Kecualikan Fisika, Kimia, Biologi, Ekonomi, Geografi, Sosiologi)
-     * - SMA (3): Matematika, Bahasa Indonesia, Bahasa Inggris, Fisika, Kimia, Biologi, Ekonomi, Geografi, Sosiologi, dsb. (Kecualikan IPA umum)
-     */
-    public function scopeForJenjang($query, $jenjang)
+    public function scopeForJenjang(Builder $query, ?string $jenjang): Builder
     {
         if (empty($jenjang)) {
             return $query;
         }
 
-        $jenjangId = (int) $jenjang;
-
-        if ($jenjangId === 1 || $jenjangId === 2) {
-            // SD (1) atau SMP (2):
-            return $query->where(function ($q) use ($jenjangId) {
-                $q->where('id_jenjang', $jenjangId)
-                  ->orWhereNull('id_jenjang');
-            })->whereNotIn('id_mapel', [11, 12, 13]);
+        if (in_array($jenjang, [MasterReferensi::JENJANG_SD, MasterReferensi::JENJANG_SMP], true)) {
+            return $query->where(function (Builder $q) use ($jenjang) {
+                $q->where('kode_jenjang', $jenjang)
+                    ->orWhereNull('kode_jenjang');
+            })->whereNotIn('kode_mapel', ['FIS', 'KIM', 'BIO']);
         }
 
-        if ($jenjangId === 3) {
-            // SMA (3): Matematika, Bahasa Indonesia, Bahasa Inggris, Fisika, Kimia, Biologi
-            // Kecualikan IPA umum (dipecah jadi Fisika, Kimia, Biologi) dan IPS umum (khusus SD/SMP)
-            return $query->where(function ($q) {
-                $q->where('id_jenjang', 3)
-                  ->orWhere(function ($sub) {
-                      $sub->whereNull('id_jenjang')
-                          ->whereNotIn('id_mapel', [4, 5])
-                          ->where('nama_mapel', 'not like', '%Ilmu Pengetahuan Alam%')
-                          ->where('nama_mapel', 'not like', '%Ilmu Pengetahuan Sosial%');
-                  });
+        if ($jenjang === MasterReferensi::JENJANG_SMA) {
+            return $query->where(function (Builder $q) {
+                $q->where('kode_jenjang', MasterReferensi::JENJANG_SMA)
+                    ->orWhere(function (Builder $sub) {
+                        $sub->whereNull('kode_jenjang')
+                            ->whereNotIn('kode_mapel', ['IPA', 'IPS'])
+                            ->where('nama_mapel', 'not like', '%Ilmu Pengetahuan Alam%')
+                            ->where('nama_mapel', 'not like', '%Ilmu Pengetahuan Sosial%');
+                    });
             });
         }
 

@@ -620,19 +620,20 @@
     $userNotifLines = [];
 
     if ($currentUser) {
-        $userName = $currentUser->nama ?? 'Sobat Arrava';
+        $userName = $currentUser->nama_pengguna ?? 'Sobat Arrava';
 
-        if ($currentUser->id_tipeuser == 3) { // Siswa
-            $idJenjang = (int) ($currentUser->id_jenjang ?? 0);
-            $jenjangLabel = $currentUser->jenjang->nama_tipe ?? ($idJenjang == 1 ? 'SD' : ($idJenjang == 2 ? 'SMP' : ($idJenjang == 3 ? 'SMA' : '')));
+        if ($currentUser->isSiswa()) { // Siswa
+            $kodeJenjang = $currentUser->kode_jenjang ?? null;
+            $jenjangLabel = $currentUser->jenjang->nama_referensi ?? '';
             $kuisCount = 0;
 
-            if ($idJenjang > 0) {
+            if ($kodeJenjang) {
                 try {
                     $kuisCount = \App\Models\Quiz::published()
                         ->belumKadaluarsa()
-                        ->where('id_jenjang', $idJenjang)
-                        ->whereDoesntHave('hasil', fn($q) => $q->where('id_user', $currentUser->id_user))
+                        ->bukanDungeon()
+                        ->where('kode_jenjang', $kodeJenjang)
+                        ->whereDoesntHave('hasil', fn($q) => $q->where('id_pengguna', $currentUser->id_pengguna))
                         ->count();
                 } catch (\Exception $e) {}
             }
@@ -640,6 +641,7 @@
             $totalPoin = (int) ($currentUser->total_poin ?? 0);
 
             // Notifikasi Presensi Siswa (Hanya sesuai jenjang aktif siswa)
+            $presensiNotifs = [];
             try {
                 $presensiNotifs = \App\Services\NotifikasiPresensiService::untukSiswa($currentUser);
                 foreach ($presensiNotifs as $pn) {
@@ -657,10 +659,11 @@
                 $userNotifLines[] = "✨ Seluruh kuis aktif jenjang{$jenjangText} sudah kamu selesaikan. Pertahankan prestasimu!";
             }
             $userNotifLines[] = "🏆 Poin kamu saat ini: {$totalPoin} EXP. Semangat kumpulkan EXP untuk memuncaki Papan Peringkat!";
-        } elseif ($currentUser->id_tipeuser == 4) { // Orang Tua
+        } elseif ($currentUser->isOrangtua()) { // Orang Tua
             // Notifikasi Presensi untuk Orang Tua
+            $presensiNotifs = [];
             try {
-                $targetAnakId = request('siswa_id') ? (int) request('siswa_id') : null;
+                $targetAnakId = request('siswa_id') ? (string) request('siswa_id') : null;
                 $presensiNotifs = \App\Services\NotifikasiPresensiService::untukOrangtua($currentUser, $targetAnakId);
                 foreach ($presensiNotifs as $pn) {
                     $userNotifLines[] = "📢 {$pn['judul']}: {$pn['pesan']}";
@@ -783,7 +786,7 @@
       const RAW_PRESENSI_NOTIFS = @json($presensiNotifs ?? []);
       const IS_DASHBOARD = @json((bool) $isDashboard);
       const DASHBOARD_ROLE = @json($dashboardRole);
-      const USER_ID = @json($currentUser->id_user ?? 0);
+      const USER_ID = @json($currentUser->id_pengguna ?? 0);
       const USER_NAME = @json($userName ?? 'Sobat Arrava');
 
       const INFO = [
@@ -1570,7 +1573,7 @@
           if (typeof window.markAllNotifAsRead === 'function') {
             window.markAllNotifAsRead();
           } else {
-            const userId = '{{ $currentUser->id_user ?? 0 }}';
+            const userId = '{{ $currentUser->id_pengguna ?? 0 }}';
             const allNotifs = Array.isArray(RAW_PRESENSI_NOTIFS) ? RAW_PRESENSI_NOTIFS : [];
             const allIds = allNotifs.map(n => n.id);
             try {
@@ -1604,7 +1607,7 @@
       }
 
       function initNiereNotificationGreeting() {
-        const userId = '{{ $currentUser->id_user ?? 0 }}';
+        const userId = '{{ $currentUser->id_pengguna ?? 0 }}';
         const readIds = (() => {
           try { return JSON.parse(localStorage.getItem(`arrava_read_notif_${userId}`) || '[]'); }
           catch(e) { return []; }

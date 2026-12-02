@@ -8,13 +8,11 @@ use App\Models\DungeonPengaturan;
 use App\Models\DungeonRiwayatSoal;
 use App\Models\DungeonSesi;
 use App\Models\DungeonSesiSoal;
-use App\Models\Jenjang;
 use App\Models\Mapel;
+use App\Models\MasterReferensi;
 use App\Models\PilihanSoal;
 use App\Models\Quiz;
 use App\Models\Soal;
-use App\Models\TipeQuiz;
-use App\Models\TingkatQuiz;
 use App\Models\User;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -22,9 +20,6 @@ use Illuminate\Validation\ValidationException;
 
 class DungeonService
 {
-    /**
-     * Normalisasi jawaban isian singkat (trim, huruf kecil, hapus tanda baca, dan spasi ganda).
-     */
     public static function normalisasiIsian(?string $teks): string
     {
         if ($teks === null) {
@@ -32,54 +27,50 @@ class DungeonService
         }
 
         $str = mb_strtolower(trim($teks));
-        // Hapus tanda baca umum
         $str = preg_replace('/[[:punct:]]/u', ' ', $str);
-        // Hapus spasi ganda berlebih
         $str = preg_replace('/\s+/', ' ', $str);
 
         return trim($str);
     }
 
-    /**
-     * Pastikan kuis bertipe Dungeon untuk kombinasi mapel & jenjang tersedia (idempotent).
-     */
-    public function ensureDungeonQuiz(int $idMapel, int $idJenjang): ?Quiz
+    public static function kunciAktifUntukUser(User $user): int
     {
-        $tipeDungeon = TipeQuiz::firstOrCreate(['nama_tipe' => 'Dungeon']);
-        $tingkatUmum = TingkatQuiz::first() ?? TingkatQuiz::create(['nama_tingkat' => 'Semua Tingkat']);
-        $admin = User::where('id_tipeuser', 1)->first();
-        $mapel = Mapel::find($idMapel);
-        $jenjang = Jenjang::find($idJenjang);
-        $namaJenjang = $jenjang ? ($jenjang->nama_tipe ?? $jenjang->nama_jenjang ?? "Jenjang {$idJenjang}") : "Jenjang {$idJenjang}";
-        $namaMapel = $mapel ? $mapel->nama_mapel : "Mapel {$idMapel}";
+        $hash = (int) sprintf('%u', crc32($user->id_pengguna));
+
+        return $hash > 0 ? $hash : 1;
+    }
+
+    public function ensureDungeonQuiz(string $kodeMapel, string $kodeJenjang): ?Quiz
+    {
+        $admin = User::where('kode_tipe_pengguna', MasterReferensi::PERAN_ADMIN)->first();
+        $mapel = Mapel::find($kodeMapel);
+        $jenjang = MasterReferensi::find($kodeJenjang);
+        $namaJenjang = $jenjang ? $jenjang->nama_referensi : $kodeJenjang;
+        $namaMapel = $mapel ? $mapel->nama_mapel : $kodeMapel;
 
         return Quiz::firstOrCreate(
             [
-                'id_mapel' => $idMapel,
-                'id_jenjang' => $idJenjang,
-                'id_tipequiz' => $tipeDungeon->id_tipequiz,
+                'kode_mapel' => $kodeMapel,
+                'kode_jenjang' => $kodeJenjang,
+                'kode_tipe_kuis' => MasterReferensi::KUIS_DUNGEON,
             ],
             [
-                'judul' => "Dungeon {$namaMapel} ({$namaJenjang})",
-                'deskripsi' => "Dungeon Soal tanpa batas untuk mata pelajaran {$namaMapel} jenjang {$namaJenjang}.",
-                'id_tingkatquiz' => $tingkatUmum->id_tingkatquiz,
-                'id_pembuat' => $admin ? $admin->id_user : null,
+                'judul_kuis' => "Dungeon {$namaMapel} ({$namaJenjang})",
+                'deskripsi_kuis' => "Dungeon Soal tanpa batas untuk mata pelajaran {$namaMapel} jenjang {$namaJenjang}.",
+                'kode_tingkat_kuis' => MasterReferensi::TINGKAT_MUDAH,
+                'id_pembuat' => $admin?->id_pengguna,
                 'durasi_total_menit' => 0,
-                'token' => null,
-                'proggressQuiz' => 'Tersedia',
+                'token_kuis' => null,
+                'status_kuis' => 'Tersedia',
             ]
         );
     }
 
-    /**
-     * Memeriksa apakah dungeon untuk mapel dan jenjang tertentu memenuhi syarat terbuka.
-     * Syarat default: minimal 30 soal aktif dan minimal 8 per tingkat (mudah, sedang, sulit).
-     */
-    public function cekStatusDungeon(int $idMapel, int $idJenjang): array
+    public function cekStatusDungeon(string $kodeMapel, string $kodeJenjang): array
     {
-        $dungeonQuiz = Quiz::where('id_mapel', $idMapel)
-            ->where('id_jenjang', $idJenjang)
-            ->whereHas('tipeQuiz', fn ($q) => $q->whereRaw("LOWER(COALESCE(nama_tipe, '')) = 'dungeon'"))
+        $dungeonQuiz = Quiz::where('kode_mapel', $kodeMapel)
+            ->where('kode_jenjang', $kodeJenjang)
+            ->where('kode_tipe_kuis', MasterReferensi::KUIS_DUNGEON)
             ->first();
 
         if (!$dungeonQuiz) {
@@ -94,9 +85,9 @@ class DungeonService
             ];
         }
 
-        $soalAktif = Soal::where('id_quiz', $dungeonQuiz->id_quiz)
-            ->where('aktif', true)
-            ->get(['id_soal', 'tingkat_soal']);
+        $soalAktif = Soal::where('kode_kuis', $dungeonQuiz->kode_kuis)
+            ->where('status_aktif', true)
+            ->get(['kode_soal', 'tingkat_soal']);
 
         $total = $soalAktif->count();
         $mudah = $soalAktif->where('tingkat_soal', 'mudah')->count();
@@ -123,30 +114,27 @@ class DungeonService
         ];
     }
 
-    /**
-     * Memulai sesi permainan Dungeon baru.
-     */
-    public function mulaiSesi(User $user, int $idMapel, bool $isUjiCoba = false, ?int $idJenjangOverride = null): array
+    public function mulaiSesi(User $user, string $kodeMapel, bool $isUjiCoba = false, ?string $kodeJenjangOverride = null): array
     {
-        $idJenjang = $idJenjangOverride ?? $user->id_jenjang ?? 1;
+        $kodeJenjang = $kodeJenjangOverride ?? $user->kode_jenjang ?? MasterReferensi::JENJANG_SD;
 
-        // Validasi dungeon terbuka
-        $statusDungeon = $this->cekStatusDungeon($idMapel, $idJenjang);
+        $statusDungeon = $this->cekStatusDungeon($kodeMapel, $kodeJenjang);
         if (!$statusDungeon['terbuka'] && !$isUjiCoba) {
             throw ValidationException::withMessages([
                 'dungeon' => $statusDungeon['alasan'] ?? 'Dungeon belum memenuhi syarat untuk dimainkan.',
             ]);
         }
 
-        return DB::transaction(function () use ($user, $idMapel, $idJenjang, $isUjiCoba, $statusDungeon) {
-            // Tutup sesi basi / menggantung pemain jika ada
+        return DB::transaction(function () use ($user, $kodeMapel, $kodeJenjang, $isUjiCoba) {
             $this->tutupSesiBasi($user);
 
-            // Periksa jika pemain masih punya sesi aktif yang valid
-            $sesiAktif = DungeonSesi::where('kunci_aktif', $user->id_user)->first();
+            $kunciAktif = self::kunciAktifUntukUser($user);
+            $sesiAktif = DungeonSesi::where('kunci_aktif', $kunciAktif)
+                ->where('id_pengguna', $user->id_pengguna)
+                ->first();
+
             if ($sesiAktif) {
-                // Jika mapelnya sama, kembalikan sesi berjalan
-                if ((int) $sesiAktif->id_mapel === (int) $idMapel) {
+                if ((string) $sesiAktif->kode_mapel === (string) $kodeMapel) {
                     $soalBerjalan = $this->ambilSoalAktif($sesiAktif);
                     if ($soalBerjalan) {
                         return [
@@ -156,40 +144,37 @@ class DungeonService
                         ];
                     }
                 }
-                // Jika mapel berbeda atau tidak ada soal aktif, tutup dulu
                 $this->tutupSesi($sesiAktif, 'keluar');
             }
 
-            // Hitung nomor ronde pemain
             $rondeKe = 1;
             if (!$isUjiCoba) {
-                $rondeKe = DungeonSesi::where('id_user', $user->id_user)
-                    ->where('id_mapel', $idMapel)
-                    ->where('is_uji_coba', false)
+                $rondeKe = DungeonSesi::where('id_pengguna', $user->id_pengguna)
+                    ->where('kode_mapel', $kodeMapel)
+                    ->where('status_uji_coba', false)
                     ->count() + 1;
             }
 
             $nyawaAwal = (int) DungeonPengaturan::getNilai('nyawa_awal', 3);
 
             $sesi = DungeonSesi::create([
-                'id_user' => $user->id_user,
-                'id_jenjang' => $idJenjang,
-                'id_mapel' => $idMapel,
+                'id_pengguna' => $user->id_pengguna,
+                'kode_jenjang' => $kodeJenjang,
+                'kode_mapel' => $kodeMapel,
                 'ronde_ke' => $rondeKe,
-                'mulai' => now(),
+                'waktu_mulai' => now(),
                 'jumlah_benar' => 0,
                 'jumlah_salah' => 0,
-                'nyawa' => $nyawaAwal,
+                'sisa_nyawa' => $nyawaAwal,
                 'lantai_tertinggi' => 1,
                 'skor_dungeon' => 0,
-                'multiplier_akhir' => 1.0,
+                'pengali_akhir' => 1.0,
                 'poin_profil_didapat' => 0,
                 'poin_sudah_diberikan' => false,
-                'kunci_aktif' => $user->id_user,
-                'is_uji_coba' => $isUjiCoba,
+                'kunci_aktif' => $kunciAktif,
+                'status_uji_coba' => $isUjiCoba,
             ]);
 
-            // Pilih soal pertama
             $soalPertama = $this->pilihSoalBerikutnya($sesi);
             if (!$soalPertama) {
                 $this->tutupSesi($sesi, 'tuntas');
@@ -210,27 +195,23 @@ class DungeonService
         });
     }
 
-    /**
-     * Memilih soal berikutnya berdasarkan undian tingkat dan bobot kemunculan repetisi ronde.
-     */
     public function pilihSoalBerikutnya(DungeonSesi $sesi): ?Soal
     {
-        $dungeonQuiz = Quiz::where('id_mapel', $sesi->id_mapel)
-            ->where('id_jenjang', $sesi->id_jenjang)
-            ->whereHas('tipeQuiz', fn ($q) => $q->whereRaw("LOWER(COALESCE(nama_tipe, '')) = 'dungeon'"))
+        $dungeonQuiz = Quiz::where('kode_mapel', $sesi->kode_mapel)
+            ->where('kode_jenjang', $sesi->kode_jenjang)
+            ->where('kode_tipe_kuis', MasterReferensi::KUIS_DUNGEON)
             ->first();
 
         if (!$dungeonQuiz) {
             return null;
         }
 
-        // Ambil ID soal yang sudah pernah tampil di sesi ini
-        $soalSudahTampil = DungeonSesiSoal::where('id_sesi', $sesi->id)->pluck('id_soal')->toArray();
+        $soalSudahTampil = DungeonSesiSoal::where('id_sesi_dungeon', $sesi->id_sesi_dungeon)
+            ->pluck('kode_soal')
+            ->toArray();
 
-        // 1. Tentukan target tingkat berdasarkan jumlah jawaban benar
         $targetTingkat = $this->tentukanTingkatTarget($sesi->jumlah_benar);
 
-        // 2. Kumpulkan kandidat soal
         $urutanTingkat = match ($targetTingkat) {
             'sulit' => ['sulit', 'sedang', 'mudah'],
             'sedang' => ['sedang', 'mudah', 'sulit'],
@@ -239,12 +220,12 @@ class DungeonService
 
         $kandidatList = collect();
         foreach ($urutanTingkat as $tingkat) {
-            $query = Soal::where('id_quiz', $dungeonQuiz->id_quiz)
-                ->where('aktif', true)
+            $query = Soal::where('kode_kuis', $dungeonQuiz->kode_kuis)
+                ->where('status_aktif', true)
                 ->where('tingkat_soal', $tingkat);
 
             if (!empty($soalSudahTampil)) {
-                $query->whereNotIn('id_soal', $soalSudahTampil);
+                $query->whereNotIn('kode_soal', $soalSudahTampil);
             }
 
             $list = $query->get();
@@ -254,25 +235,22 @@ class DungeonService
             }
         }
 
-        // Jika semua tingkat kosong (habis), berarti dungeon tuntas
         if ($kandidatList->isEmpty()) {
             return null;
         }
 
-        // 3. Hitung bobot repetisi ronde per soal
-        $riwayatUser = DungeonRiwayatSoal::where('id_user', $sesi->id_user)
-            ->whereIn('id_soal', $kandidatList->pluck('id_soal'))
+        $riwayatUser = DungeonRiwayatSoal::where('id_pengguna', $sesi->id_pengguna)
+            ->whereIn('kode_soal', $kandidatList->pluck('kode_soal'))
             ->get()
-            ->keyBy('id_soal');
+            ->keyBy('kode_soal');
 
         $rondeSekarang = (int) $sesi->ronde_ke;
         $weightedCandidates = [];
         $totalBobot = 0.0;
 
         foreach ($kandidatList as $soal) {
-            $riwayat = $riwayatUser->get($soal->id_soal);
+            $riwayat = $riwayatUser->get($soal->kode_soal);
             if (!$riwayat) {
-                // Belum pernah dilihat sama sekali
                 $bobot = 1.0;
             } else {
                 $selisih = $rondeSekarang - (int) $riwayat->ronde_terakhir;
@@ -294,7 +272,6 @@ class DungeonService
             $totalBobot += $bobot;
         }
 
-        // Undian berbobot (weighted random selection)
         $rand = (float) (mt_rand(1, 10000) / 10000.0) * $totalBobot;
         $runningSum = 0.0;
         foreach ($weightedCandidates as $item) {
@@ -307,38 +284,25 @@ class DungeonService
         return $weightedCandidates[array_key_last($weightedCandidates)]['soal'] ?? null;
     }
 
-    /**
-     * Tentukan tingkat target berdasarkan persentase jumlah jawaban benar.
-     */
     protected function tentukanTingkatTarget(int $jumlahBenar): string
     {
         $roll = mt_rand(1, 100);
 
         if ($jumlahBenar < 10) {
-            // 0–9 benar: 70% Mudah, 30% Sedang, 0% Sulit
             return $roll <= 70 ? 'mudah' : 'sedang';
         } elseif ($jumlahBenar < 20) {
-            // 10–19 benar: 30% Mudah, 50% Sedang, 20% Sulit
             if ($roll <= 30) return 'mudah';
             if ($roll <= 80) return 'sedang';
             return 'sulit';
         } elseif ($jumlahBenar < 30) {
-            // 20–29 benar: 10% Mudah, 50% Sedang, 40% Sulit
             if ($roll <= 10) return 'mudah';
             if ($roll <= 60) return 'sedang';
             return 'sulit';
-        } else {
-            // 30+ benar: 0% Mudah, 40% Sedang, 60% Sulit
-            return $roll <= 40 ? 'sedang' : 'sulit';
         }
+
+        return $roll <= 40 ? 'sedang' : 'sulit';
     }
 
-    /**
-     * Menyiapkan soal untuk dikirim ke pemain:
-     * - Mengacak urutan pilihan di server (menjaga Benar/Salah dan pilihan tetap_di_bawah).
-     * - Menyimpan batas waktu & riwayat tampil.
-     * - Tidak memuat kunci jawaban.
-     */
     public function siapkanSoalUntukPemain(DungeonSesi $sesi, Soal $soal): array
     {
         $soal->loadMissing(['pilihanSoal', 'jenisSoal']);
@@ -355,14 +319,11 @@ class DungeonService
         $waktuTampil = now();
         $batasWaktu = $waktuTampil->copy()->addSeconds($durasi);
 
-        // Pengacakan pilihan
-        $isBenarSalah = (int) $soal->id_jenis_soal === 3;
+        $isBenarSalah = $soal->kode_jenis_soal === MasterReferensi::SOAL_BS;
         $pilihanOriginal = $soal->pilihanSoal;
-        $urutanPilihanIds = [];
 
         if ($isBenarSalah) {
-            // Urutan Benar/Salah tetap: A Benar, B Salah
-            $sorted = $pilihanOriginal->sortBy('label')->values();
+            $sorted = $pilihanOriginal->sortBy('label_pilihan')->values();
             $urutanPilihanIds = $sorted->pluck('id_pilihan')->toArray();
         } else {
             $acak = $pilihanOriginal->where('tetap_di_bawah', false)->shuffle()->values();
@@ -371,25 +332,22 @@ class DungeonService
             $urutanPilihanIds = $merged->pluck('id_pilihan')->toArray();
         }
 
-        $urutanKe = DungeonSesiSoal::where('id_sesi', $sesi->id)->count() + 1;
+        $urutanKe = DungeonSesiSoal::where('id_sesi_dungeon', $sesi->id_sesi_dungeon)->count() + 1;
 
-        // Simpan sesi soal
-        $sesiSoal = DungeonSesiSoal::create([
-            'id_sesi' => $sesi->id,
-            'id_soal' => $soal->id_soal,
-            'urutan' => $urutanKe,
+        DungeonSesiSoal::create([
+            'id_sesi_dungeon' => $sesi->id_sesi_dungeon,
+            'kode_soal' => $soal->kode_soal,
+            'urutan_soal' => $urutanKe,
             'urutan_pilihan' => $urutanPilihanIds,
             'waktu_tampil' => $waktuTampil,
             'batas_waktu' => $batasWaktu,
         ]);
 
-        // Upsert dungeon_riwayat_soal (times_seen + 1, ronde_terakhir) saat soal ditampilkan
         DungeonRiwayatSoal::updateOrCreate(
-            ['id_user' => $sesi->id_user, 'id_soal' => $soal->id_soal],
+            ['id_pengguna' => $sesi->id_pengguna, 'kode_soal' => $soal->kode_soal],
             ['ronde_terakhir' => $sesi->ronde_ke]
-        )->increment('times_seen');
+        )->increment('jumlah_dilihat');
 
-        // Format pilihan tanpa kunci
         $pilihanMap = $pilihanOriginal->keyBy('id_pilihan');
         $pilihanPayload = [];
         $huruf = ['A', 'B', 'C', 'D', 'E'];
@@ -398,7 +356,7 @@ class DungeonService
             if ($pModel) {
                 $pilihanPayload[] = [
                     'id_pilihan' => $pModel->id_pilihan,
-                    'label' => $huruf[$pos] ?? chr(65 + $pos),
+                    'label_pilihan' => $huruf[$pos] ?? chr(65 + $pos),
                     'teks_pilihan' => $pModel->teks_pilihan,
                     'tetap_di_bawah' => (bool) $pModel->tetap_di_bawah,
                 ];
@@ -408,38 +366,35 @@ class DungeonService
         $multiplierSekarang = $this->hitungMultiplier((int) ($sesi->jumlah_benar ?? 0));
 
         return [
-            'id_sesi' => $sesi->id,
-            'id_soal' => $soal->id_soal,
-            'urutan' => $urutanKe,
-            'pertanyaan' => $soal->pertanyaan,
+            'id_sesi_dungeon' => $sesi->id_sesi_dungeon,
+            'kode_soal' => $soal->kode_soal,
+            'urutan_soal' => $urutanKe,
+            'teks_pertanyaan' => $soal->teks_pertanyaan,
             'foto_soal' => $soal->foto_soal ? asset('storage/' . $soal->foto_soal) : null,
-            'id_jenis_soal' => (int) $soal->id_jenis_soal,
+            'kode_jenis_soal' => $soal->kode_jenis_soal,
             'tingkat_soal' => $soal->tingkat_soal ?? 'mudah',
             'durasi_detik' => $durasi,
             'batas_waktu' => $batasWaktu->toIso8601String(),
             'pilihan' => $pilihanPayload,
             'multiplier' => $multiplierSekarang,
-            'nyawa' => $sesi->nyawa,
+            'sisa_nyawa' => $sesi->sisa_nyawa,
             'lantai' => $sesi->lantai_tertinggi,
             'skor_dungeon' => $sesi->skor_dungeon,
         ];
     }
 
-    /**
-     * Mengambil soal aktif yang sedang dihadapi pemain jika ada.
-     */
     public function ambilSoalAktif(DungeonSesi $sesi): ?array
     {
-        $sesiSoal = DungeonSesiSoal::where('id_sesi', $sesi->id)
-            ->whereNull('jawaban_user')
-            ->latest('id')
+        $sesiSoal = DungeonSesiSoal::where('id_sesi_dungeon', $sesi->id_sesi_dungeon)
+            ->whereNull('jawaban_pengguna')
+            ->orderByDesc('urutan_soal')
             ->first();
 
         if (!$sesiSoal) {
             return null;
         }
 
-        $soal = Soal::with(['pilihanSoal', 'jenisSoal'])->find($sesiSoal->id_soal);
+        $soal = Soal::with(['pilihanSoal', 'jenisSoal'])->find($sesiSoal->kode_soal);
         if (!$soal) {
             return null;
         }
@@ -454,7 +409,7 @@ class DungeonService
             if ($pModel) {
                 $pilihanPayload[] = [
                     'id_pilihan' => $pModel->id_pilihan,
-                    'label' => $huruf[$pos] ?? chr(65 + $pos),
+                    'label_pilihan' => $huruf[$pos] ?? chr(65 + $pos),
                     'teks_pilihan' => $pModel->teks_pilihan,
                     'tetap_di_bawah' => (bool) $pModel->tetap_di_bawah,
                 ];
@@ -464,32 +419,29 @@ class DungeonService
         $sisaWaktu = max(0, Carbon::now()->diffInSeconds(Carbon::parse($sesiSoal->batas_waktu), false));
 
         return [
-            'id_sesi' => $sesi->id,
-            'id_soal' => $soal->id_soal,
-            'urutan' => $sesiSoal->urutan,
-            'pertanyaan' => $soal->pertanyaan,
+            'id_sesi_dungeon' => $sesi->id_sesi_dungeon,
+            'kode_soal' => $soal->kode_soal,
+            'urutan_soal' => $sesiSoal->urutan_soal,
+            'teks_pertanyaan' => $soal->teks_pertanyaan,
             'foto_soal' => $soal->foto_soal ? asset('storage/' . $soal->foto_soal) : null,
-            'id_jenis_soal' => (int) $soal->id_jenis_soal,
+            'kode_jenis_soal' => $soal->kode_jenis_soal,
             'tingkat_soal' => $soal->tingkat_soal ?? 'mudah',
             'durasi_detik' => (int) $sisaWaktu,
             'batas_waktu' => Carbon::parse($sesiSoal->batas_waktu)->toIso8601String(),
             'pilihan' => $pilihanPayload,
             'multiplier' => $this->hitungMultiplier($sesi->jumlah_benar),
-            'nyawa' => $sesi->nyawa,
+            'sisa_nyawa' => $sesi->sisa_nyawa,
             'lantai' => $sesi->lantai_tertinggi,
             'skor_dungeon' => $sesi->skor_dungeon,
         ];
     }
 
-    /**
-     * Menerima dan mengevaluasi jawaban pemain untuk soal tertentu.
-     */
-    public function jawabSoal(DungeonSesi $sesi, int $idSoal, mixed $jawabanInput): array
+    public function jawabSoal(DungeonSesi $sesi, string $kodeSoal, mixed $jawabanInput): array
     {
-        return DB::transaction(function () use ($sesi, $idSoal, $jawabanInput) {
-            $sesi = DungeonSesi::where('id', $sesi->id)->lockForUpdate()->firstOrFail();
+        return DB::transaction(function () use ($sesi, $kodeSoal, $jawabanInput) {
+            $sesi = DungeonSesi::where('id_sesi_dungeon', $sesi->id_sesi_dungeon)->lockForUpdate()->firstOrFail();
 
-            if ($sesi->selesai !== null) {
+            if ($sesi->waktu_selesai !== null) {
                 return [
                     'status' => 'selesai',
                     'pesan' => 'Petualangan sudah berakhir.',
@@ -498,12 +450,12 @@ class DungeonService
                 ];
             }
 
-            $sesiSoal = DungeonSesiSoal::where('id_sesi', $sesi->id)
-                ->where('id_soal', $idSoal)
-                ->whereNull('jawaban_user')
+            $sesiSoal = DungeonSesiSoal::where('id_sesi_dungeon', $sesi->id_sesi_dungeon)
+                ->where('kode_soal', $kodeSoal)
+                ->whereNull('jawaban_pengguna')
                 ->firstOrFail();
 
-            $soal = Soal::with(['pilihanSoal', 'jenisSoal'])->findOrFail($idSoal);
+            $soal = Soal::with(['pilihanSoal', 'jenisSoal'])->findOrFail($kodeSoal);
 
             $toleransi = (int) DungeonPengaturan::getNilai('toleransi_jaringan', 2);
             $batasDenganToleransi = Carbon::parse($sesiSoal->batas_waktu)->addSeconds($toleransi);
@@ -513,29 +465,26 @@ class DungeonService
             $kunciJawabanTeks = '';
 
             if ($isTimeout) {
-                // Waktu habis -> salah
                 $isBenar = false;
-                $sesiSoal->jawaban_user = '[waktu_habis]';
+                $sesiSoal->jawaban_pengguna = '[waktu_habis]';
             } else {
-                $sesiSoal->jawaban_user = is_scalar($jawabanInput) ? (string) $jawabanInput : json_encode($jawabanInput);
+                $sesiSoal->jawaban_pengguna = is_scalar($jawabanInput) ? (string) $jawabanInput : json_encode($jawabanInput);
 
-                if ((int) $soal->id_jenis_soal === 2) {
-                    // Isian Singkat
+                if ($soal->kode_jenis_soal === MasterReferensi::SOAL_ESAI) {
                     $cleanUser = self::normalisasiIsian((string) $jawabanInput);
                     $cleanKunci = self::normalisasiIsian((string) $soal->jawaban_benar);
                     $isBenar = ($cleanUser !== '' && $cleanUser === $cleanKunci);
                     $kunciJawabanTeks = (string) $soal->jawaban_benar;
                 } else {
-                    // Pilihan Ganda / Benar Salah: klien mengirim ID pilihan
-                    $pilihanTerpilih = PilihanSoal::where('id_soal', $idSoal)
+                    $pilihanTerpilih = PilihanSoal::where('kode_soal', $kodeSoal)
                         ->where('id_pilihan', (int) $jawabanInput)
                         ->first();
 
-                    $pilihanBenar = PilihanSoal::where('id_soal', $idSoal)
-                        ->where('is_correct', true)
+                    $pilihanBenar = PilihanSoal::where('kode_soal', $kodeSoal)
+                        ->where('status_benar', true)
                         ->first();
 
-                    $isBenar = $pilihanTerpilih ? (bool) $pilihanTerpilih->is_correct : false;
+                    $isBenar = $pilihanTerpilih ? (bool) $pilihanTerpilih->status_benar : false;
                     $kunciJawabanTeks = $pilihanBenar ? $pilihanBenar->teks_pilihan : '';
                 }
             }
@@ -557,26 +506,24 @@ class DungeonService
                 $lantaiBaru = (int) floor($sesi->jumlah_benar / 5) + 1;
                 $sesi->lantai_tertinggi = max($sesi->lantai_tertinggi, $lantaiBaru);
 
-                // Update riwayat times_correct
-                DungeonRiwayatSoal::where('id_user', $sesi->id_user)
-                    ->where('id_soal', $idSoal)
-                    ->increment('times_correct');
+                DungeonRiwayatSoal::where('id_pengguna', $sesi->id_pengguna)
+                    ->where('kode_soal', $kodeSoal)
+                    ->increment('jumlah_benar');
             } else {
                 $sesi->jumlah_salah += 1;
-                $sesi->nyawa = max(0, $sesi->nyawa - 1);
+                $sesi->sisa_nyawa = max(0, $sesi->sisa_nyawa - 1);
             }
 
-            $sesiSoal->is_benar = $isBenar;
+            $sesiSoal->status_benar = $isBenar;
             $sesiSoal->poin_didapat = $poinDidapat;
             $sesiSoal->save();
 
             $sesi->save();
 
-            // Cek kondisi game over
             $petualanganBerakhir = false;
             $alasanSelesai = null;
 
-            if ($sesi->nyawa <= 0) {
+            if ($sesi->sisa_nyawa <= 0) {
                 $petualanganBerakhir = true;
                 $alasanSelesai = 'nyawa_habis';
             }
@@ -587,7 +534,6 @@ class DungeonService
                 if ($soalBerikutnya) {
                     $soalBerikutnyaPayload = $this->siapkanSoalUntukPemain($sesi, $soalBerikutnya);
                 } else {
-                    // Tidak ada soal lagi -> Dungeon Tuntas!
                     $petualanganBerakhir = true;
                     $alasanSelesai = 'tuntas';
                 }
@@ -596,23 +542,23 @@ class DungeonService
             if ($petualanganBerakhir) {
                 $sesi = $this->tutupSesi($sesi, $alasanSelesai);
             } else {
-                $sesi->multiplier_akhir = $this->hitungMultiplier($sesi->jumlah_benar);
+                $sesi->pengali_akhir = $this->hitungMultiplier($sesi->jumlah_benar);
                 $sesi->save();
             }
 
             return [
-                'is_benar' => $isBenar,
+                'status_benar' => $isBenar,
                 'is_timeout' => $isTimeout,
                 'kunci_jawaban' => $kunciJawabanTeks,
                 'poin_didapat' => $poinDidapat,
                 'status_sesi' => [
-                    'nyawa' => $sesi->nyawa,
+                    'sisa_nyawa' => $sesi->sisa_nyawa,
                     'lantai' => $sesi->lantai_tertinggi,
                     'skor_dungeon' => $sesi->skor_dungeon,
                     'multiplier' => $this->hitungMultiplier($sesi->jumlah_benar),
                     'jumlah_benar' => $sesi->jumlah_benar,
                     'jumlah_salah' => $sesi->jumlah_salah,
-                    'selesai' => (bool) $sesi->selesai,
+                    'selesai' => (bool) $sesi->waktu_selesai,
                     'alasan_selesai' => $sesi->alasan_selesai,
                     'poin_profil_didapat' => (int) ($sesi->poin_profil_didapat ?? 0),
                 ],
@@ -621,44 +567,39 @@ class DungeonService
         });
     }
 
-    /**
-     * Menutup sesi dungeon secara idempoten dan membagikan poin profil.
-     */
     public function tutupSesi(DungeonSesi $sesi, string $alasan = 'keluar'): DungeonSesi
     {
         return DB::transaction(function () use ($sesi, $alasan) {
-            $sesi = DungeonSesi::where('id', $sesi->id)->lockForUpdate()->firstOrFail();
+            $sesi = DungeonSesi::where('id_sesi_dungeon', $sesi->id_sesi_dungeon)->lockForUpdate()->firstOrFail();
 
-            if ($sesi->selesai !== null) {
+            if ($sesi->waktu_selesai !== null) {
                 return $sesi;
             }
 
-            // Jika ada soal yang sedang tampil dan belum dijawab, tandai tidak dijawab (poin 0)
-            $soalAktif = DungeonSesiSoal::where('id_sesi', $sesi->id)
-                ->whereNull('jawaban_user')
+            $soalAktif = DungeonSesiSoal::where('id_sesi_dungeon', $sesi->id_sesi_dungeon)
+                ->whereNull('jawaban_pengguna')
                 ->first();
 
             if ($soalAktif) {
                 $soalAktif->update([
-                    'jawaban_user' => '[dibatalkan]',
-                    'is_benar' => false,
+                    'jawaban_pengguna' => '[dibatalkan]',
+                    'status_benar' => false,
                     'poin_didapat' => 0,
                 ]);
             }
 
             $multiplierAkhir = $this->hitungMultiplier($sesi->jumlah_benar);
 
-            $sesi->selesai = now();
-            $sesi->alasan_selesai = $alasan;
-            $sesi->multiplier_akhir = $multiplierAkhir;
+            $sesi->waktu_selesai = now();
+            $sesi->alasan_selesai = in_array($alasan, ['nyawa_habis', 'keluar', 'waktu_habis', 'tuntas'], true) ? $alasan : 'keluar';
+            $sesi->pengali_akhir = $multiplierAkhir;
             $sesi->kunci_aktif = null;
 
-            // Hitung dan berikan poin profil
             $totalTerjawab = $sesi->jumlah_benar + $sesi->jumlah_salah;
             $minSoalPoin = (int) DungeonPengaturan::getNilai('min_soal_poin_profil', 5);
             $poinProfil = 0;
 
-            if (!$sesi->is_uji_coba && !$sesi->poin_sudah_diberikan && $totalTerjawab >= $minSoalPoin) {
+            if (!$sesi->status_uji_coba && !$sesi->poin_sudah_diberikan && $totalTerjawab >= $minSoalPoin) {
                 $rasioPoin = (float) DungeonPengaturan::getNilai('rasio_poin_profil', 0.05);
                 $poinMinRonde = (int) DungeonPengaturan::getNilai('poin_minimal_ronde', 5);
                 $maksPoinRonde = (int) DungeonPengaturan::getNilai('maks_poin_profil_ronde', 100);
@@ -670,12 +611,11 @@ class DungeonService
                     $dasar += (int) floor($dasar * $bonusTuntasPersen);
                 }
 
-                // Cek rekor pribadi di mapel ini
-                $rekorLama = DungeonSesi::where('id_user', $sesi->id_user)
-                    ->where('id_mapel', $sesi->id_mapel)
-                    ->where('id', '!=', $sesi->id)
-                    ->where('is_uji_coba', false)
-                    ->whereNotNull('selesai')
+                $rekorLama = DungeonSesi::where('id_pengguna', $sesi->id_pengguna)
+                    ->where('kode_mapel', $sesi->kode_mapel)
+                    ->where('id_sesi_dungeon', '!=', $sesi->id_sesi_dungeon)
+                    ->where('status_uji_coba', false)
+                    ->whereNotNull('waktu_selesai')
                     ->max('skor_dungeon') ?? 0;
 
                 if ($sesi->skor_dungeon > $rekorLama) {
@@ -685,28 +625,16 @@ class DungeonService
 
                 $poinProfil = min($maksPoinRonde, $dasar);
 
-                // Batas harian jika disetel
                 $batasHarian = DungeonPengaturan::getNilai('batas_harian', null);
                 if ($batasHarian !== null && is_numeric($batasHarian)) {
-                    $poinHariIni = DungeonSesi::where('id_user', $sesi->id_user)
-                        ->where('id', '!=', $sesi->id)
-                        ->where('is_uji_coba', false)
-                        ->whereDate('selesai', today())
+                    $poinHariIni = DungeonSesi::where('id_pengguna', $sesi->id_pengguna)
+                        ->where('id_sesi_dungeon', '!=', $sesi->id_sesi_dungeon)
+                        ->where('status_uji_coba', false)
+                        ->whereDate('waktu_selesai', today())
                         ->sum('poin_profil_didapat');
 
                     $sisaJatah = max(0, (int) $batasHarian - (int) $poinHariIni);
                     $poinProfil = min($poinProfil, $sisaJatah);
-                }
-
-                if ($poinProfil > 0) {
-                    $user = User::where('id_user', $sesi->id_user)->lockForUpdate()->first();
-                    if ($user) {
-                        $user->increment('total_poin', $poinProfil);
-                        if (class_exists(Achievement::class)) {
-                            Achievement::syncForUser($user);
-                        }
-                        $user->refreshRankTier();
-                    }
                 }
 
                 $sesi->poin_profil_didapat = $poinProfil;
@@ -714,32 +642,37 @@ class DungeonService
             }
 
             $sesi->save();
+
+            if ($poinProfil > 0) {
+                $user = User::find($sesi->id_pengguna);
+                if ($user) {
+                    Achievement::syncForUser($user);
+                    $user->refreshRankTier();
+                }
+            }
+
             return $sesi;
         });
     }
 
-    /**
-     * Hitung multiplier: min(3.0, 1 + 0.25 * floor(jumlah_benar / 5)).
-     */
     public function hitungMultiplier(?int $jumlahBenar = 0): float
     {
         $benar = (int) ($jumlahBenar ?? 0);
         return (float) min(3.0, 1.0 + (0.25 * floor($benar / 5)));
     }
 
-    /**
-     * Menutup sesi basi untuk pemain tertentu secara lazy.
-     */
     public function tutupSesiBasi(User $user): void
     {
-        $sesiAktif = DungeonSesi::where('kunci_aktif', $user->id_user)->first();
+        $sesiAktif = DungeonSesi::where('kunci_aktif', self::kunciAktifUntukUser($user))
+            ->where('id_pengguna', $user->id_pengguna)
+            ->first();
         if (!$sesiAktif) {
             return;
         }
 
-        $soalAktif = DungeonSesiSoal::where('id_sesi', $sesiAktif->id)
-            ->whereNull('jawaban_user')
-            ->latest('id')
+        $soalAktif = DungeonSesiSoal::where('id_sesi_dungeon', $sesiAktif->id_sesi_dungeon)
+            ->whereNull('jawaban_pengguna')
+            ->orderByDesc('urutan_soal')
             ->first();
 
         $toleransi = (int) DungeonPengaturan::getNilai('toleransi_jaringan', 2);
@@ -747,37 +680,30 @@ class DungeonService
 
         $isBasi = false;
         if ($soalAktif) {
-            // Jika batas waktu soal + toleransi + 30 detik sudah terlewati
             $expiredAt = Carbon::parse($soalAktif->batas_waktu)->addSeconds($toleransi + 30);
             if ($waktuSekarang->greaterThan($expiredAt)) {
                 $isBasi = true;
             }
-        } else {
-            // Jika sesi sudah dibuat lebih dari 1 jam lalu tanpa ada soal aktif
-            if ($waktuSekarang->diffInHours(Carbon::parse($sesiAktif->mulai)) >= 1) {
-                $isBasi = true;
-            }
+        } elseif ($waktuSekarang->diffInHours(Carbon::parse($sesiAktif->waktu_mulai)) >= 1) {
+            $isBasi = true;
         }
 
         if ($isBasi) {
-            $this->tutupSesi($sesiAktif, 'timeout');
+            $this->tutupSesi($sesiAktif, 'waktu_habis');
         }
     }
 
-    /**
-     * Menutup seluruh sesi yang sudah basi secara massal (dipanggil via scheduler/cron).
-     */
     public function autoCloseAllStaleSessions(): int
     {
         $sesiBasiList = DungeonSesi::whereNotNull('kunci_aktif')
-            ->whereNull('selesai')
+            ->whereNull('waktu_selesai')
             ->get();
 
         $closedCount = 0;
         foreach ($sesiBasiList as $sesi) {
-            $soalAktif = DungeonSesiSoal::where('id_sesi', $sesi->id)
-                ->whereNull('jawaban_user')
-                ->latest('id')
+            $soalAktif = DungeonSesiSoal::where('id_sesi_dungeon', $sesi->id_sesi_dungeon)
+                ->whereNull('jawaban_pengguna')
+                ->orderByDesc('urutan_soal')
                 ->first();
 
             $toleransi = (int) DungeonPengaturan::getNilai('toleransi_jaringan', 2);
@@ -789,14 +715,12 @@ class DungeonService
                 if ($waktuSekarang->greaterThan($expiredAt)) {
                     $isBasi = true;
                 }
-            } else {
-                if ($waktuSekarang->diffInHours(Carbon::parse($sesi->mulai)) >= 1) {
-                    $isBasi = true;
-                }
+            } elseif ($waktuSekarang->diffInHours(Carbon::parse($sesi->waktu_mulai)) >= 1) {
+                $isBasi = true;
             }
 
             if ($isBasi) {
-                $this->tutupSesi($sesi, 'timeout');
+                $this->tutupSesi($sesi, 'waktu_habis');
                 $closedCount++;
             }
         }
@@ -804,24 +728,21 @@ class DungeonService
         return $closedCount;
     }
 
-    /**
-     * Melaporkan soal dan menonaktifkan soal secara otomatis jika mencapai ambang batas laporan.
-     */
-    public function laporkanSoal(int $idSoal, User $user, string $alasan): array
+    public function laporkanSoal(string $kodeSoal, User $user, string $alasan): array
     {
         $laporan = DungeonLaporanSoal::updateOrCreate(
-            ['id_soal' => $idSoal, 'id_user' => $user->id_user],
-            ['alasan' => $alasan, 'status' => 'menunggu']
+            ['kode_soal' => $kodeSoal, 'id_pengguna' => $user->id_pengguna],
+            ['alasan_laporan' => $alasan, 'status_laporan' => 'menunggu']
         );
 
         $ambang = (int) DungeonPengaturan::getNilai('ambang_soal_dinonaktifkan', 3);
-        $totalLaporan = DungeonLaporanSoal::where('id_soal', $idSoal)->distinct('id_user')->count('id_user');
+        $totalLaporan = DungeonLaporanSoal::where('kode_soal', $kodeSoal)->distinct('id_pengguna')->count('id_pengguna');
 
         $dinonaktifkan = false;
         if ($totalLaporan >= $ambang) {
-            Soal::where('id_soal', $idSoal)->update([
-                'aktif' => false,
-                'nonaktif_alasan' => "Dinonaktifkan otomatis: menerima {$totalLaporan} laporan dari pemain berbeda.",
+            Soal::where('kode_soal', $kodeSoal)->update([
+                'status_aktif' => false,
+                'alasan_nonaktif' => "Dinonaktifkan otomatis: menerima {$totalLaporan} laporan dari pemain berbeda.",
             ]);
             $dinonaktifkan = true;
         }

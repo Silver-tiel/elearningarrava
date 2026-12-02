@@ -25,13 +25,9 @@
            class="px-4 py-2 rounded-xl text-xs font-bold transition {{ $statusFilter === 'menunggu' ? 'bg-amber-500 text-white shadow-md' : 'bg-slate-100 text-slate-600 hover:bg-slate-200' }}">
             Menunggu Tinjauan
         </a>
-        <a href="{{ route('dungeon.admin.laporan', ['status' => 'diterima']) }}"
-           class="px-4 py-2 rounded-xl text-xs font-bold transition {{ $statusFilter === 'diterima' ? 'bg-rose-600 text-white shadow-md' : 'bg-slate-100 text-slate-600 hover:bg-slate-200' }}">
-            Diterima (Dinonaktifkan)
-        </a>
-        <a href="{{ route('dungeon.admin.laporan', ['status' => 'dipulihkan']) }}"
-           class="px-4 py-2 rounded-xl text-xs font-bold transition {{ $statusFilter === 'dipulihkan' ? 'bg-emerald-600 text-white shadow-md' : 'bg-slate-100 text-slate-600 hover:bg-slate-200' }}">
-            Dipulihkan (Aktif)
+        <a href="{{ route('dungeon.admin.laporan', ['status' => 'selesai']) }}"
+           class="px-4 py-2 rounded-xl text-xs font-bold transition {{ $statusFilter === 'selesai' ? 'bg-emerald-600 text-white shadow-md' : 'bg-slate-100 text-slate-600 hover:bg-slate-200' }}">
+            Selesai Ditindak
         </a>
         <a href="{{ route('dungeon.admin.laporan', ['status' => 'ditolak']) }}"
            class="px-4 py-2 rounded-xl text-xs font-bold transition {{ $statusFilter === 'ditolak' ? 'bg-slate-600 text-white shadow-md' : 'bg-slate-100 text-slate-600 hover:bg-slate-200' }}">
@@ -49,26 +45,27 @@
             @php
                 $soal = $lap->soal;
                 $pelapor = $lap->user;
+                $lapKey = ($lap->kode_soal ?? '') . '__' . ($lap->id_pengguna ?? '');
             @endphp
             <div class="bg-white rounded-3xl p-6 border border-slate-200 shadow-sm flex flex-col md:flex-row md:items-start justify-between gap-6">
                 <div class="flex-1">
                     <div class="flex items-center gap-3 mb-2">
-                        <span class="px-2.5 py-0.5 rounded-full text-xs font-extrabold uppercase {{ $soal->aktif ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800' }}">
-                            {{ $soal->aktif ? 'Soal Aktif' : 'Soal Dinonaktifkan' }}
+                        <span class="px-2.5 py-0.5 rounded-full text-xs font-extrabold uppercase {{ $soal?->status_aktif ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800' }}">
+                            {{ $soal?->status_aktif ? 'Soal Aktif' : 'Soal Dinonaktifkan' }}
                         </span>
                         <span class="text-xs text-slate-400 font-medium">
-                            Mapel: <strong>{{ $soal->quiz->mapel->nama_mapel ?? '-' }}</strong> • Jenjang: {{ $soal->quiz->jenjang->nama_tipe ?? '-' }}
+                            Mapel: <strong>{{ $soal?->quiz?->mapel?->nama_mapel ?? '-' }}</strong> • Jenjang: {{ $soal?->quiz?->jenjang?->nama_referensi ?? '-' }}
                         </span>
                         <span class="text-xs text-slate-400">
-                            ID Soal: #{{ $soal->id_soal }}
+                            Kode Soal: {{ $soal?->kode_soal ?? '-' }}
                         </span>
                     </div>
 
                     <h4 class="text-base font-bold text-slate-900 mb-2">
-                        {{ $soal->pertanyaan }}
+                        {{ $soal?->teks_pertanyaan ?? '-' }}
                     </h4>
 
-                    @if($soal->foto_soal)
+                    @if($soal?->foto_soal)
                         <div class="mb-3">
                             <img src="{{ asset('storage/' . $soal->foto_soal) }}" alt="Foto Soal" class="max-h-40 rounded-xl border border-slate-200">
                         </div>
@@ -78,36 +75,38 @@
                     <div class="p-3 rounded-xl bg-amber-50 border border-amber-200/80 text-xs text-amber-900 flex items-start gap-2">
                         <span>💬</span>
                         <div>
-                            <strong>Laporan dari {{ $pelapor->nama ?? 'Siswa' }}:</strong>
-                            <p class="mt-0.5 italic">"{{ $lap->alasan }}"</p>
+                            <strong>Laporan dari {{ $pelapor->nama_pengguna ?? 'Siswa' }}:</strong>
+                            <p class="mt-0.5 italic">"{{ $lap->alasan_laporan ?? $lap->alasan }}"</p>
                         </div>
                     </div>
 
-                    @if($soal->nonaktif_alasan)
+                    @if($soal?->alasan_nonaktif)
                         <div class="mt-2 text-xs text-rose-600 font-semibold">
-                            Alasan Nonaktif: {{ $soal->nonaktif_alasan }}
+                            Alasan Nonaktif: {{ $soal->alasan_nonaktif }}
                         </div>
                     @endif
                 </div>
 
                 <!-- Tombol Putusan -->
                 <div class="flex md:flex-col gap-2 shrink-0">
-                    <a href="{{ route('admin.soal.edit', $soal->id_soal) }}" class="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs text-center transition">
-                        Edit Soal ✏️
-                    </a>
+                    @if($soal)
+                        <a href="{{ route('soal.edit', $soal->kode_soal) }}" class="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs text-center transition">
+                            Edit Soal ✏️
+                        </a>
+                    @endif
 
-                    @if($soal->aktif)
-                        <button onclick="putuskanLaporan({{ $lap->id }}, 'nonaktifkan')" class="px-3 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs transition">
+                    @if($soal?->status_aktif)
+                        <button onclick="putuskanLaporan('{{ $lapKey }}', 'nonaktifkan')" class="px-3 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs transition">
                             Nonaktifkan Soal 🚫
                         </button>
                     @else
-                        <button onclick="putuskanLaporan({{ $lap->id }}, 'pulihkan')" class="px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs transition">
+                        <button onclick="putuskanLaporan('{{ $lapKey }}', 'pulihkan')" class="px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs transition">
                             Pulihkan / Aktifkan ✅
                         </button>
                     @endif
 
-                    @if($lap->status === 'menunggu')
-                        <button onclick="putuskanLaporan({{ $lap->id }}, 'tolak')" class="px-3 py-2 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-700 font-bold text-xs transition">
+                    @if($lap->status_laporan === 'menunggu')
+                        <button onclick="putuskanLaporan('{{ $lapKey }}', 'tolak')" class="px-3 py-2 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-700 font-bold text-xs transition">
                             Tolak Laporan ❌
                         </button>
                     @endif

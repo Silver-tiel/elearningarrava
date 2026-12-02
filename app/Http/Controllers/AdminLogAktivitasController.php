@@ -2,8 +2,8 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\Jenjang;
 use App\Models\LogAktivitas;
+use App\Models\MasterReferensi;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\Rule;
@@ -12,13 +12,13 @@ class AdminLogAktivitasController extends Controller
 {
     public function index(Request $request)
     {
-        $jenjangs = Schema::hasTable('jenjang')
-            ? Jenjang::query()->orderBy('nama_tipe')->get(['id_jenjang', 'nama_tipe'])
+        $jenjangs = Schema::hasTable('master_referensi')
+            ? MasterReferensi::jenjang()->orderBy('urutan')->get(['kode_referensi', 'nama_referensi'])
             : collect();
 
         $validJenjangFilters = array_merge(
             ['all', 'umum'],
-            $jenjangs->pluck('id_jenjang')->map(fn ($id) => (string) $id)->all()
+            $jenjangs->pluck('kode_referensi')->all()
         );
 
         $filters = $request->validate([
@@ -30,7 +30,7 @@ class AdminLogAktivitasController extends Controller
         $tipe = $filters['tipe'] ?? 'overview';
         $jenjang = $filters['jenjang'] ?? 'all';
         $search = trim($filters['q'] ?? '');
-        $logTersedia = Schema::hasTable('logaktivitas');
+        $logTersedia = Schema::hasTable('log_aktivitas');
         $logs = collect();
         $filteredCount = 0;
 
@@ -39,35 +39,35 @@ class AdminLogAktivitasController extends Controller
                 ->with(['user.jenjang'])
                 ->whereHas('user', function ($users) use ($tipe, $jenjang) {
                     if ($tipe === 'siswa') {
-                        $users->where('id_tipeuser', 3);
+                        $users->where('kode_tipe_pengguna', MasterReferensi::PERAN_SISWA);
                     } elseif ($tipe === 'guru') {
-                        $users->where('id_tipeuser', 2);
+                        $users->where('kode_tipe_pengguna', MasterReferensi::PERAN_GURU);
                     }
 
                     if ($jenjang === 'umum') {
-                        $users->where(function ($query) {
-                            $query->whereNull('id_jenjang')
-                                ->orWhereHas('jenjang', fn ($level) => $level->whereRaw('LOWER(nama_tipe) = ?', ['umum']));
+                        $users->where(function ($q) {
+                            $q->whereNull('kode_jenjang')
+                                ->orWhereHas('jenjang', fn ($level) => $level->whereRaw('LOWER(nama_referensi) = ?', ['umum']));
                         });
                     } elseif ($jenjang !== 'all') {
-                        $users->where('id_jenjang', (int) $jenjang);
+                        $users->where('kode_jenjang', $jenjang);
                     }
                 });
 
             if ($search !== '') {
                 $query->where(function ($activities) use ($search) {
-                    $activities->where('kegiatan', 'like', '%' . $search . '%')
+                    $activities->where('deskripsi_kegiatan', 'like', '%' . $search . '%')
                         ->orWhereHas('user', function ($users) use ($search) {
-                            $users->where('nama', 'like', '%' . $search . '%')
+                            $users->where('nama_pengguna', 'like', '%' . $search . '%')
                                 ->orWhere('email', 'like', '%' . $search . '%')
-                                ->orWhereHas('jenjang', fn ($level) => $level->where('nama_tipe', 'like', '%' . $search . '%'));
+                                ->orWhereHas('jenjang', fn ($level) => $level->where('nama_referensi', 'like', '%' . $search . '%'));
                         });
                 });
             }
 
             $filteredCount = (clone $query)->count();
-            $logs = $query->orderByDesc('waktu_kegiataan')
-                ->orderByDesc('id_logaktivitas')
+            $logs = $query->orderByDesc('waktu_kegiatan')
+                ->orderByDesc('id_log_aktivitas')
                 ->paginate(20)
                 ->withQueryString();
         }

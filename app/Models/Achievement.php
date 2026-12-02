@@ -2,97 +2,101 @@
 
 namespace App\Models;
 
+use App\Support\KodeGenerator;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 
 class Achievement extends Model
 {
-    protected $table = 'achievements';
-    protected $primaryKey = 'id_achievement';
+    protected $table = 'penghargaan';
+    protected $primaryKey = 'kode_penghargaan';
+    public $incrementing = false;
+    protected $keyType = 'string';
     public $timestamps = true;
 
     protected $fillable = [
-        'nama_achivement',
-        'minimal_poin_achivement',
-        'gambar_achivement',
-        'deskripsi',
-        'is_active',
+        'kode_penghargaan',
+        'nama_penghargaan',
+        'minimal_poin_penghargaan',
+        'gambar_penghargaan',
+        'deskripsi_penghargaan',
+        'status_aktif',
     ];
 
     protected $casts = [
-        'minimal_poin_achivement' => 'integer',
-        'is_active' => 'boolean',
+        'minimal_poin_penghargaan' => 'integer',
+        'status_aktif' => 'boolean',
     ];
+
+    protected static function booted(): void
+    {
+        static::creating(function (self $achievement) {
+            if (empty($achievement->kode_penghargaan)) {
+                $achievement->kode_penghargaan = KodeGenerator::berikutnya('penghargaan', 'kode_penghargaan', 'PHG-', 2);
+            }
+        });
+    }
 
     public function pencapaianUsers(): HasMany
     {
-        return $this->hasMany(PencapaianUser::class, 'id_achievement', 'id_achievement');
+        return $this->hasMany(PencapaianUser::class, 'kode_penghargaan', 'kode_penghargaan');
     }
 
-    /**
-     * URL gambar achievement dari storage publik
-     */
     public function getGambarUrlAttribute(): ?string
     {
-        if ($this->gambar_achivement && Storage::disk('public')->exists($this->gambar_achivement)) {
-            return Storage::url($this->gambar_achivement);
+        if ($this->gambar_penghargaan && Storage::disk('public')->exists($this->gambar_penghargaan)) {
+            return Storage::url($this->gambar_penghargaan);
         }
 
         return null;
     }
 
-    /**
-     * Sinkronisasi achievement untuk seorang siswa berdasarkan total_poin.
-     */
     public static function syncForUser(User $user): void
     {
-        if ((int) $user->id_tipeuser !== 3 || !\Illuminate\Support\Facades\Schema::hasTable('achievements')) {
+        if (!$user->isSiswa() || !Schema::hasTable('penghargaan')) {
             return;
         }
 
         $userPoints = (int) ($user->total_poin ?? 0);
 
-        $eligibleAchievements = self::where('is_active', true)
-            ->where('minimal_poin_achivement', '<=', $userPoints)
+        $eligibleAchievements = self::where('status_aktif', true)
+            ->where('minimal_poin_penghargaan', '<=', $userPoints)
             ->get();
 
         foreach ($eligibleAchievements as $achievement) {
             PencapaianUser::firstOrCreate(
                 [
-                    'id_user' => $user->id_user,
-                    'id_achievement' => $achievement->id_achievement,
+                    'id_pengguna' => $user->id_pengguna,
+                    'kode_penghargaan' => $achievement->kode_penghargaan,
                 ],
                 [
-                    'nama' => $achievement->nama_achivement,
                     'waktu_pencapaian' => now(),
                 ]
             );
         }
     }
 
-    /**
-     * Berikan achievement ini ke semua siswa yang sudah mencapai minimal poin.
-     */
     public function syncToEligibleUsers(): int
     {
-        if (!$this->is_active) {
+        if (!$this->status_aktif) {
             return 0;
         }
 
-        $qualifyingUsers = User::where('id_tipeuser', 3)
-            ->where('total_poin', '>=', $this->minimal_poin_achivement)
-            ->get();
+        $qualifyingUsers = User::where('kode_tipe_pengguna', MasterReferensi::PERAN_SISWA)
+            ->withTotalPoin()
+            ->get()
+            ->filter(fn (User $u) => $u->total_poin >= $this->minimal_poin_penghargaan);
 
         $count = 0;
         foreach ($qualifyingUsers as $user) {
             $created = PencapaianUser::firstOrCreate(
                 [
-                    'id_user' => $user->id_user,
-                    'id_achievement' => $this->id_achievement,
+                    'id_pengguna' => $user->id_pengguna,
+                    'kode_penghargaan' => $this->kode_penghargaan,
                 ],
                 [
-                    'nama' => $this->nama_achivement,
                     'waktu_pencapaian' => now(),
                 ]
             );

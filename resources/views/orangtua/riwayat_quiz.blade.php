@@ -32,11 +32,11 @@
                     class="w-full rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm text-slate-700 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-100 sm:max-w-md">
                     @foreach ($siswaList as $item)
                     <option
-                        value="{{ $item->id_user }}"
-                        {{ $siswa && (int) $siswa->id_user === (int) $item->id_user ? 'selected' : '' }}>
-                        {{ $item->nama }}
+                        value="{{ $item->id_pengguna }}"
+                        {{ $siswa && (string) $siswa->id_pengguna === (string) $item->id_pengguna ? 'selected' : '' }}>
+                        {{ $item->nama_pengguna }}
                         @if ($item->jenjang)
-                        - {{ $item->jenjang->nama_jenjang ?? 'Jenjang' }}
+                        - {{ $item->jenjang->nama_referensi ?? 'Jenjang' }}
                         @endif
                     </option>
                     @endforeach
@@ -58,10 +58,10 @@
         <div>
             <p class="text-sm text-indigo-600">Riwayat kuis siswa</p>
             <h2 class="mt-1 text-lg font-bold text-slate-800">
-                {{ $siswa->nama }}
+                {{ $siswa->nama_pengguna }}
             </h2>
             <p class="mt-1 text-sm text-slate-600">
-                {{ $siswa->jenjang->nama_jenjang ?? 'Jenjang belum tersedia' }}
+                {{ $siswa->jenjang->nama_referensi ?? 'Jenjang belum tersedia' }}
             </p>
         </div>
 
@@ -142,12 +142,12 @@
             <div class="flex flex-col gap-3 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
                 <div>
                     <p class="font-semibold text-slate-800">
-                        {{ $quiz->quiz?->judul ?? 'Kuis tidak tersedia' }}
+                        {{ $quiz->quiz?->judul_kuis ?? 'Kuis tidak tersedia' }}
                     </p>
                     <p class="mt-1 text-sm text-slate-500">
                         Skor {{ $quiz->poin_didapat ?? 0 }}/{{ $quiz->total_poin ?? 0 }}
-                        @if ($quiz->waktu_dapat)
-                        · {{ \Carbon\Carbon::parse($quiz->waktu_dapat)->translatedFormat('d M Y') }}
+                        @if ($quiz->waktu_pengerjaan)
+                        · {{ \Carbon\Carbon::parse($quiz->waktu_pengerjaan)->translatedFormat('d M Y') }}
                         @endif
                     </p>
                 </div>
@@ -158,8 +158,8 @@
                     </span>
 
                     <span class="rounded-full px-3 py-1 text-xs font-semibold
-                                    {{ $quiz->is_lulus ? 'bg-amber-100 text-amber-700' : 'bg-rose-100 text-rose-700' }}">
-                        {{ $quiz->is_lulus ? 'Nilai Perlu Ditingkatkan' : 'Belum Lulus' }}
+                                    {{ $quiz->status_lulus ? 'bg-amber-100 text-amber-700' : 'bg-rose-100 text-rose-700' }}">
+                        {{ $quiz->status_lulus ? 'Nilai Perlu Ditingkatkan' : 'Belum Lulus' }}
                     </span>
                 </div>
             </div>
@@ -206,7 +206,7 @@
                     ? round(($hasil->poin_didapat / $hasil->total_poin) * 100, 1)
                     : 0;
 
-                    if ($hasil->is_lulus) {
+                    if ($hasil->status_lulus) {
                     $status = 'Lulus';
                     $statusClass = 'bg-emerald-100 text-emerald-700';
                     } elseif ($nilai < 50) {
@@ -225,12 +225,12 @@
 
                         <td class="px-5 py-4">
                             <p class="font-semibold text-slate-800">
-                                {{ $hasil->quiz?->judul ?? 'Quiz tidak tersedia' }}
+                                {{ $hasil->quiz?->judul_kuis ?? 'Quiz tidak tersedia' }}
                             </p>
                         </td>
 
                         <td class="whitespace-nowrap px-5 py-4 text-slate-600">
-                            {{ $hasil->quiz?->tipeQuiz?->nama_tipe ?? 'Quiz' }}
+                            {{ $hasil->quiz?->tipeQuiz?->nama_referensi ?? 'Quiz' }}
                         </td>
 
                         <td class="whitespace-nowrap px-5 py-4 text-center text-slate-600">
@@ -252,8 +252,8 @@
                         </td>
 
                         <td class="whitespace-nowrap px-5 py-4 text-slate-600">
-                            @if ($hasil->waktu_dapat)
-                            {{ \Carbon\Carbon::parse($hasil->waktu_dapat)->translatedFormat('d M Y, H:i') }}
+                            @if ($hasil->waktu_pengerjaan)
+                            {{ \Carbon\Carbon::parse($hasil->waktu_pengerjaan)->translatedFormat('d M Y, H:i') }}
                             @else
                             -
                             @endif

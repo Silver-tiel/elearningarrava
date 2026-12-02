@@ -23,7 +23,7 @@
         'percent' => 0,
         'is_max' => false,
     ];
-    $jenjangName = $user->jenjang->nama_jenjang ?? $user->jenjang->nama_tipe ?? 'Umum';
+    $jenjangName = $user->jenjang->nama_referensi ?? 'Umum';
     $rowPointerClass = $pointerPassthrough ? 'pointer-events-none' : '';
     $interactiveClass = $pointerPassthrough ? 'pointer-events-auto' : '';
     $nextHero = $heroKey === 'galaksi' ? 'samudra' : 'galaksi';
@@ -40,11 +40,11 @@
                 <div
                     class="h-full w-full rounded-full overflow-hidden bg-gradient-to-tr from-[#007FBE] to-[#51CDF4] flex items-center justify-center text-white font-bold">
                     @if(!empty($user->foto_profil_url))
-                        <img src="{{ $user->foto_profil_url }}" alt="Foto profil {{ $user->nama ?? 'Siswa' }}"
+                        <img src="{{ $user->foto_profil_url }}" alt="Foto profil {{ $user->nama_pengguna ?? 'Siswa' }}"
                             class="h-full w-full object-cover">
                     @else
                         <span class="text-xl sm:text-2xl font-extrabold tracking-tight text-white">
-                            {{ strtoupper(substr($user->nama ?? 'S', 0, 1)) }}
+                            {{ strtoupper(substr($user->nama_pengguna ?? 'S', 0, 1)) }}
                         </span>
                     @endif
                 </div>
@@ -54,7 +54,7 @@
             <div class="flex items-center gap-2 flex-wrap">
                 <h2
                     class="text-base sm:text-lg font-extrabold text-white leading-tight truncate drop-shadow-[0_2px_4px_rgba(0,0,0,0.65)]">
-                    {{ $user->nama ?? 'Siswa Arrava' }}
+                    {{ $user->nama_pengguna ?? 'Siswa Arrava' }}
                 </h2>
                 <span
                     class="inline-flex items-center gap-1 rounded-full bg-[#D1FAE5] px-2 py-0.5 text-[10.5px] font-bold text-[#047857] shadow-sm border border-emerald-300">
@@ -176,7 +176,7 @@
     <div class="max-w-md">
         <h1
             class="text-lg sm:text-xl font-heading font-black text-white leading-tight drop-shadow-[0_2px_4px_rgba(0,0,0,0.7)]">
-            Halo, {{ $user->nama ?? 'Siswa' }} 👋
+            Halo, {{ $user->nama_pengguna ?? 'Siswa' }} 👋
         </h1>
         <p class="mt-0.5 text-xs sm:text-sm font-medium text-white/90 drop-shadow-[0_1px_2px_rgba(0,0,0,0.6)]">
             Jelajahi materi interaktif, taklukkan kuis seru, dan raih peringkat teratas!

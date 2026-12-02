@@ -63,7 +63,7 @@
                     >
                     @else
                     <div class="flex h-[72px] w-[72px] items-center justify-center rounded-2xl bg-indigo-600 text-2xl font-extrabold text-white shadow-md shadow-indigo-500/20">
-                        {{ strtoupper(substr($user->nama ?? 'O', 0, 2)) }}
+                        {{ strtoupper(substr($user->nama_pengguna ?? 'O', 0, 2)) }}
                     </div>
                     @endif
                     <span class="absolute bottom-0.5 right-0.5 h-3.5 w-3.5 rounded-full border-2 border-white bg-green-500"></span>
@@ -72,7 +72,7 @@
                 {{-- Info --}}
                 <div class="min-w-0 flex-1">
                     <div class="mb-1 flex flex-wrap items-center gap-2">
-                        <h2 class="text-[17px] font-bold leading-tight text-slate-900">{{ $user->nama }}</h2>
+                        <h2 class="text-[17px] font-bold leading-tight text-slate-900">{{ $user->nama_pengguna }}</h2>
                         <span class="inline-flex items-center gap-1 rounded-full bg-blue-50 px-2 py-0.5 text-[11px] font-semibold text-blue-600">
                             <svg class="h-3 w-3" fill="currentColor" viewBox="0 0 24 24">
                                 <path d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/>
@@ -161,7 +161,7 @@
                             id="nama"
                             name="nama"
                             class="w-full rounded-[10px] border border-slate-200 bg-white py-2.5 pl-10 pr-3.5 text-sm text-slate-800 outline-none transition focus:border-indigo-500 focus:ring-[3px] focus:ring-indigo-500/10"
-                            value="{{ old('nama', $user->nama) }}"
+                            value="{{ old('nama', $user->nama_pengguna) }}"
                             placeholder="Masukkan nama lengkap"
                         >
                     </div>

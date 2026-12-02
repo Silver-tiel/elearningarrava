@@ -6,8 +6,8 @@ use App\Exceptions\AttendanceCheckInException;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\CheckInAttendanceRequest;
 use App\Http\Requests\StoreAttendanceSessionRequest;
-use App\Models\AttendanceRecord;
-use App\Models\AttendanceSession;
+use App\Models\Presensi;
+use App\Models\SesiPresensi;
 use App\Services\AttendanceService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -16,9 +16,6 @@ use Illuminate\Support\Facades\Gate;
 /**
  * API aplikasi mobile untuk Absensi Mentor/Guru dengan QR.
  * Memakai AttendanceService yang sama dengan versi web, sehingga aturan validasi identik.
- *
- * Admin  : daftar/buat/lihat (QR + token)/rekap/tutup sesi.
- * Guru   : check-in untuk dirinya sendiri + riwayat check-in miliknya.
  */
 class MentorAttendanceApiController extends Controller
 {
@@ -28,19 +25,20 @@ class MentorAttendanceApiController extends Controller
 
     public function index(): JsonResponse
     {
-        Gate::authorize('viewAny', AttendanceSession::class);
+        Gate::authorize('viewAny', SesiPresensi::class);
 
         $this->service->markExpired();
 
-        $sessions = AttendanceSession::query()
+        $sessions = SesiPresensi::mentorSessions()
             ->withCount([
-                'records as hadir_count' => fn ($q) => $q->where('status', AttendanceRecord::STATUS_HADIR),
-                'records as terlambat_count' => fn ($q) => $q->where('status', AttendanceRecord::STATUS_TERLAMBAT),
+                'presensi as hadir_count' => fn ($q) => $q->where('status_kehadiran', Presensi::STATUS_HADIR),
+                'presensi as terlambat_count' => fn ($q) => $q->where('status_kehadiran', Presensi::STATUS_TERLAMBAT),
             ])
-            ->orderByDesc('starts_at')
+            ->orderByDesc('tanggal_sesi')
+            ->orderByDesc('waktu_mulai')
             ->limit(50)
             ->get()
-            ->map(fn (AttendanceSession $s) => $this->format($s));
+            ->map(fn (SesiPresensi $s) => $this->format($s));
 
         return response()->json(['success' => true, 'data' => $sessions]);
     }
@@ -57,7 +55,7 @@ class MentorAttendanceApiController extends Controller
     /** Detail sesi termasuk token + tautan QR. Khusus admin. */
     public function show($id): JsonResponse
     {
-        $session = AttendanceSession::findOrFail($id);
+        $session = SesiPresensi::mentorSessions()->findOrFail($id);
         Gate::authorize('view', $session);
 
         $this->service->markExpired();
@@ -70,7 +68,7 @@ class MentorAttendanceApiController extends Controller
 
     public function report($id): JsonResponse
     {
-        $session = AttendanceSession::findOrFail($id);
+        $session = SesiPresensi::mentorSessions()->findOrFail($id);
         Gate::authorize('report', $session);
 
         $this->service->markExpired();
@@ -82,15 +80,15 @@ class MentorAttendanceApiController extends Controller
             'data' => [
                 'sesi' => $this->format($session),
                 'ringkasan' => $data['ringkasan'],
-                'records' => $data['records']->map(fn (AttendanceRecord $r) => [
-                    'user_id' => (int) $r->user_id,
-                    'nama' => $r->user->nama ?? '-',
-                    'status' => $r->status,
-                    'checked_in_at' => $r->checked_in_at->toIso8601String(),
+                'records' => $data['records']->map(fn (Presensi $r) => [
+                    'id_pengguna' => $r->id_siswa,
+                    'nama_pengguna' => $r->siswa->nama_pengguna ?? '-',
+                    'status_kehadiran' => $r->status_kehadiran,
+                    'checked_in_at' => $r->waktu_scan?->toIso8601String(),
                 ])->values(),
                 'belum' => $data['belum']->map(fn ($u) => [
-                    'user_id' => (int) $u->id_user,
-                    'nama' => $u->nama,
+                    'id_pengguna' => $u->id_pengguna,
+                    'nama_pengguna' => $u->nama_pengguna,
                 ])->values(),
             ],
         ]);
@@ -98,7 +96,7 @@ class MentorAttendanceApiController extends Controller
 
     public function close($id): JsonResponse
     {
-        $session = AttendanceSession::findOrFail($id);
+        $session = SesiPresensi::mentorSessions()->findOrFail($id);
         Gate::authorize('close', $session);
 
         $this->service->closeSession($session);
@@ -124,52 +122,53 @@ class MentorAttendanceApiController extends Controller
             ], $e->httpStatus());
         }
 
-        $terlambat = $record->status === AttendanceRecord::STATUS_TERLAMBAT;
+        $terlambat = $record->status_kehadiran === Presensi::STATUS_TERLAMBAT;
 
         return response()->json([
             'success' => true,
-            'status' => $record->status,
-            'checked_in_at' => $record->checked_in_at->toIso8601String(),
+            'status_kehadiran' => $record->status_kehadiran,
+            'checked_in_at' => $record->waktu_scan->toIso8601String(),
             'message' => 'Check-in berhasil. Status: ' . ($terlambat ? 'Terlambat' : 'Hadir')
-                . ' pada pukul ' . $record->checked_in_at->format('H:i') . '.',
+                . ' pada pukul ' . $record->waktu_scan->format('H:i') . '.',
         ]);
     }
 
     /** Riwayat check-in milik guru yang sedang login (30 terakhir). */
     public function myRecords(Request $request): JsonResponse
     {
-        Gate::authorize('checkIn', AttendanceSession::class);
+        Gate::authorize('checkIn', SesiPresensi::class);
 
-        $records = AttendanceRecord::with('session:id,title')
-            ->where('user_id', $request->user()->id_user)
-            ->orderByDesc('checked_in_at')
+        $records = Presensi::with('sesi:kode_sesi,judul_sesi')
+            ->where('id_siswa', $request->user()->id_pengguna)
+            ->orderByDesc('waktu_scan')
             ->limit(30)
             ->get()
-            ->map(fn (AttendanceRecord $r) => [
-                'title' => $r->session->title ?? '-',
-                'status' => $r->status,
-                'checked_in_at' => $r->checked_in_at->toIso8601String(),
+            ->map(fn (Presensi $r) => [
+                'kode_sesi' => $r->kode_sesi,
+                'title' => $r->sesi->judul_sesi ?? '-',
+                'status_kehadiran' => $r->status_kehadiran,
+                'checked_in_at' => $r->waktu_scan?->toIso8601String(),
             ]);
 
         return response()->json(['success' => true, 'data' => $records]);
     }
 
     /** Token & tautan QR hanya disertakan jika $denganRahasia (khusus admin). */
-    private function format(AttendanceSession $s, bool $denganRahasia = false): array
+    private function format(SesiPresensi $s, bool $denganRahasia = false): array
     {
         $data = [
-            'id' => (int) $s->id,
-            'title' => $s->title,
-            'starts_at' => $s->starts_at->toIso8601String(),
-            'expires_at' => $s->expires_at->toIso8601String(),
-            'late_after_minutes' => $s->late_after_minutes,
+            'kode_sesi' => $s->kode_sesi,
+            'title' => $s->judul_sesi,
+            'starts_at' => $s->startsAt()->toIso8601String(),
+            'expires_at' => $s->batas_kadaluarsa?->toIso8601String(),
+            'late_after_minutes' => $s->toleransi_telat_menit,
             'status' => $s->effectiveStatus(),
             'hadir_count' => (int) ($s->hadir_count ?? 0),
             'terlambat_count' => (int) ($s->terlambat_count ?? 0),
         ];
 
         if ($denganRahasia) {
-            $data['token'] = $s->token;
+            $data['token'] = $s->token_sesi;
             $data['check_in_url'] = $s->checkInUrl();
         }
 

@@ -14,7 +14,7 @@ class PresensiNotificationEvent implements ShouldBroadcastNow
     use Dispatchable, InteractsWithSockets, SerializesModels;
 
     public function __construct(
-        public int $userId,
+        public string $userId,
         public array $notifikasi
     ) {}
 
@@ -39,4 +39,3 @@ class PresensiNotificationEvent implements ShouldBroadcastNow
         ];
     }
 }
-

@@ -69,13 +69,13 @@
                 <h1 class="text-2xl sm:text-3xl font-heading font-black tracking-tight text-[#082765]">Belajar Asik 📚</h1>
                 @if(Auth::user()?->jenjang)
                     <span class="inline-flex items-center gap-1.5 px-3 py-1 bg-[#DDF3FF] text-[#007FBE] text-xs font-bold rounded-full border border-[#B2E7FC] shadow-xs">
-                        <span>🎓</span> Jenjang {{ Auth::user()->jenjang->nama_tipe }}
+                        <span>🎓</span> Jenjang {{ Auth::user()->jenjang->nama_referensi }}
                     </span>
                 @endif
             </div>
             <p class="mt-1 text-sm font-semibold text-[#465673]">
                 @if(Auth::user()?->jenjang)
-                    Menampilkan modul dan materi pembelajaran interaktif khusus untuk jenjang <strong>{{ Auth::user()->jenjang->nama_tipe }}</strong>.
+                    Menampilkan modul dan materi pembelajaran interaktif khusus untuk jenjang <strong>{{ Auth::user()->jenjang->nama_referensi }}</strong>.
                 @else
                     Pilih materi dan modul pembelajaran untuk meningkatkan pemahamanmu.
                 @endif
@@ -129,7 +129,7 @@
             </div>
 
             @php
-                $modulMapels = collect($moduls)->pluck('mapel')->filter()->unique('id_mapel')->sortBy('nama_mapel')->values();
+                $modulMapels = collect($moduls)->pluck('mapel')->filter()->unique('kode_mapel')->sortBy('nama_mapel')->values();
                 $activeModulMapel = $selectedMapel ?? request('mapel', 'Semua');
             @endphp
             @if($modulMapels->isNotEmpty())
@@ -142,7 +142,7 @@
                     </button>
                     @foreach($modulMapels as $m)
                         @php
-                            $isMapelSelected = (string) $activeModulMapel === (string) $m->id_mapel || strcasecmp((string) $activeModulMapel, (string) $m->nama_mapel) === 0;
+                            $isMapelSelected = (string) $activeModulMapel === (string) $m->kode_mapel || strcasecmp((string) $activeModulMapel, (string) $m->nama_mapel) === 0;
                         @endphp
                         <button type="button"
                             data-mapel-filter="{{ strtolower($m->nama_mapel) }}"
@@ -164,15 +164,15 @@
     <div class="grid grid-cols-1 gap-4 lg:grid-cols-2" id="modul-grid">
         @forelse($moduls as $modul)
             @php
-                $isVideo = ($modul->id_tipemodul == 1 || $modul->youtube_embed_url);
-                $isTuntas = (bool) ($modul->progresUser?->is_tuntas || ($modul->progresSiswa && $modul->progresSiswa->where('is_tuntas', true)->isNotEmpty()));
+                $isVideo = (bool) $modul->is_video;
+                $isTuntas = (bool) ($modul->progresUser?->status_tuntas || ($modul->progresSiswa && $modul->progresSiswa->where('status_tuntas', true)->isNotEmpty()));
             @endphp
             <div class="modul-card-item hover-frame group rounded-2xl border-2 border-[#DCEFFF] bg-white p-3.5 sm:p-4 transition-all duration-200 hover:-translate-y-1 hover:border-[#007FBE] hover:shadow-[0_5px_0_#007FBE] shadow-[0_3px_0_#B2E7FC]"
                 data-title="{{ strtolower($modul->judul_modul) }}"
                 data-mapel="{{ strtolower($modul->mapel->nama_mapel ?? '') }}"
                 data-desc="{{ strtolower(strip_tags($modul->deskripsi ?? '')) }}"
                 data-is-video="{{ $isVideo ? '1' : '0' }}"
-                data-is-pdf="{{ ($modul->id_tipemodul == 2 || $modul->is_pdf) ? '1' : '0' }}"
+                data-is-pdf="{{ $modul->is_pdf ? '1' : '0' }}"
                 data-is-tuntas="{{ $isTuntas ? '1' : '0' }}">
                 <div class="flex flex-col sm:flex-row gap-3.5 items-stretch">
                     <!-- Thumbnail Box (Compact) -->
@@ -196,7 +196,7 @@
                             <div class="flex flex-wrap items-center justify-between gap-2">
                                 <div class="flex flex-wrap items-center gap-1.5">
                                     <span class="inline-flex items-center rounded-full {{ $isVideo ? 'bg-red-50 text-red-600 border border-red-200' : 'bg-[#DDF3FF] text-[#007FBE] border border-[#B2E7FC]' }} px-2.5 py-0.5 text-[10.5px] font-bold">
-                                        {{ $isVideo ? '🎬 Video' : ($modul->tipeModul->nama_tipe ?? '📖 Pelajaran') }}
+                                        {{ $isVideo ? '🎬 Video' : ($modul->tipeModul->nama_referensi ?? '📖 Pelajaran') }}
                                     </span>
                                     @if($modul->mapel)
                                         <span class="inline-flex items-center rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200 px-2.5 py-0.5 text-[10.5px] font-bold">
@@ -206,8 +206,8 @@
                                 </div>
                                 <span class="inline-flex items-center gap-1 text-[11px] font-bold text-[#72839E]">
                                     <span>🏫</span>
-                                    {{ $modul->id_tingkat_kelas && $modul->tingkatKelas
-                                        ? ($modul->jenjang->nama_tipe ?? $modul->jenjang->nama_jenjang ?? 'Jenjang') . ' • ' . $modul->tingkatKelas->nama
+                                    {{ $modul->kode_tingkat_kelas && $modul->tingkatKelas
+                                        ? ($modul->jenjang->nama_referensi ?? 'Jenjang') . ' • ' . $modul->tingkatKelas->nama_tingkat_kelas
                                         : 'Semua kelas / belum diatur' }}
                                 </span>
                             </div>
@@ -219,7 +219,7 @@
 
                             <!-- Deskripsi Singkat -->
                             <p class="mt-0.5 line-clamp-2 text-xs leading-relaxed font-semibold text-[#465673]">
-                                {{ $modul->deskripsi ?: ('Materi pembelajaran digital untuk siswa ' . ($modul->jenjang->nama_tipe ?? $modul->jenjang->nama_jenjang ?? 'semua kelas') . '.') }}
+                                {{ $modul->deskripsi ?: ('Materi pembelajaran digital untuk siswa ' . ($modul->jenjang->nama_referensi ?? 'semua kelas') . '.') }}
                             </p>
                         </div>
 
@@ -229,12 +229,12 @@
                                 <span>{{ $isVideo ? '▶' : '📄' }}</span> {{ $isVideo ? 'Video Belajar' : 'Dokumen Modul' }}
                             </span>
                             @if($isVideo)
-                                <a href="{{ route('siswa.modul.materi', $modul->id_modul) }}"
+                                <a href="{{ route('siswa.modul.materi', $modul->kode_modul) }}"
                                     class="px-3 py-1.5 bg-red-600 hover:bg-red-700 text-white text-xs font-black rounded-xl shadow-[0_2.5px_0_#be123c] active:translate-y-0.5 active:shadow-none transition flex items-center gap-1.5 shrink-0">
                                     <span>▶</span> Tonton Video
                                 </a>
                             @else
-                                <a href="{{ route('siswa.modul.materi', $modul->id_modul) }}"
+                                <a href="{{ route('siswa.modul.materi', $modul->kode_modul) }}"
                                     class="px-3 py-1.5 bg-[#007FBE] hover:bg-[#00679A] text-white text-xs font-black rounded-xl shadow-[0_2.5px_0_#005580] active:translate-y-0.5 active:shadow-none transition flex items-center gap-1.5 shrink-0">
                                     <span>📖</span> Buka Modul
                                 </a>
@@ -247,7 +247,7 @@
             <div class="col-span-full rounded-2xl sm:rounded-3xl border-2 border-dashed border-[#B2E7FC] bg-white p-12 text-center text-sm font-semibold text-[#465673] shadow-[0_4px_0_#DCEFFF]">
                 <div class="text-4xl mb-2">📚</div>
                 @if(Auth::user()?->jenjang)
-                    Belum ada modul yang tersedia untuk jenjang {{ Auth::user()->jenjang->nama_tipe }}.
+                    Belum ada modul yang tersedia untuk jenjang {{ Auth::user()->jenjang->nama_referensi }}.
                 @else
                     Belum ada modul yang tersedia.
                 @endif

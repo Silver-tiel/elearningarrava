@@ -67,22 +67,22 @@
                                 @if ($user->foto_profil && \Illuminate\Support\Facades\Storage::disk('public')->exists($user->foto_profil))
                                     <img
                                         src="{{ \Illuminate\Support\Facades\Storage::url($user->foto_profil) }}"
-                                        alt="Foto profil {{ $user->nama }}"
+                                        alt="Foto profil {{ $user->nama_pengguna }}"
                                         class="h-20 w-20 rounded-2xl object-cover ring-4 ring-[#DDF3FF] shadow-sm"
                                     >
                                 @else
                                     <div class="flex h-20 w-20 items-center justify-center rounded-2xl bg-[#DDF3FF] text-2xl font-black text-[#007FBE] ring-4 ring-[#DDF3FF] shadow-sm">
-                                        {{ strtoupper(substr($user->username ?? 'U', 0, 1)) }}
+                                        {{ strtoupper(substr($user->nama_akun ?? 'U', 0, 1)) }}
                                     </div>
                                 @endif
                             </div>
 
                             <div class="min-w-0 flex-1">
-                                <h2 class="truncate text-xl font-heading font-black text-[#082765]">{{ $user->username ?: 'Username belum diatur' }}</h2>
+                                <h2 class="truncate text-xl font-heading font-black text-[#082765]">{{ $user->nama_akun ?: 'Username belum diatur' }}</h2>
                                 <p class="mt-0.5 break-all text-sm font-semibold text-[#465673]">
                                     {{ $user->email }}
                                     <span class="px-1 text-[#B2E7FC]">•</span>
-                                    {{ $user->jenjang->nama_tipe ?? 'Siswa Terdaftar' }}
+                                    {{ $user->jenjang->nama_referensi ?? 'Siswa Terdaftar' }}
                                 </p>
                                 <div class="mt-3 flex flex-wrap items-center gap-2.5">
                                     <span class="rounded-full bg-[#DDF3FF] px-3 py-1 text-xs font-bold text-[#007FBE] border border-[#B2E7FC]">Siswa</span>
@@ -248,7 +248,7 @@
                         <dl class="grid gap-4 sm:grid-cols-2">
                             <div class="rounded-xl bg-[#F0F6FF] p-3 border border-[#DCEFFF]">
                                 <dt class="text-xs font-bold text-[#72839E]">Nama Lengkap</dt>
-                                <dd class="mt-0.5 text-sm font-black text-[#082765]">{{ $user->nama ?: 'Belum diisi' }}</dd>
+                                <dd class="mt-0.5 text-sm font-black text-[#082765]">{{ $user->nama_pengguna ?: 'Belum diisi' }}</dd>
                             </div>
                             <div class="rounded-xl bg-[#F0F6FF] p-3 border border-[#DCEFFF]">
                                 <dt class="text-xs font-bold text-[#72839E]">Email</dt>
@@ -260,7 +260,7 @@
                             </div>
                             <div class="rounded-xl bg-[#F0F6FF] p-3 border border-[#DCEFFF]">
                                 <dt class="text-xs font-bold text-[#72839E]">Jenjang Akademik</dt>
-                                <dd class="mt-0.5 text-sm font-black text-[#082765]">{{ $user->jenjang->nama_tipe ?? 'Belum diisi' }}</dd>
+                                <dd class="mt-0.5 text-sm font-black text-[#082765]">{{ $user->jenjang->nama_referensi ?? 'Belum diisi' }}</dd>
                             </div>
                             <div class="rounded-xl bg-[#F0F6FF] p-3 border border-[#DCEFFF]">
                                 <dt class="text-xs font-bold text-[#72839E]">Asal Sekolah</dt>
@@ -303,7 +303,7 @@
                         <div class="flex flex-col sm:flex-row items-center gap-6 rounded-2xl bg-[#F0F6FF] p-5 border-2 border-[#DCEFFF]">
                             <div class="w-full max-w-[200px] shrink-0 bg-white p-3 rounded-2xl border-2 border-[#DCEFFF] shadow-[0_3px_0_#DCEFFF] flex items-center justify-center">
                                 @if(!empty($qrSvg))
-                                    <div id="qr-svg" class="w-full" role="img" aria-label="QR presensi milik {{ $user->nama }}">
+                                    <div id="qr-svg" class="w-full" role="img" aria-label="QR presensi milik {{ $user->nama_pengguna }}">
                                         {!! $qrSvg !!}
                                     </div>
                                 @else
@@ -311,14 +311,14 @@
                                 @endif
                             </div>
                             <div class="flex-1 text-center sm:text-left min-w-0">
-                                <h3 class="text-base font-heading font-black text-[#082765] truncate">{{ $user->nama }}</h3>
+                                <h3 class="text-base font-heading font-black text-[#082765] truncate">{{ $user->nama_pengguna }}</h3>
                                 <p class="text-xs font-bold text-[#465673] mt-0.5">NISN: <span class="font-extrabold text-[#007FBE]">{{ $user->nisn ?: '—' }}</span></p>
                                 
                                 <div class="mt-3">
                                     <span class="text-[11px] font-bold text-[#72839E] uppercase tracking-wider">Kelas:</span>
                                     @if($user->jenjang && $user->tingkatKelas)
                                         <span class="mt-1 inline-block rounded-xl bg-[#DDF3FF] border border-[#B2E7FC] px-2.5 py-1 text-xs font-bold text-[#007FBE]">
-                                            {{ $user->jenjang->nama_tipe }} • {{ $user->tingkatKelas->nama }}
+                                            {{ $user->jenjang->nama_referensi }} • {{ $user->tingkatKelas->nama_tingkat_kelas }}
                                         </span>
                                     @else
                                         <p class="text-xs text-[#72839E] italic mt-0.5">Tingkat kelas belum diatur. Hubungi admin sekolah.</p>
@@ -539,11 +539,12 @@
                                 @foreach ($achievements as $achievement)
                                     <li class="flex min-w-0 items-center gap-3 rounded-2xl bg-[#F0F6FF] border border-[#DCEFFF] p-3 transition hover:border-[#007FBE] hover:shadow-[0_3px_0_#B2E7FC]">
                                         @php
-                                            $gambarAch = $achievement->achievement?->gambar_achivement;
+                                            $gambarAch = $achievement->achievement?->gambar_penghargaan;
+                                            $namaAch = $achievement->achievement?->nama_penghargaan ?? 'Penghargaan';
                                         @endphp
                                         @if ($gambarAch && \Illuminate\Support\Facades\Storage::disk('public')->exists($gambarAch))
                                             <img src="{{ \Illuminate\Support\Facades\Storage::url($gambarAch) }}"
-                                                 alt="{{ $achievement->nama }}"
+                                                 alt="{{ $namaAch }}"
                                                  class="h-10 w-10 shrink-0 rounded-xl object-cover ring-2 ring-[#B2E7FC] shadow-sm bg-white">
                                         @else
                                             <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-100 text-amber-600 shadow-sm" aria-hidden="true">
@@ -553,7 +554,7 @@
                                             </span>
                                         @endif
                                         <div class="min-w-0">
-                                            <p class="truncate text-xs font-black text-[#082765]">{{ $achievement->nama }}</p>
+                                            <p class="truncate text-xs font-black text-[#082765]">{{ $namaAch }}</p>
                                             <p class="mt-0.5 text-[11px] font-semibold text-[#72839E]">Diraih: {{ $achievement->waktu_pencapaian?->format('d M Y') }}</p>
                                         </div>
                                     </li>
@@ -607,9 +608,9 @@
                             @foreach ($quizResults->reverse() as $hasil)
                                 <tr>
                                     <td class="py-3.5 pr-4 text-xs font-semibold text-[#465673]">
-                                        {{ \Illuminate\Support\Carbon::parse($hasil->waktu_dapat)->translatedFormat('d M Y, H:i') }}
+                                        {{ \Illuminate\Support\Carbon::parse($hasil->waktu_pengerjaan)->translatedFormat('d M Y, H:i') }}
                                     </td>
-                                    <td class="py-3.5 pr-4 font-bold text-[#082765]">{{ $hasil->quiz?->judul ?? 'Kuis' }}</td>
+                                    <td class="py-3.5 pr-4 font-bold text-[#082765]">{{ $hasil->quiz?->judul_kuis ?? 'Kuis' }}</td>
                                     <td class="py-3.5 pr-4 text-right font-black text-[#007FBE]">
                                         {{ $hasil->nilai !== null ? number_format($hasil->nilai, 1) . '%' : '—' }}
                                     </td>
@@ -661,27 +662,28 @@
             </div>
 
             <div>
-                <label for="username" class="mb-1.5 block text-xs font-bold text-[#465673]">Username</label>
+                <label for="nama_akun" class="mb-1.5 block text-xs font-bold text-[#465673]">Username</label>
                 <input
-                    id="username"
-                    name="username"
+                    id="nama_akun"
+                    name="nama_akun"
                     type="text"
-                    value="{{ old('username', $user->username) }}"
+                    value="{{ old('nama_akun', $user->nama_akun) }}"
                     autocomplete="username"
                     required
                     maxlength="50"
                     placeholder="Masukkan username"
                     class="h-11 w-full rounded-xl border-2 border-[#DCEFFF] bg-[#F0F6FF] px-3.5 text-sm font-semibold text-[#12233F] outline-none transition focus:border-[#007FBE] focus:bg-white focus:ring-4 focus:ring-[#DDF3FF]"
                 >
+                @error('nama_akun')<p class="mt-1 text-xs font-bold text-red-600">{{ $message }}</p>@enderror
                 @error('username')<p class="mt-1 text-xs font-bold text-red-600">{{ $message }}</p>@enderror
             </div>
 
             <div>
-                <label for="nama" class="mb-1.5 block text-xs font-bold text-[#465673]">Nama Lengkap</label>
+                <label for="nama_pengguna" class="mb-1.5 block text-xs font-bold text-[#465673]">Nama Lengkap</label>
                 <input
-                    id="nama"
+                    id="nama_pengguna"
                     type="text"
-                    value="{{ $user->nama }}"
+                    value="{{ $user->nama_pengguna }}"
                     readonly
                     aria-describedby="nama-readonly-note"
                     class="h-11 w-full cursor-not-allowed rounded-xl border-2 border-[#DCEFFF] bg-slate-100 px-3.5 text-sm font-bold text-[#72839E]"
@@ -717,11 +719,11 @@
                 </div>
 
                 <div>
-                    <label for="id_jenjang" class="mb-1.5 block text-xs font-bold text-[#465673]">Jenjang Akademik</label>
+                    <label for="kode_jenjang" class="mb-1.5 block text-xs font-bold text-[#465673]">Jenjang Akademik</label>
                     <input
-                        id="id_jenjang"
+                        id="kode_jenjang"
                         type="text"
-                        value="{{ $user->jenjang->nama_tipe ?? 'Belum ditentukan' }}"
+                        value="{{ $user->jenjang->nama_referensi ?? 'Belum ditentukan' }}"
                         readonly
                         aria-describedby="jenjang-readonly-note"
                         class="h-11 w-full cursor-not-allowed rounded-xl border-2 border-[#DCEFFF] bg-slate-100 px-3.5 text-sm font-bold text-[#72839E]"
@@ -789,7 +791,7 @@
 
         // Download & Print QR Presensi
         (function () {
-            var namaFile = 'qr-presensi-{{ \Illuminate\Support\Str::slug($user->nama) ?: 'siswa' }}.png';
+            var namaFile = 'qr-presensi-{{ \Illuminate\Support\Str::slug($user->nama_pengguna) ?: 'siswa' }}.png';
 
             function cetakQr() {
                 window.print();

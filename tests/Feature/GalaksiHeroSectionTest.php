@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\MasterReferensi;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -19,15 +20,14 @@ class GalaksiHeroSectionTest extends TestCase
         $this->seed(\Database\Seeders\MasterDataSeeder::class);
 
         $this->siswa = User::create([
-            'nama' => 'Siswa Galaksi',
-            'username' => 'siswagalaksi',
+            'nama_pengguna' => 'Siswa Galaksi',
+            'nama_akun' => 'siswagalaksi',
             'email' => 'galaksi@example.com',
             'nisn' => '9988776655',
             'password' => bcrypt('password'),
-            'id_tipeuser' => 3,
-            'id_jenjang' => 1,
+            'kode_tipe_pengguna' => MasterReferensi::PERAN_SISWA,
+            'kode_jenjang' => MasterReferensi::JENJANG_SD,
             'status_akun' => 'Aktif',
-            'total_poin' => 100,
         ]);
     }
 
@@ -96,13 +96,13 @@ class GalaksiHeroSectionTest extends TestCase
 
         $switchResponse = $this->actingAs($this->siswa)
             ->patch(route('siswa.profil.hero_theme'), [
-                'hero_theme' => 'galaksi',
+                'tema_tampilan' => 'galaksi',
                 'redirect_to' => 'profil',
             ]);
 
         $switchResponse->assertRedirect(route('siswa.profil'));
         $switchResponse->assertSessionHas('success', 'Tema hero dashboard berhasil diganti ke Galaksi Piksel.');
-        $this->assertSame('galaksi', $this->siswa->fresh()->hero_theme);
+        $this->assertSame('galaksi', $this->siswa->fresh()->tema_tampilan);
 
         // Setelah diganti di profil, dashboard otomatis memakai hero Galaksi Piksel
         $dashboardAfter = $this->actingAs($this->siswa->fresh())->get(route('siswa.dashboard'));
@@ -113,12 +113,12 @@ class GalaksiHeroSectionTest extends TestCase
         // Kembalikan ke Samudra lewat tombol pengalih pada hero dashboard
         $switchBackResponse = $this->actingAs($this->siswa->fresh())
             ->patch(route('siswa.profil.hero_theme'), [
-                'hero_theme' => 'samudra',
+                'tema_tampilan' => 'samudra',
                 'redirect_to' => 'dashboard',
             ]);
 
         $switchBackResponse->assertRedirect(route('siswa.dashboard'));
-        $this->assertSame('samudra', $this->siswa->fresh()->hero_theme);
+        $this->assertSame('samudra', $this->siswa->fresh()->tema_tampilan);
     }
 
     public function test_invalid_hero_theme_is_rejected(): void
@@ -126,11 +126,11 @@ class GalaksiHeroSectionTest extends TestCase
         $response = $this->actingAs($this->siswa)
             ->from(route('siswa.profil'))
             ->patch(route('siswa.profil.hero_theme'), [
-                'hero_theme' => 'tema-tidak-valid',
+                'tema_tampilan' => 'tema-tidak-valid',
             ]);
 
         $response->assertRedirect(route('siswa.profil'));
-        $response->assertSessionHasErrors('hero_theme');
-        $this->assertSame('samudra', $this->siswa->fresh()->hero_theme);
+        $response->assertSessionHasErrors('tema_tampilan');
+        $this->assertSame('samudra', $this->siswa->fresh()->tema_tampilan);
     }
 }

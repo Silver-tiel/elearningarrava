@@ -2,122 +2,224 @@
 
 namespace App\Models;
 
-use Illuminate\Database\Eloquent\Collection;
+use App\Support\KodeGenerator;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
-use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Support\Carbon;
 
 /**
- * @property int $id_sesi
- * @property int|null $id_kelas
- * @property int|null $id_jenjang
- * @property int|null $id_tingkat_kelas
- * @property int|null $id_mapel
- * @property int $id_guru
- * @property string $judul
- * @property int $pertemuan_ke
- * @property Carbon|null $tanggal
+ * @property string $kode_sesi
+ * @property string|null $kode_kelas
+ * @property string|null $kode_jenjang
+ * @property string|null $kode_tingkat_kelas
+ * @property string|null $kode_mapel
+ * @property string $id_guru
+ * @property string $judul_sesi
+ * @property int|null $pertemuan_ke
+ * @property Carbon $tanggal_sesi
+ * @property string|null $waktu_mulai
+ * @property string|null $waktu_selesai
  * @property Carbon|null $batas_tepat_waktu
- * @property string $status
+ * @property Carbon|null $batas_kadaluarsa
+ * @property int|null $toleransi_telat_menit
+ * @property string|null $token_sesi
+ * @property string $status_sesi
  * @property string|null $kunci_otomatis
- * @property int|null $presensi_count
- * @property-read Kelas|null $kelas
- * @property-read Jenjang|null $jenjang
- * @property-read TingkatKelas|null $tingkatKelas
- * @property-read Mapel|null $mapel
- * @property-read User|null $guru
- * @property-read Collection|Presensi[] $presensi
- * @property-read Collection|PresensiSiswa[] $presensiSiswa
  */
 class SesiPresensi extends Model
 {
-    protected $table = 'sesi_presensi';
+    public const STATUS_BUKA = 'buka';
+    public const STATUS_TUTUP = 'tutup';
+    public const STATUS_KADALUARSA = 'kadaluarsa';
 
-    protected $primaryKey = 'id_sesi';
+    protected $table = 'sesi_presensi';
+    protected $primaryKey = 'kode_sesi';
+    public $incrementing = false;
+    protected $keyType = 'string';
+    public $timestamps = true;
 
     protected $fillable = [
-        'id_kelas', 'id_jenjang', 'id_tingkat_kelas', 'id_mapel', 'id_guru', 'judul', 'pertemuan_ke',
-        'tanggal', 'batas_tepat_waktu', 'status', 'kunci_otomatis',
+        'kode_sesi',
+        'kode_kelas',
+        'kode_jenjang',
+        'kode_tingkat_kelas',
+        'kode_mapel',
+        'id_guru',
+        'judul_sesi',
+        'pertemuan_ke',
+        'tanggal_sesi',
+        'waktu_mulai',
+        'waktu_selesai',
+        'batas_tepat_waktu',
+        'batas_kadaluarsa',
+        'toleransi_telat_menit',
+        'token_sesi',
+        'status_sesi',
+        'kunci_otomatis',
     ];
 
+    protected $hidden = ['token_sesi'];
+
     protected $casts = [
-        'tanggal' => 'date',
+        'tanggal_sesi' => 'date',
         'batas_tepat_waktu' => 'datetime',
+        'batas_kadaluarsa' => 'datetime',
+        'pertemuan_ke' => 'integer',
+        'toleransi_telat_menit' => 'integer',
     ];
+
+    protected static function booted(): void
+    {
+        static::creating(function (SesiPresensi $sesi) {
+            if (empty($sesi->kode_sesi)) {
+                $sesi->kode_sesi = KodeGenerator::acakDenganTanggal('sesi_presensi', 'kode_sesi', 'SESI-', 4);
+            }
+        });
+    }
 
     public function kelas(): BelongsTo
     {
-        return $this->belongsTo(Kelas::class, 'id_kelas', 'id_kelas');
+        return $this->belongsTo(Kelas::class, 'kode_kelas', 'kode_kelas');
     }
 
     public function jenjang(): BelongsTo
     {
-        return $this->belongsTo(Jenjang::class, 'id_jenjang', 'id_jenjang');
+        return $this->belongsTo(MasterReferensi::class, 'kode_jenjang', 'kode_referensi');
     }
 
     public function tingkatKelas(): BelongsTo
     {
-        return $this->belongsTo(TingkatKelas::class, 'id_tingkat_kelas', 'id_tingkat');
+        return $this->belongsTo(TingkatKelas::class, 'kode_tingkat_kelas', 'kode_tingkat_kelas');
     }
 
     public function mapel(): BelongsTo
     {
-        return $this->belongsTo(Mapel::class, 'id_mapel', 'id_mapel');
+        return $this->belongsTo(Mapel::class, 'kode_mapel', 'kode_mapel');
     }
 
     public function guru(): BelongsTo
     {
-        return $this->belongsTo(User::class, 'id_guru', 'id_user');
+        return $this->belongsTo(User::class, 'id_guru', 'id_pengguna');
     }
 
     public function presensi(): HasMany
     {
-        return $this->hasMany(Presensi::class, 'id_sesi', 'id_sesi');
-    }
-
-    public function presensiSiswa(): HasMany
-    {
-        return $this->hasMany(PresensiSiswa::class, 'id_sesi_presensi', 'id_sesi');
-    }
-
-    public function laporanHarian(): HasOne
-    {
-        return $this->hasOne(LaporanHarian::class, 'id_sesi_presensi', 'id_sesi');
+        return $this->hasMany(Presensi::class, 'kode_sesi', 'kode_sesi');
     }
 
     public function isBuka(): bool
     {
-        return $this->status === 'buka';
+        return $this->status_sesi === self::STATUS_BUKA;
     }
 
     public function isHariIni(): bool
     {
-        return $this->tanggal !== null && $this->tanggal->isToday();
+        return $this->tanggal_sesi !== null && $this->tanggal_sesi->isToday();
     }
 
-    /** Sesi hanya berlaku pada tanggalnya; lewat hari = kedaluwarsa (data tetap tersimpan). */
     public function kedaluwarsa(): bool
     {
-        return $this->tanggal !== null && $this->tanggal->lt(now()->startOfDay());
+        if ($this->batas_kadaluarsa !== null) {
+            return $this->batas_kadaluarsa->lte(now());
+        }
+
+        return $this->tanggal_sesi !== null && $this->tanggal_sesi->lt(now()->startOfDay());
     }
 
     public function bisaDipindai(): bool
     {
         return $this->isBuka()
             && $this->isHariIni()
-            && $this->id_jenjang !== null
-            && $this->id_tingkat_kelas !== null
-            && $this->id_mapel !== null;
+            && $this->kode_jenjang !== null
+            && $this->kode_tingkat_kelas !== null
+            && $this->kode_mapel !== null;
     }
 
-    /** dibuka | ditutup | kedaluwarsa */
     public function statusTampil(): string
     {
-        if (! $this->isBuka()) {
-            return 'ditutup';
+        if (!$this->isBuka()) {
+            return $this->status_sesi === self::STATUS_KADALUARSA ? 'kadaluarsa' : 'ditutup';
         }
 
         return $this->kedaluwarsa() ? 'kedaluwarsa' : 'dibuka';
+    }
+
+    /** Scope sesi QR absensi mentor (yang memiliki token_sesi). */
+    public function scopeMentorSessions(Builder $query): Builder
+    {
+        return $query->whereNotNull('token_sesi');
+    }
+
+    /** Scope sesi presensi siswa di kelas (non-token). */
+    public function scopeSiswaSessions(Builder $query): Builder
+    {
+        return $query->whereNull('token_sesi');
+    }
+
+    public function scopeActive(Builder $query): Builder
+    {
+        return $query->where('status_sesi', self::STATUS_BUKA)
+            ->where(function (Builder $q) {
+                $q->whereNull('batas_kadaluarsa')
+                    ->orWhere('batas_kadaluarsa', '>', now());
+            });
+    }
+
+    public function scopeExpired(Builder $query): Builder
+    {
+        return $query->where(function (Builder $q) {
+            $q->where('status_sesi', self::STATUS_KADALUARSA)
+                ->orWhere(function (Builder $q2) {
+                    $q2->where('status_sesi', self::STATUS_BUKA)
+                        ->whereNotNull('batas_kadaluarsa')
+                        ->where('batas_kadaluarsa', '<=', now());
+                });
+        });
+    }
+
+    public function effectiveStatus(): string
+    {
+        if ($this->status_sesi === self::STATUS_TUTUP) {
+            return self::STATUS_TUTUP;
+        }
+
+        if ($this->status_sesi === self::STATUS_KADALUARSA || ($this->batas_kadaluarsa && $this->batas_kadaluarsa->lte(now()))) {
+            return self::STATUS_KADALUARSA;
+        }
+
+        return self::STATUS_BUKA;
+    }
+
+    public function startsAt(): Carbon
+    {
+        $tgl = $this->tanggal_sesi ? $this->tanggal_sesi->toDateString() : now()->toDateString();
+        $jam = $this->waktu_mulai ?: '00:00:00';
+
+        return Carbon::parse($tgl . ' ' . $jam);
+    }
+
+    public function hasStarted(): bool
+    {
+        return $this->startsAt()->lte(now());
+    }
+
+    public function lateThreshold(): ?Carbon
+    {
+        if ($this->batas_tepat_waktu !== null) {
+            return $this->batas_tepat_waktu;
+        }
+
+        if ($this->toleransi_telat_menit === null) {
+            return null;
+        }
+
+        return $this->startsAt()->copy()->addMinutes($this->toleransi_telat_menit);
+    }
+
+    public function checkInUrl(): string
+    {
+        return route('attendance.check-in.link', ['token' => $this->token_sesi]);
     }
 }

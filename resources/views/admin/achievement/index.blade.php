@@ -161,9 +161,9 @@
                         <!-- Top Row: Badge Icon & Status -->
                         <div class="flex items-start justify-between gap-3">
                             <div class="relative">
-                                @if($item->gambar_achivement && \Illuminate\Support\Facades\Storage::disk('public')->exists($item->gambar_achivement))
-                                    <img src="{{ \Illuminate\Support\Facades\Storage::url($item->gambar_achivement) }}"
-                                         alt="{{ $item->nama_achivement }}"
+                                @if($item->gambar_penghargaan && \Illuminate\Support\Facades\Storage::disk('public')->exists($item->gambar_penghargaan))
+                                    <img src="{{ \Illuminate\Support\Facades\Storage::url($item->gambar_penghargaan) }}"
+                                         alt="{{ $item->nama_penghargaan }}"
                                          class="w-16 h-16 rounded-2xl object-cover ring-4 ring-amber-50 shadow-sm bg-slate-50">
                                 @else
                                     <div class="w-16 h-16 rounded-2xl bg-gradient-to-br from-amber-400 to-amber-600 text-white flex items-center justify-center font-bold text-2xl ring-4 ring-amber-50 shadow-sm">
@@ -171,7 +171,7 @@
                                     </div>
                                 @endif
                                 
-                                @if($item->is_active)
+                                @if($item->status_aktif)
                                     <span class="absolute -bottom-1 -right-1 w-4 h-4 rounded-full bg-emerald-500 ring-2 ring-white" title="Aktif"></span>
                                 @else
                                     <span class="absolute -bottom-1 -right-1 w-4 h-4 rounded-full bg-slate-400 ring-2 ring-white" title="Nonaktif"></span>
@@ -179,11 +179,11 @@
                             </div>
 
                             <div class="flex flex-col items-end gap-1.5">
-                                <span class="inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-semibold {{ $item->is_active ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-slate-100 text-slate-600 border border-slate-200' }}">
-                                    {{ $item->is_active ? '● Aktif' : '○ Nonaktif' }}
+                                <span class="inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-semibold {{ $item->status_aktif ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-slate-100 text-slate-600 border border-slate-200' }}">
+                                    {{ $item->status_aktif ? '● Aktif' : '○ Nonaktif' }}
                                 </span>
                                 <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg text-xs font-bold bg-amber-50 text-amber-700 border border-amber-200">
-                                    ★ {{ number_format($item->minimal_poin_achivement) }} Poin
+                                    ★ {{ number_format($item->minimal_poin_penghargaan) }} Poin
                                 </span>
                             </div>
                         </div>
@@ -191,10 +191,10 @@
                         <!-- Info: Nama & Deskripsi -->
                         <div class="mt-4">
                             <h3 class="text-lg font-bold text-slate-800 leading-snug">
-                                {{ $item->nama_achivement }}
+                                {{ $item->nama_penghargaan }}
                             </h3>
                             <p class="text-sm text-slate-500 mt-1 line-clamp-2 leading-relaxed">
-                                {{ $item->deskripsi ?: 'Tidak ada deskripsi tambahan.' }}
+                                {{ $item->deskripsi_penghargaan ?: 'Tidak ada deskripsi tambahan.' }}
                             </p>
                         </div>
 
@@ -205,7 +205,7 @@
                                 {{ number_format($item->pencapaian_users_count ?? 0) }} Siswa telah meraih
                             </span>
                             <span class="text-slate-400">
-                                ID: #{{ $item->id_achievement }}
+                                {{ $item->kode_penghargaan }}
                             </span>
                         </div>
                     </div>
@@ -213,7 +213,7 @@
                     <!-- Footer Action Buttons -->
                     <div class="px-6 py-3.5 bg-slate-50/70 border-t border-gray-100 flex items-center justify-between gap-2">
                         <!-- Tombol Sinkronisasi -->
-                        <form action="{{ route('admin.achievement.sync', $item->id_achievement) }}" method="POST" class="inline">
+                        <form action="{{ route('admin.achievement.sync', $item->kode_penghargaan) }}" method="POST" class="inline">
                             @csrf
                             <button type="submit"
                                     title="Sinkronkan ke seluruh siswa yang memenuhi syarat poin"
@@ -225,15 +225,15 @@
 
                         <div class="flex items-center gap-2">
                             <!-- Tombol Edit -->
-                            <a href="{{ route('admin.achievement.edit', $item->id_achievement) }}"
+                            <a href="{{ route('admin.achievement.edit', $item->kode_penghargaan) }}"
                                class="px-3 py-1.5 text-xs font-semibold rounded-lg bg-yellow-50 text-yellow-700 hover:bg-yellow-100 border border-yellow-200 transition">
                                 Edit
                             </a>
 
                             <!-- Tombol Hapus -->
-                            <form action="{{ route('admin.achievement.destroy', $item->id_achievement) }}"
+                            <form action="{{ route('admin.achievement.destroy', $item->kode_penghargaan) }}"
                                   method="POST"
-                                  onsubmit="return confirm('Apakah Anda yakin ingin menghapus penghargaan &quot;{{ $item->nama_achivement }}&quot;? Data pencapaian siswa yang terhubung juga akan dibersihkan.')">
+                                  onsubmit="return confirm('Apakah Anda yakin ingin menghapus penghargaan &quot;{{ $item->nama_penghargaan }}&quot;? Data pencapaian siswa yang terhubung juga akan dibersihkan.')">
                                 @csrf
                                 @method('DELETE')
                                 <button type="submit"

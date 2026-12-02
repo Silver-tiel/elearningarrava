@@ -26,7 +26,7 @@
                         <div class="min-w-0">
                             <p class="break-words text-[13px] font-black text-[#082765]">{{ $modul->judul_modul }}</p>
                             <p class="mt-1 text-[11px] font-semibold text-[#465673]">
-                                {{ optional($modul->tipeModul)->nama_tipe ?? ($modul->is_video ? 'Video' : ($modul->is_link ? 'Tautan' : 'PDF')) }}
+                                {{ optional($modul->tipeModul)->nama_referensi ?? ($modul->is_video ? 'Video' : ($modul->is_link ? 'Tautan' : 'PDF')) }}
                             </p>
                         </div>
                     </div>
@@ -35,7 +35,7 @@
                 <dl class="mt-4 space-y-3 px-2 text-xs">
                     <div class="flex items-start justify-between gap-3">
                         <dt class="font-semibold text-[#72839E]">Jenjang</dt>
-                        <dd class="text-right font-bold text-[#12233F]">{{ optional($modul->jenjang)->nama_tipe ?? 'Semua Jenjang' }}</dd>
+                        <dd class="text-right font-bold text-[#12233F]">{{ optional($modul->jenjang)->nama_referensi ?? 'Semua Jenjang' }}</dd>
                     </div>
                     <div class="flex items-start justify-between gap-3">
                         <dt class="font-semibold text-[#72839E]">Jenis materi</dt>
@@ -62,7 +62,7 @@
                         <div>
                             <h2 class="text-lg font-heading font-black text-[#082765]">{{ $modul->judul_modul }}</h2>
                             <p class="mt-1 text-xs font-semibold text-[#465673]">
-                                {{ optional($modul->jenjang)->nama_tipe ?? 'Semua Jenjang' }}
+                                {{ optional($modul->jenjang)->nama_referensi ?? 'Semua Jenjang' }}
                                 &bull;
                                 {{ $modul->is_video ? 'Video Pembelajaran' : ($modul->is_link ? 'Materi Tautan' : 'Bahan Bacaan PDF') }}
                             </p>
@@ -84,21 +84,21 @@
                                     referrerpolicy="strict-origin-when-cross-origin"
                                     allowfullscreen></iframe>
                             </div>
-                        @elseif($modul->is_video && $modul->file_materi && Storage::disk('public')->exists($modul->file_materi))
-                            <video src="{{ Storage::url($modul->file_materi) }}" controls class="mx-auto aspect-video max-h-[600px] w-full rounded-2xl bg-black object-contain shadow-lg"></video>
-                        @elseif($modul->is_pdf && $modul->file_materi && Storage::disk('public')->exists($modul->file_materi))
+                        @elseif($modul->is_video && $modul->berkas_materi && Storage::disk('public')->exists($modul->berkas_materi))
+                            <video src="{{ Storage::url($modul->berkas_materi) }}" controls class="mx-auto aspect-video max-h-[600px] w-full rounded-2xl bg-black object-contain shadow-lg"></video>
+                        @elseif($modul->is_pdf && $modul->berkas_materi && Storage::disk('public')->exists($modul->berkas_materi))
                             <x-custom-pdf-viewer
-                                :url="Storage::url($modul->file_materi)"
+                                :url="Storage::url($modul->berkas_materi)"
                                 :title="$modul->judul_modul"
                                 height="h-[600px]" />
-                        @elseif($modul->is_link && $modul->file_materi)
+                        @elseif($modul->is_link && $modul->berkas_materi)
                             <div class="rounded-2xl border border-[#DCEFFF] bg-white px-5 py-12 text-center shadow-sm sm:px-10">
                                 <div class="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-[#DDF3FF] text-2xl text-[#007FBE]">🔗</div>
                                 <h3 class="text-lg font-heading font-black text-[#082765]">Materi Melalui Tautan Eksternal</h3>
                                 <p class="mx-auto mt-2 max-w-md text-xs leading-5 text-[#52617a]">
                                     Materi pembelajaran ini tersedia melalui tautan berikut.
                                 </p>
-                                <a href="{{ $modul->file_materi }}" target="_blank" rel="noopener noreferrer"
+                                <a href="{{ $modul->berkas_materi }}" target="_blank" rel="noopener noreferrer"
                                     class="mt-5 inline-flex items-center gap-2 rounded-xl bg-[#007FBE] px-5 py-2.5 text-xs font-black text-white shadow-[0_3px_0_#00628E] transition hover:bg-[#00628E]">
                                     Buka Tautan Materi <span aria-hidden="true">&rarr;</span>
                                 </a>

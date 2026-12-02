@@ -2,62 +2,158 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Str;
 
+/**
+ * @property string $kode_soal
+ * @property string|null $kode_kuis
+ * @property string|null $kode_modul
+ * @property string|null $kode_mapel
+ * @property string $kode_jenjang
+ * @property string|null $kode_jenis_soal
+ * @property string|null $tingkat_soal
+ * @property string $kategori_bank
+ * @property int $urutan_soal
+ * @property string|null $id_penulis
+ * @property string|null $kode_soal_induk
+ * @property bool $status_aktif
+ * @property string|null $alasan_nonaktif
+ * @property string|null $teks_pertanyaan
+ * @property string $jawaban_benar
+ * @property string|null $foto_soal
+ * @property int $poin_soal
+ * @property int $durasi_detik
+ */
 class Soal extends Model
 {
     protected $table = 'soal';
-    protected $primaryKey = 'id_soal';
+    protected $primaryKey = 'kode_soal';
+    public $incrementing = false;
+    protected $keyType = 'string';
     public $timestamps = true;
 
     protected $fillable = [
-        'id_quiz',
-        'id_mapel',
-        'parent_soal_id',
         'kode_soal',
-        'id_jenjang',
-        'id_jenis_soal',
+        'kode_kuis',
+        'kode_modul',
+        'kode_mapel',
+        'kode_jenjang',
+        'kode_jenis_soal',
         'tingkat_soal',
         'kategori_bank',
+        'urutan_soal',
         'id_penulis',
-        'aktif',
-        'nonaktif_alasan',
-        'pertanyaan',
+        'kode_soal_induk',
+        'status_aktif',
+        'alasan_nonaktif',
+        'teks_pertanyaan',
         'jawaban_benar',
         'foto_soal',
-        'poin',
+        'poin_soal',
         'durasi_detik',
     ];
 
     protected $casts = [
+        'status_aktif' => 'boolean',
+        'urutan_soal' => 'integer',
+        'poin_soal' => 'integer',
         'durasi_detik' => 'integer',
-        'aktif' => 'boolean',
     ];
 
-    public function quiz()
+    protected static function boot(): void
     {
-        return $this->belongsTo(Quiz::class, 'id_quiz', 'id_quiz');
+        parent::boot();
+
+        static::creating(function (Soal $soal) {
+            if (empty($soal->kode_jenjang)) {
+                $quiz = !empty($soal->kode_kuis) ? Quiz::find($soal->kode_kuis) : null;
+                $modul = !$quiz && !empty($soal->kode_modul) ? Modul::find($soal->kode_modul) : null;
+                $soal->kode_jenjang = $quiz?->kode_jenjang ?? $modul?->kode_jenjang ?? MasterReferensi::JENJANG_SMP;
+            }
+
+            if (empty($soal->kategori_bank)) {
+                if (!empty($soal->kode_modul)) {
+                    $soal->kategori_bank = 'modul';
+                } elseif (!empty($soal->kode_kuis)) {
+                    $quiz = $soal->relationLoaded('quiz') ? $soal->quiz : Quiz::find($soal->kode_kuis);
+                    $soal->kategori_bank = $quiz && $quiz->isDungeon() ? 'dungeon' : ($quiz && $quiz->isModeUjian() ? 'ujian' : 'umum');
+                } else {
+                    $soal->kategori_bank = 'umum';
+                }
+            }
+
+            if (!isset($soal->jawaban_benar)) {
+                $soal->jawaban_benar = '';
+            }
+
+            if (empty($soal->kode_soal)) {
+                $baseCode = $soal->kode_kuis ?: ($soal->kode_modul ?: ('BNK-' . strtoupper(Str::random(4))));
+                $baseCode = substr($baseCode, 0, 20);
+                $prefix = 'SL-' . $baseCode . '-';
+
+                $seq = 1;
+                do {
+                    $code = $prefix . str_pad((string) $seq, 2, '0', STR_PAD_LEFT);
+                    $seq++;
+                } while (static::where('kode_soal', $code)->exists());
+
+                $soal->kode_soal = $code;
+            }
+        });
     }
 
-    public function mapel()
+    public function quiz(): BelongsTo
     {
-        return $this->belongsTo(Mapel::class, 'id_mapel', 'id_mapel');
+        return $this->belongsTo(Quiz::class, 'kode_kuis', 'kode_kuis');
     }
 
-    public function parentSoal()
+    public function modul(): BelongsTo
     {
-        return $this->belongsTo(Soal::class, 'parent_soal_id', 'id_soal');
+        return $this->belongsTo(Modul::class, 'kode_modul', 'kode_modul');
     }
 
-    public function clonedSoal()
+    public function mapel(): BelongsTo
     {
-        return $this->hasMany(Soal::class, 'parent_soal_id', 'id_soal');
+        return $this->belongsTo(Mapel::class, 'kode_mapel', 'kode_mapel');
     }
 
-    public function getIsBankSoalAttribute(): bool
+    public function jenjang(): BelongsTo
     {
-        return is_null($this->id_quiz);
+        return $this->belongsTo(MasterReferensi::class, 'kode_jenjang', 'kode_referensi');
+    }
+
+    public function jenisSoal(): BelongsTo
+    {
+        return $this->belongsTo(MasterReferensi::class, 'kode_jenis_soal', 'kode_referensi');
+    }
+
+    public function penulis(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'id_penulis', 'id_pengguna');
+    }
+
+    public function soalInduk(): BelongsTo
+    {
+        return $this->belongsTo(self::class, 'kode_soal_induk', 'kode_soal');
+    }
+
+    public function clonedSoal(): HasMany
+    {
+        return $this->hasMany(self::class, 'kode_soal_induk', 'kode_soal');
+    }
+
+    public function pilihanSoal(): HasMany
+    {
+        return $this->hasMany(PilihanSoal::class, 'kode_soal', 'kode_soal');
+    }
+
+    public function isBankUmum(): bool
+    {
+        return $this->kode_kuis === null && $this->kode_modul === null;
     }
 
     public function isKhususUjian(): bool
@@ -71,45 +167,40 @@ class Soal extends Model
         return mb_strtolower($clean);
     }
 
-    /**
-     * Memeriksa kelengkapan kualitas soal (Quality Gate) sebelum dipakai ke Kuis/Ujian/Dungeon.
-     *
-     * @return array{layak: bool, masalah: array<int, string>}
-     */
     public function cekKelayakan(): array
     {
         $masalah = [];
 
-        if (empty($this->id_mapel) && empty($this->quiz?->id_mapel)) {
+        if (empty($this->kode_mapel) && empty($this->quiz?->kode_mapel)) {
             $masalah[] = 'Mata pelajaran belum diatur';
         }
 
-        $hasText = trim((string) $this->pertanyaan) !== '';
+        $hasText = trim((string) $this->teks_pertanyaan) !== '';
         $hasPhoto = !empty($this->foto_soal);
         if (!$hasText && !$hasPhoto) {
             $masalah[] = 'Pertanyaan dan gambar kosong';
         }
 
-        $jenis = (int) ($this->id_jenis_soal ?? 1);
+        $jenis = $this->kode_jenis_soal ?? MasterReferensi::SOAL_PG;
         $pilihan = $this->relationLoaded('pilihanSoal') ? $this->pilihanSoal : $this->pilihanSoal()->get();
 
-        if ($jenis === 1) {
-            $nonEmptyChoices = $pilihan->filter(fn($p) => trim((string) $p->teks_pilihan) !== '');
+        if ($jenis === MasterReferensi::SOAL_PG) {
+            $nonEmptyChoices = $pilihan->filter(fn ($p) => trim((string) $p->teks_pilihan) !== '');
             if ($nonEmptyChoices->count() < 2) {
                 $masalah[] = 'Pilihan ganda minimal memiliki 2 opsi jawaban';
             }
-            $correctCount = $pilihan->where('is_correct', true)->count();
+            $correctCount = $pilihan->where('status_benar', true)->count();
             if ($correctCount !== 1) {
                 $masalah[] = $correctCount === 0 ? 'Belum ada kunci jawaban benar' : 'Terdapat lebih dari 1 kunci jawaban';
             }
-        } elseif ($jenis === 3) {
+        } elseif ($jenis === MasterReferensi::SOAL_BS) {
             if ($pilihan->count() < 2) {
                 $masalah[] = 'Opsi Benar/Salah tidak lengkap';
             }
-            if ($pilihan->where('is_correct', true)->count() !== 1) {
+            if ($pilihan->where('status_benar', true)->count() !== 1) {
                 $masalah[] = 'Kunci Benar/Salah belum ditentukan';
             }
-        } elseif ($jenis === 2) {
+        } elseif ($jenis === MasterReferensi::SOAL_ESAI) {
             if (trim((string) $this->jawaban_benar) === '') {
                 $masalah[] = 'Kunci jawaban isian singkat masih kosong';
             }
@@ -121,71 +212,8 @@ class Soal extends Model
         ];
     }
 
-    public function jenjang()
+    public function scopeAktif(Builder $query): Builder
     {
-        return $this->belongsTo(Jenjang::class, 'id_jenjang', 'id_jenjang');
-    }
-
-    public function jenisSoal()
-    {
-        return $this->belongsTo(JenisSoal::class, 'id_jenis_soal', 'id_jenis_soal');
-    }
-
-    public function penulis()
-    {
-        return $this->belongsTo(User::class, 'id_penulis', 'id_user');
-    }
-
-    // Relasi ke pilihan soal (untuk pilihan ganda)
-    public function pilihanSoal()
-    {
-        return $this->hasMany(PilihanSoal::class, 'id_soal', 'id_soal');
-    }
-
-    protected static function boot()
-    {
-        parent::boot();
-
-        static::creating(function ($soal) {
-            if (is_null($soal->id_jenjang) && \Illuminate\Support\Facades\Schema::hasColumn($soal->getTable(), 'id_jenjang')) {
-                $soal->id_jenjang = ($soal->id_quiz && \Illuminate\Support\Facades\Schema::hasColumn('quiz', 'id_jenjang')
-                    ? Quiz::where('id_quiz', $soal->id_quiz)->value('id_jenjang')
-                    : null) ?? 2;
-            }
-
-            if (\Illuminate\Support\Facades\Schema::hasTable($soal->getTable()) && !\Illuminate\Support\Facades\Schema::hasColumn($soal->getTable(), 'kode_soal')) {
-                return;
-            }
-
-            if (\Illuminate\Support\Facades\Schema::hasColumn($soal->getTable(), 'id_jenjang') && empty($soal->id_jenjang)) {
-                $quiz = !empty($soal->id_quiz) ? Quiz::find($soal->id_quiz) : null;
-                $soal->id_jenjang = $quiz?->id_jenjang ?: 2;
-            }
-
-            if (empty($soal->kode_soal)) {
-                $quizKode = null;
-                if ($soal->relationLoaded('quiz') && $soal->quiz && !empty($soal->quiz->kode_quiz)) {
-                    $quizKode = $soal->quiz->kode_quiz;
-                } elseif (!empty($soal->id_quiz)) {
-                    $quiz = Quiz::find($soal->id_quiz);
-                    $quizKode = $quiz && !empty($quiz->kode_quiz) ? $quiz->kode_quiz : null;
-                }
-
-                $prefix = 'SL-' . ($quizKode ?: ('BNK-' . strtoupper(Str::random(4)))) . '-';
-                
-                $seq = 1;
-                do {
-                    $code = $prefix . str_pad($seq, 2, '0', STR_PAD_LEFT);
-                    $seq++;
-                } while (static::where('kode_soal', $code)->exists());
-
-                $soal->kode_soal = $code;
-            }
-        });
-    }
-
-    public function getRouteKeyName()
-    {
-        return 'kode_soal';
+        return $query->where('status_aktif', true);
     }
 }

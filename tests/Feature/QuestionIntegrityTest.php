@@ -2,107 +2,26 @@
 
 namespace Tests\Feature;
 
+use App\Models\MasterReferensi;
 use App\Models\PilihanSoal;
 use App\Models\Quiz;
 use App\Models\Soal;
 use App\Models\User;
-use Illuminate\Database\Schema\Blueprint;
+use Database\Seeders\MasterDataSeeder;
+use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
-use Illuminate\Support\Facades\Schema;
 use Tests\TestCase;
 
 class QuestionIntegrityTest extends TestCase
 {
+    use RefreshDatabase;
+
     protected function setUp(): void
     {
         parent::setUp();
         $this->withoutMiddleware();
-
-        Schema::create('jenjang', function (Blueprint $table) {
-            $table->increments('id_jenjang');
-            $table->string('nama_tipe');
-        });
-        Schema::create('jenis_soal', function (Blueprint $table) {
-            $table->increments('id_jenis_soal');
-            $table->string('nama_jenis_soal');
-            $table->timestamps();
-        });
-        Schema::create('quiz', function (Blueprint $table) {
-            $table->increments('id_quiz');
-            $table->string('kode_quiz')->nullable();
-            $table->string('judul');
-            $table->text('deskripsi')->nullable();
-            $table->unsignedInteger('id_tipequiz')->default(1);
-            $table->unsignedInteger('id_tingkatquiz')->default(1);
-            $table->unsignedInteger('id_jenjang')->nullable();
-            $table->unsignedInteger('id_mapel')->nullable();
-            $table->dateTime('waktu_kadaluarsa')->nullable();
-            $table->string('mode_pengerjaan')->nullable();
-            $table->integer('durasi_total_menit')->nullable();
-            $table->string('token')->nullable();
-            $table->string('foto_quiz')->nullable();
-            $table->string('opsi_preview')->default('lengkap');
-            $table->string('proggressQuiz')->nullable();
-            $table->timestamps();
-        });
-        Schema::create('soal', function (Blueprint $table) {
-            $table->increments('id_soal');
-            $table->string('kode_soal')->nullable();
-            $table->unsignedInteger('id_quiz');
-            $table->unsignedInteger('id_mapel')->nullable();
-            $table->unsignedInteger('parent_soal_id')->nullable();
-            $table->unsignedInteger('id_jenjang')->nullable();
-            $table->unsignedInteger('id_jenis_soal')->nullable();
-            $table->text('pertanyaan');
-            $table->text('jawaban_benar');
-            $table->string('foto_soal')->nullable();
-            $table->integer('poin')->default(10);
-            $table->unsignedSmallInteger('durasi_detik')->default(20);
-            $table->timestamps();
-        });
-        Schema::create('pilihan_soal', function (Blueprint $table) {
-            $table->increments('id_pilihan');
-            $table->unsignedInteger('id_soal');
-            $table->string('label');
-            $table->text('teks_pilihan');
-            $table->boolean('is_correct')->default(false);
-            $table->timestamps();
-        });
-        Schema::create('user', function (Blueprint $table) {
-            $table->increments('id_user');
-            $table->string('nama');
-            $table->string('email')->unique();
-            $table->string('password');
-            $table->unsignedInteger('id_tipeuser')->nullable();
-            $table->integer('total_poin')->default(0);
-            $table->timestamps();
-        });
-        Schema::create('hasilquizmodul', function (Blueprint $table) {
-            $table->increments('id_hasil');
-            $table->unsignedInteger('id_user');
-            $table->unsignedInteger('id_quiz');
-            $table->integer('total_poin')->default(0);
-            $table->integer('poin_didapat')->default(0);
-            $table->boolean('is_lulus')->default(false);
-            $table->timestamp('waktu_dapat')->nullable();
-            $table->timestamps();
-        });
-
-        Schema::table('jenjang', function (Blueprint $table) {
-            $table->timestamps();
-        });
-        \Illuminate\Support\Facades\DB::table('jenjang')->insert([
-            'id_jenjang' => 1,
-            'nama_tipe' => 'SMA',
-            'created_at' => now(),
-            'updated_at' => now(),
-        ]);
-        \Illuminate\Support\Facades\DB::table('jenis_soal')->insert([
-            ['id_jenis_soal' => 1, 'nama_jenis_soal' => 'Pilihan Ganda', 'created_at' => now(), 'updated_at' => now()],
-            ['id_jenis_soal' => 2, 'nama_jenis_soal' => 'Essay', 'created_at' => now(), 'updated_at' => now()],
-            ['id_jenis_soal' => 3, 'nama_jenis_soal' => 'Benar/Salah', 'created_at' => now(), 'updated_at' => now()],
-        ]);
+        $this->seed(MasterDataSeeder::class);
     }
 
     public function test_quiz_creation_persists_the_question_type_and_one_correct_option(): void
@@ -121,9 +40,9 @@ class QuestionIntegrityTest extends TestCase
         ]]))->assertRedirect(route('admin.quiz'));
 
         $soal = Soal::with('pilihanSoal')->firstOrFail();
-        $this->assertSame(1, $soal->id_jenis_soal);
+        $this->assertSame(MasterReferensi::SOAL_PG, $soal->kode_jenis_soal);
         $this->assertSame('B', $soal->jawaban_benar);
-        $this->assertSame(['B'], $soal->pilihanSoal->where('is_correct', true)->pluck('label')->all());
+        $this->assertSame(['B'], $soal->pilihanSoal->where('status_benar', true)->pluck('label_pilihan')->all());
     }
 
     public function test_quiz_creation_rejects_a_correct_key_on_an_empty_option(): void
@@ -141,7 +60,7 @@ class QuestionIntegrityTest extends TestCase
             ],
         ]]))->assertSessionHasErrors('soal.0.pilihan');
 
-        $this->assertDatabaseCount('quiz', 0);
+        $this->assertDatabaseCount('kuis', 0);
         $this->assertDatabaseCount('soal', 0);
     }
 
@@ -184,10 +103,10 @@ class QuestionIntegrityTest extends TestCase
         ]]))->assertRedirect(route('admin.quiz'));
 
         $soal = Soal::with('pilihanSoal')->firstOrFail();
-        $this->assertSame(3, $soal->id_jenis_soal);
+        $this->assertSame(MasterReferensi::SOAL_BS, $soal->kode_jenis_soal);
         $this->assertSame('B', $soal->jawaban_benar);
-        $this->assertSame(['A', 'B'], $soal->pilihanSoal->pluck('label')->all());
-        $this->assertSame(['B'], $soal->pilihanSoal->where('is_correct', true)->pluck('label')->all());
+        $this->assertSame(['A', 'B'], $soal->pilihanSoal->pluck('label_pilihan')->all());
+        $this->assertSame(['B'], $soal->pilihanSoal->where('status_benar', true)->pluck('label_pilihan')->all());
     }
 
     public function test_short_answer_question_type_is_persisted(): void
@@ -201,7 +120,7 @@ class QuestionIntegrityTest extends TestCase
         ]]))->assertRedirect(route('admin.quiz'));
 
         $soal = Soal::firstOrFail();
-        $this->assertSame(2, $soal->id_jenis_soal);
+        $this->assertSame(MasterReferensi::SOAL_ESAI, $soal->kode_jenis_soal);
         $this->assertSame('Jakarta', $soal->jawaban_benar);
         $this->assertDatabaseCount('pilihan_soal', 0);
     }
@@ -209,24 +128,28 @@ class QuestionIntegrityTest extends TestCase
     public function test_answer_key_conflict_does_not_make_an_incorrect_option_correct(): void
     {
         $user = User::create([
-            'nama' => 'Siswa Konflik',
+            'nama_pengguna' => 'Siswa Konflik',
             'email' => 'key-conflict@example.com',
             'password' => bcrypt('password123'),
-            'id_tipeuser' => 3,
-            'total_poin' => 0,
+            'kode_tipe_pengguna' => MasterReferensi::PERAN_SISWA,
+            'kode_jenjang' => MasterReferensi::JENJANG_SMA,
         ]);
-        $quiz = Quiz::create(['judul' => 'Kuis Kunci Bertentangan', 'mode_pengerjaan' => 'biasa']);
+        $quiz = Quiz::create([
+            'judul_kuis' => 'Kuis Kunci Bertentangan',
+            'kode_jenjang' => MasterReferensi::JENJANG_SMA,
+            'mode_pengerjaan' => 'biasa',
+        ]);
         $soal = Soal::create([
-            'id_quiz' => $quiz->id_quiz,
-            'id_jenis_soal' => 1,
-            'pertanyaan' => 'Pilih opsi yang benar',
+            'kode_kuis' => $quiz->kode_kuis,
+            'kode_jenis_soal' => MasterReferensi::SOAL_PG,
+            'teks_pertanyaan' => 'Pilih opsi yang benar',
             'jawaban_benar' => 'A',
         ]);
-        PilihanSoal::create(['id_soal' => $soal->id_soal, 'label' => 'A', 'teks_pilihan' => 'Opsi A', 'is_correct' => false]);
-        PilihanSoal::create(['id_soal' => $soal->id_soal, 'label' => 'B', 'teks_pilihan' => 'Opsi B', 'is_correct' => true]);
+        PilihanSoal::create(['kode_soal' => $soal->kode_soal, 'label_pilihan' => 'A', 'teks_pilihan' => 'Opsi A', 'status_benar' => false]);
+        PilihanSoal::create(['kode_soal' => $soal->kode_soal, 'label_pilihan' => 'B', 'teks_pilihan' => 'Opsi B', 'status_benar' => true]);
 
-        $this->actingAs($user)->post(route('siswa.quiz.submit', $quiz->id_quiz), [
-            'jawaban' => [$soal->id_soal => 'A'],
+        $this->actingAs($user)->post(route('siswa.quiz.submit', $quiz->kode_kuis), [
+            'jawaban' => [$soal->kode_soal => 'A'],
         ])->assertSessionHas('quiz_result', function (array $result): bool {
             return $result['benar'] === 0 && $result['poin_didapat'] === 0;
         });
@@ -235,24 +158,28 @@ class QuestionIntegrityTest extends TestCase
     public function test_multiple_legacy_correct_flags_are_not_accepted_as_multiple_answers(): void
     {
         $user = User::create([
-            'nama' => 'Siswa Kunci Ganda',
+            'nama_pengguna' => 'Siswa Kunci Ganda',
             'email' => 'multiple-keys@example.com',
             'password' => bcrypt('password123'),
-            'id_tipeuser' => 3,
-            'total_poin' => 0,
+            'kode_tipe_pengguna' => MasterReferensi::PERAN_SISWA,
+            'kode_jenjang' => MasterReferensi::JENJANG_SMA,
         ]);
-        $quiz = Quiz::create(['judul' => 'Kuis Kunci Ganda', 'mode_pengerjaan' => 'biasa']);
+        $quiz = Quiz::create([
+            'judul_kuis' => 'Kuis Kunci Ganda',
+            'kode_jenjang' => MasterReferensi::JENJANG_SMA,
+            'mode_pengerjaan' => 'biasa',
+        ]);
         $soal = Soal::create([
-            'id_quiz' => $quiz->id_quiz,
-            'id_jenis_soal' => 1,
-            'pertanyaan' => 'Hanya satu pilihan yang boleh benar',
+            'kode_kuis' => $quiz->kode_kuis,
+            'kode_jenis_soal' => MasterReferensi::SOAL_PG,
+            'teks_pertanyaan' => 'Hanya satu pilihan yang boleh benar',
             'jawaban_benar' => 'A',
         ]);
-        PilihanSoal::create(['id_soal' => $soal->id_soal, 'label' => 'A', 'teks_pilihan' => 'Opsi A', 'is_correct' => true]);
-        PilihanSoal::create(['id_soal' => $soal->id_soal, 'label' => 'B', 'teks_pilihan' => 'Opsi B', 'is_correct' => true]);
+        PilihanSoal::create(['kode_soal' => $soal->kode_soal, 'label_pilihan' => 'A', 'teks_pilihan' => 'Opsi A', 'status_benar' => true]);
+        PilihanSoal::create(['kode_soal' => $soal->kode_soal, 'label_pilihan' => 'B', 'teks_pilihan' => 'Opsi B', 'status_benar' => true]);
 
-        $this->actingAs($user)->post(route('siswa.quiz.submit', $quiz->id_quiz), [
-            'jawaban' => [$soal->id_soal => 'A'],
+        $this->actingAs($user)->post(route('siswa.quiz.submit', $quiz->kode_kuis), [
+            'jawaban' => [$soal->kode_soal => 'A'],
         ])->assertSessionHas('quiz_result', function (array $result): bool {
             return $result['benar'] === 0 && $result['poin_didapat'] === 0;
         });
@@ -260,21 +187,24 @@ class QuestionIntegrityTest extends TestCase
 
     public function test_manual_question_update_synchronizes_answer_key_and_option_rows(): void
     {
-        $quiz = Quiz::create(['judul' => 'Kuis Manual']);
+        $quiz = Quiz::create([
+            'judul_kuis' => 'Kuis Manual',
+            'kode_jenjang' => MasterReferensi::JENJANG_SMA,
+        ]);
         $soal = Soal::create([
-            'id_quiz' => $quiz->id_quiz,
-            'id_jenis_soal' => 1,
-            'pertanyaan' => 'Pertanyaan lama',
+            'kode_kuis' => $quiz->kode_kuis,
+            'kode_jenis_soal' => MasterReferensi::SOAL_PG,
+            'teks_pertanyaan' => 'Pertanyaan lama',
             'jawaban_benar' => 'B',
         ]);
-        PilihanSoal::create(['id_soal' => $soal->id_soal, 'label' => 'A', 'teks_pilihan' => 'Lama A', 'is_correct' => false]);
-        PilihanSoal::create(['id_soal' => $soal->id_soal, 'label' => 'B', 'teks_pilihan' => 'Lama B', 'is_correct' => true]);
+        PilihanSoal::create(['kode_soal' => $soal->kode_soal, 'label_pilihan' => 'A', 'teks_pilihan' => 'Lama A', 'status_benar' => false]);
+        PilihanSoal::create(['kode_soal' => $soal->kode_soal, 'label_pilihan' => 'B', 'teks_pilihan' => 'Lama B', 'status_benar' => true]);
 
-        $this->put(route('soal.update', $soal->id_soal), [
-            'id_quiz' => $quiz->id_quiz,
-            'id_jenjang' => 1,
-            'id_jenis_soal' => 1,
-            'pertanyaan' => 'Pertanyaan baru',
+        $this->put(route('soal.update', $soal->kode_soal), [
+            'kode_kuis' => $quiz->kode_kuis,
+            'kode_jenjang' => MasterReferensi::JENJANG_SMA,
+            'kode_jenis_soal' => MasterReferensi::SOAL_PG,
+            'teks_pertanyaan' => 'Pertanyaan baru',
             'correct_choice' => 'A',
             'pilihan' => [
                 ['label' => 'A', 'teks_pilihan' => 'Baru A'],
@@ -286,16 +216,17 @@ class QuestionIntegrityTest extends TestCase
 
         $soal->refresh();
         $this->assertSame('A', $soal->jawaban_benar);
-        $this->assertSame('Pertanyaan baru', $soal->pertanyaan);
-        $this->assertSame(['A'], $soal->pilihanSoal()->where('is_correct', true)->pluck('label')->all());
-        $this->assertSame(['Baru A', 'Baru B'], $soal->pilihanSoal()->orderBy('label')->pluck('teks_pilihan')->all());
+        $this->assertSame('Pertanyaan baru', $soal->teks_pertanyaan);
+        $this->assertSame(['A'], $soal->pilihanSoal()->where('status_benar', true)->pluck('label_pilihan')->all());
+        $this->assertSame(['Baru A', 'Baru B'], $soal->pilihanSoal()->orderBy('label_pilihan')->pluck('teks_pilihan')->all());
     }
 
     private function quizPayload(array $questions): array
     {
         return [
-            'judul' => 'Kuis Integritas',
-            'id_jenjang' => 1,
+            'judul_kuis' => 'Kuis Integritas',
+            'kode_jenjang' => MasterReferensi::JENJANG_SMA,
+            'kode_tingkat_kelas' => 'KLS-10',
             'mode_pengerjaan' => 'wayground',
             'soal' => $questions,
         ];

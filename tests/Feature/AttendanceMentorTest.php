@@ -2,57 +2,25 @@
 
 namespace Tests\Feature;
 
-use App\Models\AttendanceRecord;
-use App\Models\AttendanceSession;
+use App\Models\MasterReferensi;
+use App\Models\Presensi;
+use App\Models\SesiPresensi;
 use App\Models\User;
+use Database\Seeders\MasterDataSeeder;
 use Illuminate\Database\QueryException;
-use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
-use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use Tests\TestCase;
 
 class AttendanceMentorTest extends TestCase
 {
+    use RefreshDatabase;
+
     protected function setUp(): void
     {
         parent::setUp();
-
-        Schema::create('user', function (Blueprint $table) {
-            $table->increments('id_user');
-            $table->string('nama');
-            $table->string('email')->unique();
-            $table->string('password');
-            $table->unsignedInteger('id_tipeuser');
-            $table->unsignedInteger('id_jenjang')->nullable();
-            $table->string('status_akun')->default('Aktif');
-            $table->rememberToken();
-            $table->timestamps();
-        });
-
-        Schema::create('attendance_sessions', function (Blueprint $table) {
-            $table->id();
-            $table->string('title');
-            $table->string('token', 64)->unique();
-            $table->unsignedInteger('created_by');
-            $table->dateTime('starts_at');
-            $table->dateTime('expires_at');
-            $table->unsignedSmallInteger('late_after_minutes')->nullable();
-            $table->enum('status', ['active', 'closed', 'expired'])->default('active');
-            $table->timestamps();
-        });
-
-        Schema::create('attendance_records', function (Blueprint $table) {
-            $table->id();
-            $table->unsignedBigInteger('attendance_session_id');
-            $table->unsignedInteger('user_id');
-            $table->dateTime('checked_in_at');
-            $table->enum('status', ['hadir', 'terlambat']);
-            $table->string('ip_address', 45)->nullable();
-            $table->text('user_agent')->nullable();
-            $table->timestamps();
-            $table->unique(['attendance_session_id', 'user_id']);
-        });
+        $this->seed(MasterDataSeeder::class);
     }
 
     protected function tearDown(): void
@@ -63,36 +31,43 @@ class AttendanceMentorTest extends TestCase
 
     // ---------- helper ----------
 
-    private function user(int $tipe, string $nama, string $password = 'password123'): User
+    private function user(string $roleCode, string $nama, string $password = 'password123'): User
     {
         return User::create([
-            'nama' => $nama,
-            'email' => strtolower(str_replace(' ', '', $nama)) . '@example.com',
+            'nama_pengguna' => $nama,
+            'email' => strtolower(preg_replace('/[^a-z0-9]+/i', '', $nama) . Str::random(4)) . '@example.com',
             'password' => bcrypt($password),
-            'id_tipeuser' => $tipe,
+            'kode_tipe_pengguna' => $roleCode,
         ]);
     }
 
     private function admin(): User
     {
-        return $this->user(1, 'Admin Satu');
+        return $this->user(MasterReferensi::PERAN_ADMIN, 'Admin Satu');
     }
 
     private function guru(string $nama = 'Guru Satu'): User
     {
-        return $this->user(2, $nama);
+        return $this->user(MasterReferensi::PERAN_GURU, $nama);
     }
 
-    private function sesi(array $ubah = []): AttendanceSession
+    private function sesi(array $ubah = []): SesiPresensi
     {
-        return AttendanceSession::create(array_merge([
-            'title' => 'Absensi Senin',
-            'token' => Str::random(64),
-            'created_by' => 1,
-            'starts_at' => now()->subMinutes(5),
-            'expires_at' => now()->addHour(),
-            'late_after_minutes' => null,
-            'status' => 'active',
+        $adminId = $ubah['id_guru'] ?? User::where('kode_tipe_pengguna', MasterReferensi::PERAN_ADMIN)->value('id_pengguna') ?? $this->admin()->id_pengguna;
+        $mulai = isset($ubah['starts_at']) ? Carbon::parse($ubah['starts_at']) : now()->subMinutes(5);
+        $selesai = isset($ubah['expires_at']) ? Carbon::parse($ubah['expires_at']) : now()->addHour();
+        unset($ubah['starts_at'], $ubah['expires_at']);
+
+        return SesiPresensi::create(array_merge([
+            'id_guru' => $adminId,
+            'judul_sesi' => 'Absensi Senin',
+            'tanggal_sesi' => $mulai->toDateString(),
+            'waktu_mulai' => $mulai->format('H:i:s'),
+            'waktu_selesai' => $selesai->format('H:i:s'),
+            'batas_kadaluarsa' => $selesai,
+            'toleransi_telat_menit' => null,
+            'token_sesi' => Str::random(64),
+            'status_sesi' => SesiPresensi::STATUS_BUKA,
         ], $ubah));
     }
 
@@ -114,16 +89,16 @@ class AttendanceMentorTest extends TestCase
             'late_after_minutes' => 15,
         ])->assertSessionHasNoErrors()->assertRedirect();
 
-        $sesi = AttendanceSession::where('title', 'Absensi Mentor Pagi')->firstOrFail();
-        $this->assertMatchesRegularExpression('/^[A-Za-z0-9]{64}$/', $sesi->token);
-        $this->assertSame($admin->id_user, (int) $sesi->created_by);
-        $this->assertSame('active', $sesi->status);
-        $this->assertSame(15, $sesi->late_after_minutes);
+        $sesi = SesiPresensi::where('judul_sesi', 'Absensi Mentor Pagi')->firstOrFail();
+        $this->assertMatchesRegularExpression('/^[A-Za-z0-9]{64}$/', $sesi->token_sesi);
+        $this->assertSame($admin->id_pengguna, $sesi->id_guru);
+        $this->assertSame(SesiPresensi::STATUS_BUKA, $sesi->status_sesi);
+        $this->assertSame(15, $sesi->toleransi_telat_menit);
 
         $this->actingAs($admin)->get(route('admin.attendance.qr', $sesi))
             ->assertOk()
             ->assertSee('<svg', false)
-            ->assertSee($sesi->token);
+            ->assertSee($sesi->token_sesi);
     }
 
     public function test_validasi_pembuatan_sesi(): void
@@ -157,20 +132,20 @@ class AttendanceMentorTest extends TestCase
             'late_after_minutes' => 60,
         ])->assertSessionHasErrors('late_after_minutes');
 
-        $this->assertSame(0, AttendanceSession::count());
+        $this->assertSame(0, SesiPresensi::count());
     }
 
     public function test_token_tidak_ikut_terserialisasi(): void
     {
         $sesi = $this->sesi();
 
-        $this->assertArrayNotHasKey('token', $sesi->toArray());
-        $this->assertStringNotContainsString($sesi->token, $sesi->toJson());
+        $this->assertArrayNotHasKey('token_sesi', $sesi->toArray());
+        $this->assertStringNotContainsString($sesi->token_sesi, $sesi->toJson());
     }
 
     public function test_admin_bisa_melihat_daftar_sesi(): void
     {
-        $this->sesi(['title' => 'Sesi Terlihat Admin']);
+        $this->sesi(['judul_sesi' => 'Sesi Terlihat Admin']);
 
         $this->actingAs($this->admin())->get(route('admin.attendance.index'))
             ->assertOk()
@@ -183,7 +158,7 @@ class AttendanceMentorTest extends TestCase
 
         $this->actingAs($this->admin())->patch(route('admin.attendance.close', $sesi))->assertRedirect();
 
-        $this->assertSame('closed', $sesi->fresh()->status);
+        $this->assertSame(SesiPresensi::STATUS_TUTUP, $sesi->fresh()->status_sesi);
     }
 
     // ---------- Hak akses ----------
@@ -201,30 +176,30 @@ class AttendanceMentorTest extends TestCase
         $this->actingAs($guru)->get(route('admin.attendance.export', $sesi))->assertForbidden();
         $this->actingAs($guru)->patch(route('admin.attendance.close', $sesi))->assertForbidden();
 
-        $this->assertSame('active', $sesi->fresh()->status);
+        $this->assertSame(SesiPresensi::STATUS_BUKA, $sesi->fresh()->status_sesi);
     }
 
     public function test_siswa_dan_orangtua_tidak_punya_akses_sama_sekali(): void
     {
         $sesi = $this->sesi();
 
-        foreach ([$this->user(3, 'Siswa Uji'), $this->user(4, 'Orang Tua Uji')] as $u) {
+        foreach ([$this->user(MasterReferensi::PERAN_SISWA, 'Siswa Uji'), $this->user(MasterReferensi::PERAN_ORTU, 'Orang Tua Uji')] as $u) {
             $this->actingAs($u)->get(route('admin.attendance.index'))->assertForbidden();
             $this->actingAs($u)->get(route('admin.attendance.qr', $sesi))->assertForbidden();
             $this->actingAs($u)->get(route('attendance.scan'))->assertForbidden();
-            $this->actingAs($u)->get(route('attendance.check-in.link', ['token' => $sesi->token]))->assertForbidden();
-            $this->checkIn($u, $sesi->token)->assertForbidden();
+            $this->actingAs($u)->get(route('attendance.check-in.link', ['token' => $sesi->token_sesi]))->assertForbidden();
+            $this->checkIn($u, $sesi->token_sesi)->assertForbidden();
         }
 
-        $this->assertSame(0, AttendanceRecord::count());
+        $this->assertSame(0, Presensi::count());
     }
 
     public function test_admin_tidak_bisa_check_in(): void
     {
         $sesi = $this->sesi();
 
-        $this->checkIn($this->admin(), $sesi->token)->assertForbidden();
-        $this->assertSame(0, AttendanceRecord::count());
+        $this->checkIn($this->admin(), $sesi->token_sesi)->assertForbidden();
+        $this->assertSame(0, Presensi::count());
     }
 
     // ---------- Check-in ----------
@@ -234,15 +209,15 @@ class AttendanceMentorTest extends TestCase
         $guru = $this->guru();
         $sesi = $this->sesi();
 
-        $this->checkIn($guru, $sesi->token)
+        $this->checkIn($guru, $sesi->token_sesi)
             ->assertOk()
             ->assertJsonPath('success', true)
             ->assertJsonPath('status', 'hadir');
 
-        $rec = AttendanceRecord::firstOrFail();
-        $this->assertSame($sesi->id, (int) $rec->attendance_session_id);
-        $this->assertSame($guru->id_user, (int) $rec->user_id);
-        $this->assertNotNull($rec->ip_address);
+        $rec = Presensi::firstOrFail();
+        $this->assertSame($sesi->kode_sesi, $rec->kode_sesi);
+        $this->assertSame($guru->id_pengguna, $rec->id_siswa);
+        $this->assertNotNull($rec->alamat_ip);
     }
 
     public function test_check_in_lewat_form_biasa_mengalihkan_dengan_pesan(): void
@@ -250,11 +225,11 @@ class AttendanceMentorTest extends TestCase
         $guru = $this->guru();
         $sesi = $this->sesi();
 
-        $this->actingAs($guru)->post(route('attendance.check-in'), ['token' => $sesi->token])
+        $this->actingAs($guru)->post(route('attendance.check-in'), ['token' => $sesi->token_sesi])
             ->assertRedirect(route('attendance.scan'))
             ->assertSessionHas('success');
 
-        $this->assertSame(1, AttendanceRecord::count());
+        $this->assertSame(1, Presensi::count());
     }
 
     public function test_check_in_dari_tab_presensi_kembali_ke_tab_absen_mentor(): void
@@ -263,13 +238,13 @@ class AttendanceMentorTest extends TestCase
         $sesi = $this->sesi();
 
         $this->actingAs($guru)->post(route('attendance.check-in'), [
-            'token' => $sesi->token,
+            'token' => $sesi->token_sesi,
             'return_to' => 'presensi',
         ])
             ->assertRedirect(route('guru.presensi.index', ['tab' => 'mentor']))
             ->assertSessionHas('success');
 
-        $this->assertSame(1, AttendanceRecord::count());
+        $this->assertSame(1, Presensi::count());
     }
 
     public function test_tautan_penuh_hasil_scan_juga_diterima(): void
@@ -287,24 +262,24 @@ class AttendanceMentorTest extends TestCase
         $sesi = $this->sesi();
 
         $this->actingAs($pelaku)->postJson(route('attendance.check-in'), [
-            'token' => $sesi->token,
-            'user_id' => $korban->id_user,
+            'token' => $sesi->token_sesi,
+            'user_id' => $korban->id_pengguna,
         ])->assertOk();
 
-        $this->assertSame($pelaku->id_user, (int) AttendanceRecord::firstOrFail()->user_id);
+        $this->assertSame($pelaku->id_pengguna, Presensi::firstOrFail()->id_siswa);
     }
 
     public function test_status_terlambat_mengikuti_batas_keterlambatan(): void
     {
         Carbon::setTestNow(Carbon::parse('2026-11-25 08:00:00'));
 
-        $tepat = $this->sesi(['starts_at' => now()->subMinutes(10), 'expires_at' => now()->addHour(), 'late_after_minutes' => 15]);
-        $telat = $this->sesi(['starts_at' => now()->subMinutes(30), 'expires_at' => now()->addHour(), 'late_after_minutes' => 15]);
-        $tanpaBatas = $this->sesi(['starts_at' => now()->subMinutes(50), 'expires_at' => now()->addHour(), 'late_after_minutes' => null]);
+        $tepat = $this->sesi(['starts_at' => now()->subMinutes(10), 'expires_at' => now()->addHour(), 'toleransi_telat_menit' => 15]);
+        $telat = $this->sesi(['starts_at' => now()->subMinutes(30), 'expires_at' => now()->addHour(), 'toleransi_telat_menit' => 15]);
+        $tanpaBatas = $this->sesi(['starts_at' => now()->subMinutes(50), 'expires_at' => now()->addHour(), 'toleransi_telat_menit' => null]);
 
-        $this->checkIn($this->guru('Guru A'), $tepat->token)->assertJsonPath('status', 'hadir');
-        $this->checkIn($this->guru('Guru B'), $telat->token)->assertJsonPath('status', 'terlambat');
-        $this->checkIn($this->guru('Guru C'), $tanpaBatas->token)->assertJsonPath('status', 'hadir');
+        $this->checkIn($this->guru('Guru A'), $tepat->token_sesi)->assertJsonPath('status', 'hadir');
+        $this->checkIn($this->guru('Guru B'), $telat->token_sesi)->assertJsonPath('status', 'terlambat');
+        $this->checkIn($this->guru('Guru C'), $tanpaBatas->token_sesi)->assertJsonPath('status', 'hadir');
     }
 
     public function test_check_in_gagal_jika_token_tidak_valid(): void
@@ -316,7 +291,7 @@ class AttendanceMentorTest extends TestCase
         $this->checkIn($guru, 'pendek')->assertStatus(422)->assertJsonPath('reason', 'token_invalid');
         $this->checkIn($guru, "' OR 1=1 --")->assertStatus(422)->assertJsonPath('reason', 'token_invalid');
 
-        $this->assertSame(0, AttendanceRecord::count());
+        $this->assertSame(0, Presensi::count());
     }
 
     public function test_check_in_gagal_jika_sesi_sudah_berakhir_dan_status_ditandai_expired(): void
@@ -324,19 +299,19 @@ class AttendanceMentorTest extends TestCase
         $guru = $this->guru();
         $sesi = $this->sesi(['starts_at' => now()->subHours(3), 'expires_at' => now()->subHour()]);
 
-        $this->checkIn($guru, $sesi->token)->assertStatus(422)->assertJsonPath('reason', 'session_expired');
+        $this->checkIn($guru, $sesi->token_sesi)->assertStatus(422)->assertJsonPath('reason', 'session_expired');
 
-        $this->assertSame('expired', $sesi->fresh()->status);
-        $this->assertSame(0, AttendanceRecord::count());
+        $this->assertSame(SesiPresensi::STATUS_KADALUARSA, $sesi->fresh()->status_sesi);
+        $this->assertSame(0, Presensi::count());
     }
 
     public function test_check_in_gagal_jika_sesi_ditutup(): void
     {
         $guru = $this->guru();
-        $sesi = $this->sesi(['status' => 'closed']);
+        $sesi = $this->sesi(['status_sesi' => SesiPresensi::STATUS_TUTUP]);
 
-        $this->checkIn($guru, $sesi->token)->assertStatus(422)->assertJsonPath('reason', 'session_closed');
-        $this->assertSame(0, AttendanceRecord::count());
+        $this->checkIn($guru, $sesi->token_sesi)->assertStatus(422)->assertJsonPath('reason', 'session_closed');
+        $this->assertSame(0, Presensi::count());
     }
 
     public function test_check_in_gagal_jika_sesi_belum_dimulai(): void
@@ -344,8 +319,8 @@ class AttendanceMentorTest extends TestCase
         $guru = $this->guru();
         $sesi = $this->sesi(['starts_at' => now()->addHour(), 'expires_at' => now()->addHours(2)]);
 
-        $this->checkIn($guru, $sesi->token)->assertStatus(422)->assertJsonPath('reason', 'not_started');
-        $this->assertSame(0, AttendanceRecord::count());
+        $this->checkIn($guru, $sesi->token_sesi)->assertStatus(422)->assertJsonPath('reason', 'not_started');
+        $this->assertSame(0, Presensi::count());
     }
 
     public function test_check_in_gagal_jika_sudah_pernah_check_in(): void
@@ -353,10 +328,10 @@ class AttendanceMentorTest extends TestCase
         $guru = $this->guru();
         $sesi = $this->sesi();
 
-        $this->checkIn($guru, $sesi->token)->assertOk();
-        $this->checkIn($guru, $sesi->token)->assertStatus(409)->assertJsonPath('reason', 'already_checked_in');
+        $this->checkIn($guru, $sesi->token_sesi)->assertOk();
+        $this->checkIn($guru, $sesi->token_sesi)->assertStatus(409)->assertJsonPath('reason', 'already_checked_in');
 
-        $this->assertSame(1, AttendanceRecord::count());
+        $this->assertSame(1, Presensi::count());
     }
 
     public function test_database_menolak_check_in_ganda(): void
@@ -364,16 +339,16 @@ class AttendanceMentorTest extends TestCase
         $guru = $this->guru();
         $sesi = $this->sesi();
         $data = [
-            'attendance_session_id' => $sesi->id,
-            'user_id' => $guru->id_user,
-            'checked_in_at' => now(),
-            'status' => 'hadir',
+            'kode_sesi' => $sesi->kode_sesi,
+            'id_siswa' => $guru->id_pengguna,
+            'waktu_scan' => now(),
+            'status_kehadiran' => 'hadir',
         ];
 
-        AttendanceRecord::create($data);
+        Presensi::create($data);
 
         $this->expectException(QueryException::class);
-        AttendanceRecord::create($data);
+        Presensi::create($data);
     }
 
     public function test_percobaan_token_salah_berulang_dibatasi(): void
@@ -386,8 +361,8 @@ class AttendanceMentorTest extends TestCase
         }
 
         // Setelah batas gagal tercapai, bahkan token benar pun ditahan sementara.
-        $this->checkIn($guru, $sesi->token)->assertStatus(429)->assertJsonPath('reason', 'too_many_attempts');
-        $this->assertSame(0, AttendanceRecord::count());
+        $this->checkIn($guru, $sesi->token_sesi)->assertStatus(429)->assertJsonPath('reason', 'too_many_attempts');
+        $this->assertSame(0, Presensi::count());
     }
 
     // ---------- Halaman mentor & alur login ----------
@@ -395,17 +370,17 @@ class AttendanceMentorTest extends TestCase
     public function test_halaman_scan_dan_konfirmasi_tidak_mengubah_data(): void
     {
         $guru = $this->guru();
-        $sesi = $this->sesi(['title' => 'Sesi Konfirmasi']);
+        $sesi = $this->sesi(['judul_sesi' => 'Sesi Konfirmasi']);
 
         $this->actingAs($guru)->get(route('attendance.scan'))->assertOk()->assertSee('HTTPS');
 
-        $this->actingAs($guru)->get(route('attendance.check-in.link', ['token' => $sesi->token]))
+        $this->actingAs($guru)->get(route('attendance.check-in.link', ['token' => $sesi->token_sesi]))
             ->assertOk()
             ->assertSee('Sesi Konfirmasi')
             ->assertSee('Check-in sekarang');
 
         // GET tidak boleh mencatat kehadiran.
-        $this->assertSame(0, AttendanceRecord::count());
+        $this->assertSame(0, Presensi::count());
 
         $this->actingAs($guru)->get(route('attendance.check-in.link', ['token' => Str::random(64)]))
             ->assertOk()
@@ -415,7 +390,7 @@ class AttendanceMentorTest extends TestCase
     public function test_pengguna_belum_login_dialihkan_ke_login_dan_tujuan_diingat(): void
     {
         $sesi = $this->sesi();
-        $url = route('attendance.check-in.link', ['token' => $sesi->token]);
+        $url = route('attendance.check-in.link', ['token' => $sesi->token_sesi]);
 
         $this->get($url)
             ->assertRedirect(route('login'))
@@ -426,7 +401,7 @@ class AttendanceMentorTest extends TestCase
     {
         $guru = $this->guru('Guru Login');
         $sesi = $this->sesi();
-        $url = route('attendance.check-in.link', ['token' => $sesi->token]);
+        $url = route('attendance.check-in.link', ['token' => $sesi->token_sesi]);
 
         $this->withSession(['url.intended' => $url])
             ->postJson('/login', ['email' => $guru->email, 'password' => 'password123'])
@@ -452,11 +427,11 @@ class AttendanceMentorTest extends TestCase
 
     public function test_admin_bisa_melihat_rekap_dan_yang_belum_check_in(): void
     {
-        $sesi = $this->sesi(['late_after_minutes' => 0, 'starts_at' => now()->subMinutes(30)]);
+        $sesi = $this->sesi(['toleransi_telat_menit' => 0, 'starts_at' => now()->subMinutes(30)]);
         $hadir = $this->guru('Guru Sudah Hadir');
         $this->guru('Guru Belum Hadir');
 
-        $this->checkIn($hadir, $sesi->token)->assertOk();
+        $this->checkIn($hadir, $sesi->token_sesi)->assertOk();
 
         $this->actingAs($this->admin())->get(route('admin.attendance.report', $sesi))
             ->assertOk()
@@ -469,8 +444,8 @@ class AttendanceMentorTest extends TestCase
     public function test_ekspor_csv_berisi_rekap_dan_menetralkan_formula(): void
     {
         $sesi = $this->sesi();
-        $jahat = $this->user(2, '=HYPERLINK("http://x")');
-        $this->checkIn($jahat, $sesi->token)->assertOk();
+        $jahat = $this->user(MasterReferensi::PERAN_GURU, '=HYPERLINK("http://x")');
+        $this->checkIn($jahat, $sesi->token_sesi)->assertOk();
 
         $response = $this->actingAs($this->admin())->get(route('admin.attendance.export', $sesi));
         $response->assertOk();

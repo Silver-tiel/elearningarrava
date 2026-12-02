@@ -2,55 +2,170 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\Quiz;
-use App\Models\LogAktivitas;
-use App\Models\Soal;
-use App\Models\PilihanSoal;
-use App\Models\Jenjang;
-use App\Models\User;
 use App\Models\HasilQuizModul;
+use App\Models\LogAktivitas;
+use App\Models\Mapel;
+use App\Models\MasterReferensi;
+use App\Models\PilihanSoal;
+use App\Models\Quiz;
+use App\Models\Soal;
+use App\Models\TingkatKelas;
+use App\Models\User;
+use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
-use Illuminate\Support\Str;
 
 // Controller khusus untuk mengelola data kuis pembelajaran.
 class QuizController extends Controller
 {
+    private function resolveJenjangKode($raw): ?string
+    {
+        if ($raw === null || $raw === '' || $raw === 'all' || $raw === '0') {
+            return null;
+        }
+        $str = strtoupper(trim((string) $raw));
+        return match ($str) {
+            '1', 'SD', MasterReferensi::JENJANG_SD => MasterReferensi::JENJANG_SD,
+            '2', 'SMP', MasterReferensi::JENJANG_SMP => MasterReferensi::JENJANG_SMP,
+            '3', 'SMA', MasterReferensi::JENJANG_SMA => MasterReferensi::JENJANG_SMA,
+            default => (string) $raw,
+        };
+    }
+
+    private function resolveTipeKuisKode($raw): string
+    {
+        $str = strtoupper(trim((string) $raw));
+        return match ($str) {
+            '2', 'ULANGAN', 'UJIAN', 'EVALUASI', MasterReferensi::KUIS_ULANGAN => MasterReferensi::KUIS_ULANGAN,
+            '3', 'DUNGEON', MasterReferensi::KUIS_DUNGEON => MasterReferensi::KUIS_DUNGEON,
+            '1', 'HARIAN', MasterReferensi::KUIS_HARIAN => MasterReferensi::KUIS_HARIAN,
+            default => Str::startsWith($str, 'KUIS-') ? $str : MasterReferensi::KUIS_HARIAN,
+        };
+    }
+
+    private function resolveTingkatKuisKode($raw): string
+    {
+        $str = strtoupper(trim((string) $raw));
+        return match ($str) {
+            '2', 'SEDANG', MasterReferensi::TINGKAT_SEDANG => MasterReferensi::TINGKAT_SEDANG,
+            '3', 'SULIT', MasterReferensi::TINGKAT_SULIT => MasterReferensi::TINGKAT_SULIT,
+            '1', 'MUDAH', MasterReferensi::TINGKAT_MUDAH => MasterReferensi::TINGKAT_MUDAH,
+            default => Str::startsWith($str, 'TKT-') ? $str : MasterReferensi::TINGKAT_MUDAH,
+        };
+    }
+
+    private function resolveOpsiPratinjau(?string $raw, string $fallback = 'lengkap'): string
+    {
+        $lower = strtolower(trim((string) $raw));
+        if ($lower === 'tipe_saja' || $lower === 'ringkas') {
+            return 'ringkas';
+        }
+        if ($lower === 'sembunyikan') {
+            return 'sembunyikan';
+        }
+        if ($lower === 'lengkap') {
+            return 'lengkap';
+        }
+        return $fallback;
+    }
+
+    private function resolveJenisSoalKode($raw): string
+    {
+        $upper = strtoupper(trim((string) $raw));
+        if (in_array($upper, [MasterReferensi::SOAL_PG, MasterReferensi::SOAL_ESAI, MasterReferensi::SOAL_BS], true)) {
+            return $upper;
+        }
+        $lower = strtolower(trim((string) $raw));
+        if (in_array($lower, ['2', 'isian_singkat', 'isian', 'essay', 'esai'], true)) {
+            return MasterReferensi::SOAL_ESAI;
+        }
+        if (in_array($lower, ['3', 'true_false', 'benar_salah', 'tf'], true)) {
+            return MasterReferensi::SOAL_BS;
+        }
+        return MasterReferensi::SOAL_PG;
+    }
+
+    private function mergeQuizInputAliases(Request $request): void
+    {
+        $merged = [];
+        if (!$request->has('judul_kuis') && $request->has('judul')) {
+            $merged['judul_kuis'] = $request->input('judul');
+        }
+        if (!$request->has('deskripsi_kuis') && $request->has('deskripsi')) {
+            $merged['deskripsi_kuis'] = $request->input('deskripsi');
+        }
+        if (!$request->has('kode_jenjang') && $request->has('id_jenjang')) {
+            $merged['kode_jenjang'] = $this->resolveJenjangKode($request->input('id_jenjang'));
+        } elseif ($request->has('kode_jenjang')) {
+            $merged['kode_jenjang'] = $this->resolveJenjangKode($request->input('kode_jenjang'));
+        }
+        if (!$request->has('kode_tingkat_kelas') && $request->has('id_tingkat_kelas')) {
+            $merged['kode_tingkat_kelas'] = $request->input('id_tingkat_kelas');
+        }
+        if (!$request->has('kode_mapel') && $request->has('id_mapel')) {
+            $merged['kode_mapel'] = $request->input('id_mapel');
+        }
+        if (!$request->has('kode_tipe_kuis') && $request->has('id_tipequiz')) {
+            $merged['kode_tipe_kuis'] = $this->resolveTipeKuisKode($request->input('id_tipequiz'));
+        } elseif ($request->has('kode_tipe_kuis')) {
+            $merged['kode_tipe_kuis'] = $this->resolveTipeKuisKode($request->input('kode_tipe_kuis'));
+        }
+        if (!$request->has('kode_tingkat_kuis') && $request->has('id_tingkatquiz')) {
+            $merged['kode_tingkat_kuis'] = $this->resolveTingkatKuisKode($request->input('id_tingkatquiz'));
+        } elseif ($request->has('kode_tingkat_kuis')) {
+            $merged['kode_tingkat_kuis'] = $this->resolveTingkatKuisKode($request->input('kode_tingkat_kuis'));
+        }
+        if (!$request->has('opsi_pratinjau') && $request->has('opsi_preview')) {
+            $merged['opsi_pratinjau'] = $this->resolveOpsiPratinjau($request->input('opsi_preview'));
+        } elseif ($request->has('opsi_pratinjau')) {
+            $merged['opsi_pratinjau'] = $this->resolveOpsiPratinjau($request->input('opsi_pratinjau'));
+        }
+        if (!$request->has('token_kuis') && $request->has('token')) {
+            $merged['token_kuis'] = $request->input('token');
+        }
+        if (!empty($merged)) {
+            $request->merge($merged);
+        }
+    }
+
     private function studentCanAccessQuiz(User $student, Quiz $quiz): bool
     {
-        return ($quiz->id_jenjang === null || (int) $quiz->id_jenjang === (int) $student->id_jenjang)
-            && ($quiz->id_tingkat_kelas === null || (int) $quiz->id_tingkat_kelas === (int) $student->id_tingkat_kelas);
+        return ($quiz->kode_jenjang === null || (string) $quiz->kode_jenjang === (string) $student->kode_jenjang)
+            && ($quiz->kode_tingkat_kelas === null || (string) $quiz->kode_tingkat_kelas === (string) $student->kode_tingkat_kelas);
     }
 
     private function guruUsersForAssignment(?User $user)
     {
-        if (!$user || !$user->isAdmin() || !Schema::hasTable('user')) {
+        if (!$user || !$user->isAdmin() || !Schema::hasTable('pengguna')) {
             return collect();
         }
 
-        return User::where('id_tipeuser', 2)->orderBy('nama')->get();
+        return User::where('kode_tipe_pengguna', MasterReferensi::PERAN_GURU)
+            ->orderBy('nama_pengguna')
+            ->get();
     }
 
-    private function resolvePembuatIdForStore(Request $request): ?int
+    private function resolvePembuatIdForStore(Request $request): ?string
     {
         $user = $request->user() ?? auth()->user();
         if (!$user) {
             return null;
         }
         if ($user->isGuru()) {
-            return (int) $user->id_user;
+            return (string) $user->id_pengguna;
         }
         if ($user->isAdmin() && $request->filled('id_pembuat')) {
-            return (int) $request->input('id_pembuat');
+            return (string) $request->input('id_pembuat');
         }
 
-        return (int) $user->id_user;
+        return (string) $user->id_pengguna;
     }
 
     // Mengubah pengaturan Mode Ujian (token) secara konsisten di web & API.
@@ -58,9 +173,9 @@ class QuizController extends Controller
     {
         if ($isDungeon) {
             return [
-                'token' => null,
-                'id_tipequiz' => $request->input('id_tipequiz', $existingQuiz?->id_tipequiz ?? 3),
-                'opsi_preview' => 'tipe_saja',
+                'token_kuis' => null,
+                'kode_tipe_kuis' => $this->resolveTipeKuisKode($request->input('kode_tipe_kuis', $existingQuiz?->kode_tipe_kuis ?? MasterReferensi::KUIS_DUNGEON)),
+                'opsi_pratinjau' => 'ringkas',
                 'acak_soal' => false,
                 'batas_percobaan' => null,
                 'tampilkan_hasil_ujian' => true,
@@ -69,32 +184,28 @@ class QuizController extends Controller
 
         $isExamMode = $request->boolean('use_token') || $request->input('quiz_mode_type') === 'ujian';
 
-        $tipeUjianId = null;
-        if ($isExamMode && Schema::hasTable('tipequiz')) {
-            $tipeUjianId = DB::table('tipequiz')
-                ->whereIn(DB::raw("LOWER(COALESCE(nama_tipe, ''))"), ['ujian', 'ulangan', 'evaluasi'])
-                ->orderByRaw("CASE LOWER(COALESCE(nama_tipe, '')) WHEN 'ujian' THEN 0 WHEN 'ulangan' THEN 1 ELSE 2 END")
-                ->value('id_tipequiz');
-        }
-
         $token = null;
         if ($isExamMode) {
-            $rawToken = trim((string) $request->input('token', ''));
-            $token = $rawToken !== '' ? $rawToken : ($existingQuiz?->token ?: strtoupper(Str::random(6)));
+            $rawToken = trim((string) ($request->input('token_kuis') ?? $request->input('token', '')));
+            $token = $rawToken !== '' ? $rawToken : ($existingQuiz?->token_kuis ?: strtoupper(Str::random(6)));
         }
 
-        $tipeDefault = $request->input('id_tipequiz') ?: ($existingQuiz?->id_tipequiz ?? 1);
-        if (!$isExamMode && Schema::hasTable('tipequiz') && $existingQuiz && $existingQuiz->isModeUjian()) {
-            $harianId = DB::table('tipequiz')->whereRaw("LOWER(COALESCE(nama_tipe, '')) = 'harian'")->value('id_tipequiz');
-            if ($harianId) {
-                $tipeDefault = $harianId;
-            }
+        $tipeDefault = $request->filled('kode_tipe_kuis')
+            ? $this->resolveTipeKuisKode($request->input('kode_tipe_kuis'))
+            : ($existingQuiz?->kode_tipe_kuis ?? MasterReferensi::KUIS_HARIAN);
+
+        if (!$isExamMode && $existingQuiz && $existingQuiz->isModeUjian()) {
+            $tipeDefault = MasterReferensi::KUIS_HARIAN;
         }
+
+        $rawPratinjau = $request->input('opsi_pratinjau') ?? $request->input('opsi_preview');
 
         return [
-            'token' => $token,
-            'id_tipequiz' => $isExamMode && $tipeUjianId ? (int) $tipeUjianId : (int) $tipeDefault,
-            'opsi_preview' => $isExamMode ? 'tipe_saja' : $request->input('opsi_preview', $existingQuiz?->opsi_preview ?? 'lengkap'),
+            'token_kuis' => $token,
+            'kode_tipe_kuis' => $isExamMode ? MasterReferensi::KUIS_ULANGAN : $tipeDefault,
+            'opsi_pratinjau' => $isExamMode
+                ? 'ringkas'
+                : $this->resolveOpsiPratinjau($rawPratinjau, $existingQuiz?->opsi_pratinjau ?? 'lengkap'),
             'acak_soal' => $isExamMode
                 ? ($request->has('acak_soal') ? $request->boolean('acak_soal') : true)
                 : $request->boolean('acak_soal', $existingQuiz?->acak_soal ?? false),
@@ -112,8 +223,8 @@ class QuizController extends Controller
     {
         $filters = $request->validate([
             'jenjang' => ['nullable', 'string', 'max:32'],
-            'tingkat_kelas' => ['nullable', 'integer', 'exists:tingkat_kelas,id_tingkat'],
-            'tingkat' => ['nullable', 'integer', 'exists:tingkatquiz,id_tingkatquiz'],
+            'tingkat_kelas' => ['nullable', 'string', 'exists:tingkat_kelas,kode_tingkat_kelas'],
+            'tingkat' => ['nullable', 'string', Rule::exists('master_referensi', 'kode_referensi')->where('grup_referensi', 'tingkat_kuis')],
             'status' => ['nullable', 'in:all,published,draft,kadaluarsa'],
             'mode' => ['nullable', 'in:all,wayground,biasa,klasik,ujian'],
             'sort' => ['nullable', 'in:terbaru,terlama'],
@@ -123,7 +234,7 @@ class QuizController extends Controller
             Gate::authorize('viewAny', Quiz::class);
         }
 
-        $hasPembuat = Schema::hasColumn('quiz', 'id_pembuat');
+        $hasPembuat = Schema::hasColumn('kuis', 'id_pembuat');
         $relations = ['tipeQuiz', 'tingkatQuiz', 'jenjang'];
         if (Schema::hasTable('tingkat_kelas')) {
             $relations[] = 'tingkatKelas';
@@ -131,39 +242,37 @@ class QuizController extends Controller
         if (Schema::hasTable('mapel')) {
             $relations[] = 'mapel';
         }
-        if ($hasPembuat && Schema::hasTable('user')) {
+        if ($hasPembuat && Schema::hasTable('pengguna')) {
             $relations[] = 'pembuat';
         }
         $query = Quiz::with($relations)->withCount('soal');
 
-        // Guru hanya melihat quiz miliknya sendiri; admin melihat semua.
         if ($hasPembuat && $request->user() && $request->user()->isGuru()) {
-            $query->where('id_pembuat', $request->user()->id_user);
+            $query->where('id_pembuat', $request->user()->id_pengguna);
         }
 
-        if (!empty($filters['jenjang'])) {
+        if (!empty($filters['jenjang']) && $filters['jenjang'] !== 'all') {
             $jenjangVal = trim($filters['jenjang']);
             if (strtolower($jenjangVal) === 'umum') {
-                $query->where(function ($sub) {
-                    $sub->whereNull('id_jenjang')
-                        ->orWhereHas('jenjang', fn($j) => $j->whereRaw('LOWER(nama_tipe) = ?', ['umum']));
-                });
-            } elseif (is_numeric($jenjangVal)) {
-                $query->where('id_jenjang', (int) $jenjangVal);
+                $query->whereNull('kode_jenjang');
+            } else {
+                $kodeJenjang = $this->resolveJenjangKode($jenjangVal);
+                if ($kodeJenjang) {
+                    $query->where('kode_jenjang', $kodeJenjang);
+                }
             }
-
         }
 
         if (!empty($filters['tingkat_kelas'])) {
-            $query->where('id_tingkat_kelas', $filters['tingkat_kelas']);
+            $query->where('kode_tingkat_kelas', $filters['tingkat_kelas']);
         }
 
-        if (Schema::hasColumn('quiz', 'id_mapel') && $request->filled('mapel')) {
-            $query->where('id_mapel', $request->input('mapel'));
+        if (Schema::hasColumn('kuis', 'kode_mapel') && $request->filled('mapel') && $request->input('mapel') !== 'all') {
+            $query->where('kode_mapel', $request->input('mapel'));
         }
 
         if (!empty($filters['tingkat'])) {
-            $query->where('id_tingkatquiz', $filters['tingkat']);
+            $query->where('kode_tingkat_kuis', $this->resolveTingkatKuisKode($filters['tingkat']));
         }
 
         if (!empty($filters['mode']) && $filters['mode'] !== 'all') {
@@ -176,7 +285,7 @@ class QuizController extends Controller
             } elseif (in_array($mode, ['biasa', 'klasik'], true)) {
                 $query->where('mode_pengerjaan', 'biasa');
             } elseif ($mode === 'ujian') {
-                $query->whereNotNull('token')->where('token', '!=', '');
+                $query->whereNotNull('token_kuis')->where('token_kuis', '!=', '');
             }
         }
 
@@ -201,12 +310,12 @@ class QuizController extends Controller
         }
 
         $quizzes = $query->get();
-        $jenjangList = Jenjang::orderBy('id_jenjang')->get();
-        $tingkatQuizList = \App\Models\TingkatQuiz::orderBy('id_tingkatquiz')->get();
+        $jenjangList = MasterReferensi::jenjang()->get();
+        $tingkatQuizList = MasterReferensi::tingkatKuis()->get();
         $tingkatKelasList = Schema::hasTable('tingkat_kelas')
-            ? \App\Models\TingkatKelas::with('jenjang')->where('aktif', true)->orderBy('urutan')->get()
+            ? TingkatKelas::with('jenjang')->where('status_aktif', true)->orderBy('urutan_tingkat')->get()
             : collect();
-        $mapelList = Schema::hasTable('mapel') ? \App\Models\Mapel::orderBy('nama_mapel')->get() : collect();
+        $mapelList = Schema::hasTable('mapel') ? Mapel::orderBy('nama_mapel')->get() : collect();
 
         return view('admin.quiz.index', compact('quizzes', 'jenjangList', 'tingkatQuizList', 'tingkatKelasList', 'mapelList'));
     }
@@ -218,74 +327,76 @@ class QuizController extends Controller
             Gate::authorize('create', Quiz::class);
         }
 
-        $jenjangList = Jenjang::whereIn(
-            'id_jenjang',
-            \App\Models\TingkatKelas::where('aktif', true)->select('id_jenjang')->distinct()
-        )->get();
-        $tingkatQuizList = \App\Models\TingkatQuiz::all();
-        $mapelList = Schema::hasTable('mapel') ? \App\Models\Mapel::orderBy('nama_mapel')->get() : collect();
-        $tingkatKelasList = Schema::hasTable('tingkat_kelas') ? \App\Models\TingkatKelas::where('aktif', true)->orderBy('urutan')->get() : collect();
+        $jenjangList = MasterReferensi::jenjang()->get();
+        $tingkatQuizList = MasterReferensi::tingkatKuis()->get();
+        $mapelList = Schema::hasTable('mapel') ? Mapel::orderBy('nama_mapel')->get() : collect();
+        $tingkatKelasList = Schema::hasTable('tingkat_kelas')
+            ? TingkatKelas::where('status_aktif', true)->orderBy('urutan_tingkat')->get()
+            : collect();
         $guruUsers = $this->guruUsersForAssignment(auth()->user());
         $questions = $this->questionEditorState(old('soal', []));
+
         return view('admin.quiz.create', compact('jenjangList', 'tingkatQuizList', 'mapelList', 'tingkatKelasList', 'guruUsers', 'questions'));
     }
 
     public function edit($id)
     {
-        $quiz = Quiz::with('soal.pilihanSoal')->where('id_quiz', $id)->orWhere('kode_quiz', $id)->firstOrFail();
+        $quiz = Quiz::with('soal.pilihanSoal')->where('kode_kuis', $id)->firstOrFail();
         if (auth()->check()) {
             Gate::authorize('update', $quiz);
         }
-        $jenjangList = Jenjang::whereIn(
-            'id_jenjang',
-            \App\Models\TingkatKelas::where('aktif', true)->select('id_jenjang')->distinct()
-        )->get();
-        $tingkatQuizList = \App\Models\TingkatQuiz::all();
-        $mapelList = Schema::hasTable('mapel') ? \App\Models\Mapel::orderBy('nama_mapel')->get() : collect();
-        $tingkatKelasList = Schema::hasTable('tingkat_kelas') ? \App\Models\TingkatKelas::where('aktif', true)->orderBy('urutan')->get() : collect();
+
+        $jenjangList = MasterReferensi::jenjang()->get();
+        $tingkatQuizList = MasterReferensi::tingkatKuis()->get();
+        $mapelList = Schema::hasTable('mapel') ? Mapel::orderBy('nama_mapel')->get() : collect();
+        $tingkatKelasList = Schema::hasTable('tingkat_kelas')
+            ? TingkatKelas::where('status_aktif', true)->orderBy('urutan_tingkat')->get()
+            : collect();
         $guruUsers = $this->guruUsersForAssignment(auth()->user());
+
         $savedQuestions = $quiz->soal->map(function (Soal $soal) {
-            $type = match ((int) $soal->id_jenis_soal) {
-                2 => 'isian_singkat',
-                3 => 'true_false',
+            $type = match ($soal->kode_jenis_soal) {
+                MasterReferensi::SOAL_ESAI => 'isian_singkat',
+                MasterReferensi::SOAL_BS => 'true_false',
                 default => 'kuis',
             };
 
             $choices = collect(['A', 'B', 'C', 'D'])->map(function (string $label) use ($soal, $type) {
-                $choice = $soal->pilihanSoal->firstWhere('label', $label);
+                $choice = $soal->pilihanSoal->firstWhere('label_pilihan', $label);
                 return [
                     'label' => $label,
+                    'label_pilihan' => $label,
                     'teks' => $choice->teks_pilihan ?? ($type === 'true_false' && $label === 'A' ? 'Benar' : ($type === 'true_false' && $label === 'B' ? 'Salah' : '')),
-                    'is_correct' => (int) ($choice->is_correct ?? false),
+                    'is_correct' => (int) ($choice->status_benar ?? false),
+                    'tetap_di_bawah' => !empty($choice->tetap_di_bawah),
                 ];
             })->all();
 
             return [
-                'id_soal' => $soal->id_soal,
                 'kode_soal' => $soal->kode_soal,
                 'jenis_soal' => $type,
+                'kode_jenis_soal' => $soal->kode_jenis_soal,
                 'tingkat_soal' => $soal->tingkat_soal ?? 'sedang',
-                'pertanyaan' => $soal->pertanyaan,
+                'teks_pertanyaan' => $soal->teks_pertanyaan,
+                'pertanyaan' => $soal->teks_pertanyaan,
                 'timer' => (string) ($soal->durasi_detik ?? 20),
-                'poin' => (int) ($soal->poin ?? 10),
+                'poin' => (int) ($soal->poin_soal ?? 10),
+                'poin_soal' => (int) ($soal->poin_soal ?? 10),
                 'jawaban_singkat' => $type === 'isian_singkat' ? $soal->jawaban_benar : '',
                 'foto_soal' => $soal->foto_soal,
                 'foto_url' => $soal->foto_soal ? asset('storage/' . $soal->foto_soal) : null,
                 'pilihan' => $choices,
             ];
         })->values()->all();
+
         $oldQuestions = old('soal');
         $questions = is_array($oldQuestions) ? $this->questionEditorState($oldQuestions) : $savedQuestions;
 
         return view('admin.quiz.create', compact('quiz', 'jenjangList', 'tingkatQuizList', 'mapelList', 'tingkatKelasList', 'guruUsers', 'questions'));
     }
 
-    /**
-     * Mengambil MD5 hash gambar soal baik dari file upload, string base64, path storage, maupun foto lama.
-     */
     private function resolveQuestionImageHash(Request $request, int $index, ?string $existingPath = null, ?string $rawString = null): ?string
     {
-        // 1. Cek file yang diunggah via request
         foreach (["soal_foto.$index", "soal.$index.foto_soal"] as $fileKey) {
             if ($request->hasFile($fileKey) && $request->file($fileKey)->isValid()) {
                 $path = $request->file($fileKey)->getRealPath();
@@ -295,7 +406,6 @@ class QuizController extends Controller
             }
         }
 
-        // 2. Cek base64 data string (dari API mobile)
         if (!empty($rawString) && str_starts_with($rawString, 'data:image/')) {
             $data = substr($rawString, strpos($rawString, ',') + 1);
             $decoded = base64_decode($data);
@@ -304,7 +414,6 @@ class QuizController extends Controller
             }
         }
 
-        // 3. Cek path storage jika berupa string nama file yang tersimpan
         $targetPath = $existingPath ?: (!empty($rawString) && !str_starts_with($rawString, 'http') ? $rawString : null);
         if ($targetPath && Storage::disk('public')->exists($targetPath)) {
             $fullPath = Storage::disk('public')->path($targetPath);
@@ -316,21 +425,17 @@ class QuizController extends Controller
         return null;
     }
 
-    /**
-     * Mencegah soal duplikat (teks, gambar, atau identik penuh) dalam satu submission kuis,
-     * serta mencegah duplikat dengan kuis lain pada mapel dan jenjang yang sama (Opsi C).
-     */
     private function validateNoDuplicateQuestions(
         Request $request,
         array $soalInput,
-        int $idJenjang,
-        ?int $idMapel = null,
-        ?int $currentQuizId = null,
+        string $kodeJenjang,
+        ?string $kodeMapel = null,
+        ?string $currentKodeKuis = null,
         array $existingPhotos = []
     ): void {
         $items = [];
         foreach (array_values($soalInput) as $idx => $s) {
-            $teksRaw = trim((string) ($s['pertanyaan'] ?? ''));
+            $teksRaw = trim((string) ($s['teks_pertanyaan'] ?? $s['pertanyaan'] ?? ''));
             $teks = mb_strtolower($teksRaw);
             $rawStr = is_string($s['foto_soal'] ?? null) ? $s['foto_soal'] : null;
             $exist = $existingPhotos[$idx] ?? null;
@@ -349,7 +454,6 @@ class QuizController extends Controller
         $identikReportedPairs = [];
         $dupMessages = [];
 
-        // 1. Cek Pasangan Identik Penuh (Teks SAMA + Gambar SAMA)
         for ($i = 0; $i < $count; $i++) {
             for ($j = $i + 1; $j < $count; $j++) {
                 $itemI = $items[$i];
@@ -366,14 +470,13 @@ class QuizController extends Controller
             }
         }
 
-        // 2. Cek Kesamaan Teks Saja (hanya jika belum dilaporkan sebagai identik penuh)
         $textGroups = [];
         foreach ($items as $item) {
             if ($item['teks'] !== '') {
                 $textGroups[$item['teks']][] = $item;
             }
         }
-        foreach ($textGroups as $teksKey => $groupItems) {
+        foreach ($textGroups as $groupItems) {
             if (count($groupItems) > 1) {
                 $unreportedNomor = [];
                 for ($a = 0; $a < count($groupItems); $a++) {
@@ -399,14 +502,13 @@ class QuizController extends Controller
             }
         }
 
-        // 3. Cek Kesamaan Gambar Saja (hanya jika belum dilaporkan sebagai identik penuh)
         $hashGroups = [];
         foreach ($items as $item) {
             if ($item['hash'] !== null) {
                 $hashGroups[$item['hash']][] = $item;
             }
         }
-        foreach ($hashGroups as $hashKey => $groupItems) {
+        foreach ($hashGroups as $groupItems) {
             if (count($groupItems) > 1) {
                 $unreportedNomor = [];
                 for ($a = 0; $a < count($groupItems); $a++) {
@@ -428,12 +530,10 @@ class QuizController extends Controller
             }
         }
 
-        // 4. Cek Duplikat Antar-Kuis (Opsi C: Jenjang & Mapel yang sama)
-        if (Schema::hasTable('quiz') && Schema::hasTable('soal')) {
-            $currentQuiz = $currentQuizId ? Quiz::find($currentQuizId) : null;
-            $tipeDungeonId = Schema::hasTable('tipequiz') ? DB::table('tipequiz')->whereRaw("LOWER(COALESCE(nama_tipe, '')) = 'dungeon'")->value('id_tipequiz') : null;
+        if (Schema::hasTable('kuis') && Schema::hasTable('soal')) {
+            $currentQuiz = $currentKodeKuis ? Quiz::find($currentKodeKuis) : null;
             $isCurrentDungeon = ($currentQuiz && $currentQuiz->isDungeon())
-                || ($tipeDungeonId !== null && (int) $request->input('id_tipequiz') === (int) $tipeDungeonId);
+                || ($request->input('kode_tipe_kuis') === MasterReferensi::KUIS_DUNGEON);
 
             $crossErrors = [];
             $crossWarnings = [];
@@ -444,45 +544,40 @@ class QuizController extends Controller
                 }
 
                 $query = DB::table('soal')
-                    ->join('quiz', 'soal.id_quiz', '=', 'quiz.id_quiz')
-                    ->where('quiz.id_jenjang', $idJenjang)
-                    ->whereRaw('LOWER(TRIM(soal.pertanyaan)) = ?', [$item['teks']]);
+                    ->join('kuis', 'soal.kode_kuis', '=', 'kuis.kode_kuis')
+                    ->where('kuis.kode_jenjang', $kodeJenjang)
+                    ->whereRaw('LOWER(TRIM(soal.teks_pertanyaan)) = ?', [$item['teks']]);
 
-                if ($idMapel !== null && Schema::hasColumn('quiz', 'id_mapel')) {
-                    $query->where('quiz.id_mapel', $idMapel);
+                if ($kodeMapel !== null && Schema::hasColumn('kuis', 'kode_mapel')) {
+                    $query->where('kuis.kode_mapel', $kodeMapel);
                 }
-                if ($currentQuizId !== null) {
-                    $query->where('quiz.id_quiz', '!=', $currentQuizId);
+                if ($currentKodeKuis !== null) {
+                    $query->where('kuis.kode_kuis', '!=', $currentKodeKuis);
                 }
 
                 if ($isCurrentDungeon) {
-                    // Untuk Dungeon: hanya cocokkan dengan Ujian / Evaluasi / Ulangan, beri PERINGATAN (bukan penolakan)
-                    if (Schema::hasTable('tipequiz')) {
-                        $query->join('tipequiz', 'quiz.id_tipequiz', '=', 'tipequiz.id_tipequiz')
-                            ->whereIn(DB::raw("LOWER(COALESCE(tipequiz.nama_tipe, ''))"), ['ulangan', 'ujian', 'evaluasi']);
-                    }
-                    $found = $query->select('quiz.judul')->first();
+                    $query->where(function ($sub) {
+                        $sub->where('kuis.kode_tipe_kuis', MasterReferensi::KUIS_ULANGAN)
+                            ->orWhereNotNull('kuis.token_kuis');
+                    });
+                    $found = $query->select('kuis.judul_kuis')->first();
                     if ($found) {
                         $preview = mb_strlen($item['teks_raw']) > 50
                             ? mb_substr($item['teks_raw'], 0, 50) . '…'
                             : $item['teks_raw'];
-                        $crossWarnings[] = "Soal no. {$item['nomor']} cocok dengan kuis bertipe Ujian/Evaluasi '{$found->judul}' (\"{$preview}\").";
+                        $crossWarnings[] = "Soal no. {$item['nomor']} cocok dengan kuis bertipe Ujian/Evaluasi '{$found->judul_kuis}' (\"{$preview}\").";
                     }
                 } else {
-                    // Untuk kuis biasa: kecualikan kuis bertipe Dungeon
-                    if (Schema::hasTable('tipequiz')) {
-                        $query->leftJoin('tipequiz', 'quiz.id_tipequiz', '=', 'tipequiz.id_tipequiz')
-                            ->where(function ($sub) {
-                                $sub->whereNull('quiz.id_tipequiz')
-                                    ->orWhere(DB::raw("LOWER(COALESCE(tipequiz.nama_tipe, ''))"), '!=', 'dungeon');
-                            });
-                    }
-                    $found = $query->select('quiz.judul')->first();
+                    $query->where(function ($sub) {
+                        $sub->whereNull('kuis.kode_tipe_kuis')
+                            ->orWhere('kuis.kode_tipe_kuis', '!=', MasterReferensi::KUIS_DUNGEON);
+                    });
+                    $found = $query->select('kuis.judul_kuis')->first();
                     if ($found) {
                         $preview = mb_strlen($item['teks_raw']) > 50
                             ? mb_substr($item['teks_raw'], 0, 50) . '…'
                             : $item['teks_raw'];
-                        $crossErrors[] = "Soal no. {$item['nomor']} sudah pernah digunakan pada Kuis '{$found->judul}' untuk jenjang dan mapel yang sama (\"{$preview}\").";
+                        $crossErrors[] = "Soal no. {$item['nomor']} sudah pernah digunakan pada Kuis '{$found->judul_kuis}' untuk jenjang dan mapel yang sama (\"{$preview}\").";
                     }
                 }
             }
@@ -509,35 +604,36 @@ class QuizController extends Controller
             Gate::authorize('create', Quiz::class);
         }
 
-        $isDraft = $request->input('action_type') === 'draft';
+        $this->mergeQuizInputAliases($request);
 
-        $tipeDungeonId = Schema::hasTable('tipequiz') ? DB::table('tipequiz')->whereRaw("LOWER(COALESCE(nama_tipe, '')) = 'dungeon'")->value('id_tipequiz') : null;
-        $isDungeon = ($tipeDungeonId !== null && (int) $request->input('id_tipequiz') === (int) $tipeDungeonId);
+        $isDraft = $request->input('action_type') === 'draft';
+        $isDungeon = $request->input('kode_tipe_kuis') === MasterReferensi::KUIS_DUNGEON;
 
         if ($isDraft) {
             $validated = $request->validate([
-                'judul' => 'required|string|max:255|unique:quiz,judul|regex:/^[a-zA-Z0-9\s]+$/',
-                'deskripsi' => 'nullable|string|max:3000',
-                'id_jenjang' => 'required|integer',
-                'id_tingkat_kelas' => ['required', 'integer', Rule::exists('tingkat_kelas', 'id_tingkat')->where('id_jenjang', $request->input('id_jenjang'))],
-                'id_mapel' => 'nullable|integer',
-                'id_pembuat' => Schema::hasTable('user') ? 'nullable|integer|exists:user,id_user' : 'nullable|integer',
-                'id_tipequiz' => 'nullable|integer',
-                'id_tingkatquiz' => 'nullable|integer',
+                'judul_kuis' => 'required|string|max:255|unique:kuis,judul_kuis|regex:/^[a-zA-Z0-9\s]+$/',
+                'deskripsi_kuis' => 'nullable|string|max:3000',
+                'kode_jenjang' => ['required', 'string', Rule::exists('master_referensi', 'kode_referensi')->where('grup_referensi', 'jenjang')],
+                'kode_tingkat_kelas' => ['required', 'string', Rule::exists('tingkat_kelas', 'kode_tingkat_kelas')->where('kode_jenjang', $request->input('kode_jenjang'))],
+                'kode_mapel' => 'nullable|string|exists:mapel,kode_mapel',
+                'id_pembuat' => Schema::hasTable('pengguna') ? 'nullable|string|exists:pengguna,id_pengguna' : 'nullable|string',
+                'kode_tipe_kuis' => 'nullable|string',
+                'kode_tingkat_kuis' => 'nullable|string',
                 'waktu_kadaluarsa' => ['nullable', 'date'],
                 'waktu_mulai' => ['nullable', 'date'],
                 'mode_pengerjaan' => 'nullable|in:wayground,biasa',
                 'durasi_total_menit' => 'nullable|integer|min:1|max:360',
-                'opsi_preview' => 'nullable|in:lengkap,tipe_saja',
+                'opsi_pratinjau' => 'nullable|in:lengkap,ringkas,sembunyikan',
                 'use_token' => 'nullable|boolean',
                 'quiz_mode_type' => 'nullable|in:harian,ujian',
                 'acak_soal' => 'nullable|boolean',
                 'batas_percobaan' => 'nullable|integer|min:0|max:99',
                 'tampilkan_hasil_ujian' => 'nullable|boolean',
-                'token' => 'nullable|string|max:50',
+                'token_kuis' => 'nullable|string|max:50',
                 'foto_quiz' => 'nullable|image|mimes:jpeg,png,jpg,webp|max:2048',
                 'soal' => 'nullable|array',
                 'soal.*.pertanyaan' => 'nullable|string',
+                'soal.*.teks_pertanyaan' => 'nullable|string',
                 'soal.*.jenis_soal' => 'nullable|in:kuis,true_false,isian_singkat',
                 'soal.*.tingkat_soal' => 'nullable|in:mudah,sedang,sulit',
                 'soal.*.jawaban_singkat' => 'nullable|string|max:1000',
@@ -555,28 +651,29 @@ class QuizController extends Controller
             $questions = $this->normalizeQuestionAnswers($validated['soal'] ?? [], true, $request);
         } else {
             $validated = $request->validate([
-                'judul' => 'required|string|max:255|unique:quiz,judul|regex:/^[a-zA-Z0-9\s]+$/',
-                'deskripsi' => 'nullable|string|max:3000',
-                'id_jenjang' => 'required|integer',
-                'id_tingkat_kelas' => ['required', 'integer', Rule::exists('tingkat_kelas', 'id_tingkat')->where('id_jenjang', $request->input('id_jenjang'))],
-                'id_mapel' => 'nullable|integer',
-                'id_pembuat' => Schema::hasTable('user') ? 'nullable|integer|exists:user,id_user' : 'nullable|integer',
-                'id_tipequiz' => 'nullable|integer',
-                'id_tingkatquiz' => 'nullable|integer',
+                'judul_kuis' => 'required|string|max:255|unique:kuis,judul_kuis|regex:/^[a-zA-Z0-9\s]+$/',
+                'deskripsi_kuis' => 'nullable|string|max:3000',
+                'kode_jenjang' => ['required', 'string', Rule::exists('master_referensi', 'kode_referensi')->where('grup_referensi', 'jenjang')],
+                'kode_tingkat_kelas' => ['required', 'string', Rule::exists('tingkat_kelas', 'kode_tingkat_kelas')->where('kode_jenjang', $request->input('kode_jenjang'))],
+                'kode_mapel' => 'nullable|string|exists:mapel,kode_mapel',
+                'id_pembuat' => Schema::hasTable('pengguna') ? 'nullable|string|exists:pengguna,id_pengguna' : 'nullable|string',
+                'kode_tipe_kuis' => 'nullable|string',
+                'kode_tingkat_kuis' => 'nullable|string',
                 'waktu_kadaluarsa' => ['nullable', 'date', 'after_or_equal:now'],
                 'waktu_mulai' => ['nullable', 'date'],
                 'mode_pengerjaan' => 'required|in:wayground,biasa',
                 'durasi_total_menit' => 'nullable|required_if:mode_pengerjaan,biasa|integer|min:1|max:360',
-                'opsi_preview' => 'nullable|in:lengkap,tipe_saja',
+                'opsi_pratinjau' => 'nullable|in:lengkap,ringkas,sembunyikan',
                 'use_token' => 'nullable|boolean',
                 'quiz_mode_type' => 'nullable|in:harian,ujian',
                 'acak_soal' => 'nullable|boolean',
                 'batas_percobaan' => 'nullable|integer|min:0|max:99',
                 'tampilkan_hasil_ujian' => 'nullable|boolean',
-                'token' => 'nullable|required_if:use_token,1|string|max:50',
+                'token_kuis' => 'nullable|required_if:use_token,1|string|max:50',
                 'foto_quiz' => 'nullable|image|mimes:jpeg,png,jpg,webp|max:2048',
                 'soal' => $isDungeon ? 'nullable|array' : 'required|array|min:1',
                 'soal.*.pertanyaan' => 'nullable|string',
+                'soal.*.teks_pertanyaan' => 'nullable|string',
                 'soal.*.jenis_soal' => 'required|in:kuis,true_false,isian_singkat',
                 'soal.*.tingkat_soal' => $isDungeon ? 'required_with:soal|in:mudah,sedang,sulit' : 'nullable|in:mudah,sedang,sulit',
                 'soal.*.jawaban_singkat' => 'nullable|string|max:1000',
@@ -596,7 +693,7 @@ class QuizController extends Controller
                 foreach ($validated['soal'] as $sIdx => $sData) {
                     if (($sData['jenis_soal'] ?? '') === 'true_false' && ($sData['tingkat_soal'] ?? '') !== 'mudah') {
                         throw ValidationException::withMessages([
-                            "soal.{$sIdx}.tingkat_soal" => "Soal no. " . ($sIdx + 1) . ": Soal Benar/Salah hanya boleh dibuat pada tingkat Mudah di kuis Dungeon.",
+                            "soal.{$sIdx}.tingkat_soal" => 'Soal no. ' . ($sIdx + 1) . ': Soal Benar/Salah hanya boleh dibuat pada tingkat Mudah di kuis Dungeon.',
                         ]);
                     }
                 }
@@ -605,16 +702,15 @@ class QuizController extends Controller
             $questions = !empty($validated['soal']) ? $this->normalizeQuestionAnswers($validated['soal'], false, $request) : [];
         }
 
-        // Cegah soal duplikat dalam satu kuis & antar-kuis pada jenjang/mapel yang sama
         $this->validateNoDuplicateQuestions(
             $request,
             $validated['soal'] ?? [],
-            (int) $request->id_jenjang,
-            $request->filled('id_mapel') ? (int) $request->id_mapel : null
+            (string) $validated['kode_jenjang'],
+            !empty($validated['kode_mapel']) ? (string) $validated['kode_mapel'] : null
         );
 
         if (!$isDraft && $request->filled('waktu_kadaluarsa')) {
-            $waktuKadaluarsa = \Carbon\Carbon::parse($request->waktu_kadaluarsa);
+            $waktuKadaluarsa = Carbon::parse($request->waktu_kadaluarsa);
             if ($waktuKadaluarsa->lt(now())) {
                 return redirect()->back()->withErrors([
                     'waktu_kadaluarsa' => 'Waktu kadaluarsa tidak boleh lebih kecil dari waktu sekarang.',
@@ -629,49 +725,35 @@ class QuizController extends Controller
             $fotoQuizPath = $request->file('foto_quiz')->store('quiz/cover', 'public');
         }
 
-        DB::transaction(function () use ($request, $questions, $examPayload, $fotoQuizPath, $isDraft) {
-            // 1. Simpan quiz
+        DB::transaction(function () use ($request, $validated, $questions, $examPayload, $fotoQuizPath, $isDraft) {
             $quizData = [
-                'judul' => $request->judul,
-                'deskripsi' => $request->deskripsi ?: null,
-                'id_jenjang' => $request->id_jenjang,
-                'id_tipequiz' => $examPayload['id_tipequiz'],
-                'id_tingkatquiz' => $request->id_tingkatquiz ?? 1,
+                'judul_kuis' => $validated['judul_kuis'],
+                'deskripsi_kuis' => ($validated['deskripsi_kuis'] ?? null) ?: null,
+                'kode_jenjang' => $validated['kode_jenjang'],
+                'kode_tipe_kuis' => $examPayload['kode_tipe_kuis'],
+                'kode_tingkat_kuis' => $this->resolveTingkatKuisKode($validated['kode_tingkat_kuis'] ?? MasterReferensi::TINGKAT_MUDAH),
+                'kode_tingkat_kelas' => ($validated['kode_tingkat_kelas'] ?? null) ?: null,
+                'kode_mapel' => ($validated['kode_mapel'] ?? null) ?: null,
+                'waktu_mulai' => $request->waktu_mulai ?: null,
                 'waktu_kadaluarsa' => $request->waktu_kadaluarsa ?: null,
                 'mode_pengerjaan' => $request->mode_pengerjaan ?: 'wayground',
                 'durasi_total_menit' => $request->mode_pengerjaan === 'biasa' ? $request->durasi_total_menit : null,
-                'opsi_preview' => $examPayload['opsi_preview'],
-                'token' => $examPayload['token'],
-                'foto_quiz' => $fotoQuizPath,
-                'proggressQuiz' => $isDraft ? 'Draft' : 'Tersedia',
+                'opsi_pratinjau' => $examPayload['opsi_pratinjau'],
+                'token_kuis' => $examPayload['token_kuis'],
+                'acak_soal' => $examPayload['acak_soal'],
+                'batas_percobaan' => $examPayload['batas_percobaan'],
+                'tampilkan_hasil_ujian' => $examPayload['tampilkan_hasil_ujian'],
+                'foto_kuis' => $fotoQuizPath,
+                'status_kuis' => $isDraft ? 'Draf' : 'Tersedia',
             ];
-            if (Schema::hasColumn('quiz', 'waktu_mulai')) {
-                $quizData['waktu_mulai'] = $request->waktu_mulai ?: null;
+
+            $pembuatId = $this->resolvePembuatIdForStore($request);
+            if ($pembuatId !== null) {
+                $quizData['id_pembuat'] = $pembuatId;
             }
-            if (Schema::hasColumn('quiz', 'acak_soal')) {
-                $quizData['acak_soal'] = $examPayload['acak_soal'];
-            }
-            if (Schema::hasColumn('quiz', 'batas_percobaan')) {
-                $quizData['batas_percobaan'] = $examPayload['batas_percobaan'];
-            }
-            if (Schema::hasColumn('quiz', 'tampilkan_hasil_ujian')) {
-                $quizData['tampilkan_hasil_ujian'] = $examPayload['tampilkan_hasil_ujian'];
-            }
-            if (Schema::hasColumn('quiz', 'id_mapel')) {
-                $quizData['id_mapel'] = $request->id_mapel ?: null;
-            }
-            if (Schema::hasColumn('quiz', 'id_tingkat_kelas')) {
-                $quizData['id_tingkat_kelas'] = $request->id_tingkat_kelas ?: null;
-            }
-            if (Schema::hasColumn('quiz', 'id_pembuat')) {
-                $pembuatId = $this->resolvePembuatIdForStore($request);
-                if ($pembuatId !== null) {
-                    $quizData['id_pembuat'] = $pembuatId;
-                }
-            }
+
             $quiz = Quiz::create($quizData);
 
-            // 2. Simpan setiap soal
             foreach ($questions as $index => $soalData) {
                 $fotoPath = null;
                 $foto = null;
@@ -684,48 +766,42 @@ class QuizController extends Controller
                     $fotoPath = $foto->store('soal/foto', 'public');
                 }
 
-                $soalInsertData = [
-                    'id_quiz' => $quiz->id_quiz,
-                    'id_mapel' => $quiz->id_mapel,
-                    'parent_soal_id' => $soalData['parent_soal_id'] ?? null,
-                    'id_jenjang' => $request->id_jenjang,
-                    'pertanyaan' => $soalData['pertanyaan'],
-                    'id_jenis_soal' => $soalData['id_jenis_soal'],
+                $soal = Soal::create([
+                    'kode_kuis' => $quiz->kode_kuis,
+                    'kode_mapel' => $quiz->kode_mapel,
+                    'kode_soal_induk' => $soalData['kode_soal_induk'] ?? null,
+                    'kode_jenjang' => $quiz->kode_jenjang,
+                    'kode_jenis_soal' => $soalData['kode_jenis_soal'],
+                    'kategori_bank' => $quiz->isDungeon() ? 'dungeon' : ($quiz->isModeUjian() ? 'ujian' : 'umum'),
+                    'tingkat_soal' => $soalData['tingkat_soal'] ?? 'sedang',
+                    'teks_pertanyaan' => $soalData['teks_pertanyaan'],
                     'jawaban_benar' => $soalData['jawaban_benar'],
-                    'poin' => $soalData['poin'],
+                    'poin_soal' => $soalData['poin_soal'],
                     'durasi_detik' => $soalData['durasi_detik'] ?? 20,
+                    'urutan_soal' => $index + 1,
                     'foto_soal' => $fotoPath,
-                ];
-                if (Schema::hasColumn('soal', 'tingkat_soal')) {
-                    $soalInsertData['tingkat_soal'] = $soalData['tingkat_soal'] ?? null;
-                }
-                if (Schema::hasColumn('soal', 'id_penulis')) {
-                    $soalInsertData['id_penulis'] = auth()->id();
-                }
-                if (Schema::hasColumn('soal', 'aktif')) {
-                    $soalInsertData['aktif'] = true;
-                }
-
-                $soal = Soal::create($soalInsertData);
+                    'id_penulis' => auth()->id(),
+                    'status_aktif' => true,
+                ]);
 
                 foreach ($soalData['pilihan'] as $pilihanData) {
-                    $pilihanInsertData = [
-                        'id_soal' => $soal->id_soal,
-                        'label' => $pilihanData['label'],
+                    $pilihanInsert = [
+                        'kode_soal' => $soal->kode_soal,
+                        'label_pilihan' => $pilihanData['label_pilihan'],
                         'teks_pilihan' => $pilihanData['teks_pilihan'],
-                        'is_correct' => $pilihanData['is_correct'],
+                        'status_benar' => $pilihanData['status_benar'],
                     ];
                     if (Schema::hasColumn('pilihan_soal', 'tetap_di_bawah')) {
-                        $pilihanInsertData['tetap_di_bawah'] = !empty($pilihanData['tetap_di_bawah']);
+                        $pilihanInsert['tetap_di_bawah'] = !empty($pilihanData['tetap_di_bawah']);
                     }
-                    PilihanSoal::create($pilihanInsertData);
+                    PilihanSoal::create($pilihanInsert);
                 }
             }
         });
 
         LogAktivitas::catat(
             $request->user() ?? auth()->user(),
-            ($isDraft ? 'Menyimpan draf' : 'Menerbitkan') . " kuis {$validated['judul']}."
+            ($isDraft ? 'Menyimpan draf' : 'Menerbitkan') . " kuis {$validated['judul_kuis']}."
         );
 
         return redirect()->route('admin.quiz')->with('success', $isDraft ? 'Draf quiz berhasil disimpan! 📝' : 'Quiz berhasil dipublikasikan! 🎉');
@@ -733,40 +809,45 @@ class QuizController extends Controller
 
     public function update(Request $request, $id)
     {
-        $quiz = Quiz::query()->where('id_quiz', $id)->orWhere('kode_quiz', $id)->firstOrFail();
+        $quiz = Quiz::query()->where('kode_kuis', $id)->firstOrFail();
         if (auth()->check()) {
             Gate::authorize('update', $quiz);
         }
+
+        $this->mergeQuizInputAliases($request);
         $isDraft = $request->input('action_type') === 'draft';
 
-        $oldSoalList = $quiz->soal()->orderBy('id_soal')->get();
+        $oldSoalList = $quiz->soal()->orderBy('urutan_soal')->orderBy('kode_soal')->get();
         $existingPhotos = $oldSoalList->mapWithKeys(fn($item, $idx) => [$idx => $item->foto_soal])->all();
+
+        $uniqueRule = Rule::unique('kuis', 'judul_kuis')->ignore($quiz->kode_kuis, 'kode_kuis');
 
         if ($isDraft) {
             $validated = $request->validate([
-                'judul' => 'required|string|max:255|unique:quiz,judul,' . $quiz->id_quiz . ',id_quiz|regex:/^[a-zA-Z0-9\s]+$/',
-                'deskripsi' => 'nullable|string|max:3000',
-                'id_jenjang' => 'required|integer',
-                'id_tingkat_kelas' => ['required', 'integer', Rule::exists('tingkat_kelas', 'id_tingkat')->where('id_jenjang', $request->input('id_jenjang'))],
-                'id_mapel' => 'nullable|integer',
-                'id_pembuat' => Schema::hasTable('user') ? 'nullable|integer|exists:user,id_user' : 'nullable|integer',
-                'id_tipequiz' => 'nullable|integer',
-                'id_tingkatquiz' => 'nullable|integer',
+                'judul_kuis' => ['required', 'string', 'max:255', $uniqueRule, 'regex:/^[a-zA-Z0-9\s]+$/'],
+                'deskripsi_kuis' => 'nullable|string|max:3000',
+                'kode_jenjang' => ['required', 'string', Rule::exists('master_referensi', 'kode_referensi')->where('grup_referensi', 'jenjang')],
+                'kode_tingkat_kelas' => ['required', 'string', Rule::exists('tingkat_kelas', 'kode_tingkat_kelas')->where('kode_jenjang', $request->input('kode_jenjang'))],
+                'kode_mapel' => 'nullable|string|exists:mapel,kode_mapel',
+                'id_pembuat' => Schema::hasTable('pengguna') ? 'nullable|string|exists:pengguna,id_pengguna' : 'nullable|string',
+                'kode_tipe_kuis' => 'nullable|string',
+                'kode_tingkat_kuis' => 'nullable|string',
                 'waktu_kadaluarsa' => ['nullable', 'date'],
                 'waktu_mulai' => ['nullable', 'date'],
                 'mode_pengerjaan' => 'nullable|in:wayground,biasa',
                 'durasi_total_menit' => 'nullable|integer|min:1|max:360',
-                'opsi_preview' => 'nullable|in:lengkap,tipe_saja',
+                'opsi_pratinjau' => 'nullable|in:lengkap,ringkas,sembunyikan',
                 'use_token' => 'nullable|boolean',
                 'quiz_mode_type' => 'nullable|in:harian,ujian',
                 'acak_soal' => 'nullable|boolean',
                 'batas_percobaan' => 'nullable|integer|min:0|max:99',
                 'tampilkan_hasil_ujian' => 'nullable|boolean',
-                'token' => 'nullable|string|max:50',
+                'token_kuis' => 'nullable|string|max:50',
                 'foto_quiz' => 'nullable|image|mimes:jpeg,png,jpg,webp|max:2048',
                 'hapus_foto_quiz' => 'nullable|boolean',
                 'soal' => 'nullable|array',
                 'soal.*.pertanyaan' => 'nullable|string',
+                'soal.*.teks_pertanyaan' => 'nullable|string',
                 'soal.*.jenis_soal' => 'nullable|in:kuis,true_false,isian_singkat',
                 'soal.*.jawaban_singkat' => 'nullable|string|max:1000',
                 'soal.*.poin' => 'nullable|integer|min:0',
@@ -784,29 +865,30 @@ class QuizController extends Controller
         } else {
             $isDungeon = $quiz->isDungeon();
             $validated = $request->validate([
-                'judul' => 'required|string|max:255|unique:quiz,judul,' . $quiz->id_quiz . ',id_quiz|regex:/^[a-zA-Z0-9\s]+$/',
-                'deskripsi' => 'nullable|string|max:3000',
-                'id_jenjang' => 'required|integer',
-                'id_tingkat_kelas' => ['required', 'integer', Rule::exists('tingkat_kelas', 'id_tingkat')->where('id_jenjang', $request->input('id_jenjang'))],
-                'id_mapel' => 'nullable|integer',
-                'id_pembuat' => Schema::hasTable('user') ? 'nullable|integer|exists:user,id_user' : 'nullable|integer',
-                'id_tipequiz' => 'nullable|integer',
-                'id_tingkatquiz' => 'nullable|integer',
+                'judul_kuis' => ['required', 'string', 'max:255', $uniqueRule, 'regex:/^[a-zA-Z0-9\s]+$/'],
+                'deskripsi_kuis' => 'nullable|string|max:3000',
+                'kode_jenjang' => ['required', 'string', Rule::exists('master_referensi', 'kode_referensi')->where('grup_referensi', 'jenjang')],
+                'kode_tingkat_kelas' => ['required', 'string', Rule::exists('tingkat_kelas', 'kode_tingkat_kelas')->where('kode_jenjang', $request->input('kode_jenjang'))],
+                'kode_mapel' => 'nullable|string|exists:mapel,kode_mapel',
+                'id_pembuat' => Schema::hasTable('pengguna') ? 'nullable|string|exists:pengguna,id_pengguna' : 'nullable|string',
+                'kode_tipe_kuis' => 'nullable|string',
+                'kode_tingkat_kuis' => 'nullable|string',
                 'waktu_kadaluarsa' => ['nullable', 'date'],
                 'waktu_mulai' => ['nullable', 'date'],
                 'mode_pengerjaan' => 'required|in:wayground,biasa',
                 'durasi_total_menit' => 'nullable|required_if:mode_pengerjaan,biasa|integer|min:1|max:360',
-                'opsi_preview' => 'nullable|in:lengkap,tipe_saja',
+                'opsi_pratinjau' => 'nullable|in:lengkap,ringkas,sembunyikan',
                 'use_token' => 'nullable|boolean',
                 'quiz_mode_type' => 'nullable|in:harian,ujian',
                 'acak_soal' => 'nullable|boolean',
                 'batas_percobaan' => 'nullable|integer|min:0|max:99',
                 'tampilkan_hasil_ujian' => 'nullable|boolean',
-                'token' => 'nullable|required_if:use_token,1|string|max:50',
+                'token_kuis' => 'nullable|required_if:use_token,1|string|max:50',
                 'foto_quiz' => 'nullable|image|mimes:jpeg,png,jpg,webp|max:2048',
                 'hapus_foto_quiz' => 'nullable|boolean',
                 'soal' => $isDungeon ? 'nullable|array' : 'required|array|min:1',
                 'soal.*.pertanyaan' => 'nullable|string',
+                'soal.*.teks_pertanyaan' => 'nullable|string',
                 'soal.*.jenis_soal' => 'required|in:kuis,true_false,isian_singkat',
                 'soal.*.tingkat_soal' => $isDungeon ? 'required_with:soal|in:mudah,sedang,sulit' : 'nullable|in:mudah,sedang,sulit',
                 'soal.*.jawaban_singkat' => 'nullable|string|max:1000',
@@ -826,7 +908,7 @@ class QuizController extends Controller
                 foreach ($validated['soal'] as $sIdx => $sData) {
                     if (($sData['jenis_soal'] ?? '') === 'true_false' && ($sData['tingkat_soal'] ?? '') !== 'mudah') {
                         throw ValidationException::withMessages([
-                            "soal.{$sIdx}.tingkat_soal" => "Soal no. " . ($sIdx + 1) . ": Soal Benar/Salah hanya boleh dibuat pada tingkat Mudah di kuis Dungeon.",
+                            "soal.{$sIdx}.tingkat_soal" => 'Soal no. ' . ($sIdx + 1) . ': Soal Benar/Salah hanya boleh dibuat pada tingkat Mudah di kuis Dungeon.',
                         ]);
                     }
                 }
@@ -835,18 +917,15 @@ class QuizController extends Controller
             $questions = !empty($validated['soal']) ? $this->normalizeQuestionAnswers($validated['soal'], false, $request, $existingPhotos) : [];
         }
 
-        // Cegah soal duplikat dalam satu kuis & antar-kuis pada jenjang/mapel yang sama
         $this->validateNoDuplicateQuestions(
             $request,
             $validated['soal'] ?? [],
-            (int) $validated['id_jenjang'],
-            !empty($validated['id_mapel']) ? (int) $validated['id_mapel'] : null,
-            (int) $quiz->id_quiz,
+            (string) $validated['kode_jenjang'],
+            !empty($validated['kode_mapel']) ? (string) $validated['kode_mapel'] : null,
+            (string) $quiz->kode_kuis,
             $existingPhotos
         );
 
-        // Cegah unggah gambar yang sama persis pada soal yang sama saat edit kuis
-        $oldSoalList = $quiz->soal()->orderBy('id_soal')->get();
         $fotoErrors = [];
         foreach ($oldSoalList as $idx => $oldSoal) {
             if ($oldSoal->foto_soal && Storage::disk('public')->exists($oldSoal->foto_soal)) {
@@ -875,69 +954,60 @@ class QuizController extends Controller
 
         $examPayload = $this->resolveExamModePayload($request, $quiz, $quiz->isDungeon());
 
-        $fotoQuizPath = $quiz->foto_quiz;
+        $fotoQuizPath = $quiz->foto_kuis;
         if ($request->boolean('hapus_foto_quiz')) {
-            if ($quiz->foto_quiz && Storage::disk('public')->exists($quiz->foto_quiz)) {
-                Storage::disk('public')->delete($quiz->foto_quiz);
+            if ($quiz->foto_kuis && Storage::disk('public')->exists($quiz->foto_kuis)) {
+                Storage::disk('public')->delete($quiz->foto_kuis);
             }
             $fotoQuizPath = null;
         }
 
         if ($request->hasFile('foto_quiz') && $request->file('foto_quiz')->isValid()) {
-            if ($quiz->foto_quiz && Storage::disk('public')->exists($quiz->foto_quiz)) {
-                Storage::disk('public')->delete($quiz->foto_quiz);
+            if ($quiz->foto_kuis && Storage::disk('public')->exists($quiz->foto_kuis)) {
+                Storage::disk('public')->delete($quiz->foto_kuis);
             }
             $fotoQuizPath = $request->file('foto_quiz')->store('quiz/cover', 'public');
         }
 
         DB::transaction(function () use ($quiz, $validated, $questions, $request, $examPayload, $fotoQuizPath, $isDraft) {
             $updateData = [
-                'judul' => $validated['judul'],
-                'deskripsi' => $request->deskripsi ?: null,
-                'id_jenjang' => $validated['id_jenjang'],
-                'id_tipequiz' => $examPayload['id_tipequiz'],
-                'id_tingkatquiz' => $validated['id_tingkatquiz'] ?? $quiz->id_tingkatquiz,
+                'judul_kuis' => $validated['judul_kuis'],
+                'deskripsi_kuis' => ($validated['deskripsi_kuis'] ?? null) ?: null,
+                'kode_jenjang' => $validated['kode_jenjang'],
+                'kode_tipe_kuis' => $examPayload['kode_tipe_kuis'],
+                'kode_tingkat_kuis' => $this->resolveTingkatKuisKode($validated['kode_tingkat_kuis'] ?? $quiz->kode_tingkat_kuis),
+                'kode_tingkat_kelas' => ($validated['kode_tingkat_kelas'] ?? null) ?: null,
+                'kode_mapel' => ($validated['kode_mapel'] ?? null) ?: null,
+                'waktu_mulai' => $request->waktu_mulai ?: null,
                 'waktu_kadaluarsa' => $validated['waktu_kadaluarsa'] ?? null,
                 'mode_pengerjaan' => $validated['mode_pengerjaan'] ?? $quiz->mode_pengerjaan,
-                'durasi_total_menit' => ($validated['mode_pengerjaan'] ?? $quiz->mode_pengerjaan) === 'biasa' ? ($validated['durasi_total_menit'] ?? $quiz->durasi_total_menit) : null,
-                'opsi_preview' => $examPayload['opsi_preview'],
-                'token' => $examPayload['token'],
-                'foto_quiz' => $fotoQuizPath,
-                'proggressQuiz' => $isDraft ? 'Draft' : 'Tersedia',
+                'durasi_total_menit' => ($validated['mode_pengerjaan'] ?? $quiz->mode_pengerjaan) === 'biasa'
+                    ? ($validated['durasi_total_menit'] ?? $quiz->durasi_total_menit)
+                    : null,
+                'opsi_pratinjau' => $examPayload['opsi_pratinjau'],
+                'token_kuis' => $examPayload['token_kuis'],
+                'acak_soal' => $examPayload['acak_soal'],
+                'batas_percobaan' => $examPayload['batas_percobaan'],
+                'tampilkan_hasil_ujian' => $examPayload['tampilkan_hasil_ujian'],
+                'foto_kuis' => $fotoQuizPath,
+                'status_kuis' => $isDraft ? 'Draf' : 'Tersedia',
             ];
-            if (Schema::hasColumn('quiz', 'waktu_mulai')) {
-                $updateData['waktu_mulai'] = $request->waktu_mulai ?: null;
-            }
-            if (Schema::hasColumn('quiz', 'acak_soal')) {
-                $updateData['acak_soal'] = $examPayload['acak_soal'];
-            }
-            if (Schema::hasColumn('quiz', 'batas_percobaan')) {
-                $updateData['batas_percobaan'] = $examPayload['batas_percobaan'];
-            }
-            if (Schema::hasColumn('quiz', 'tampilkan_hasil_ujian')) {
-                $updateData['tampilkan_hasil_ujian'] = $examPayload['tampilkan_hasil_ujian'];
-            }
-            if (Schema::hasColumn('quiz', 'id_mapel')) {
-                $updateData['id_mapel'] = $request->id_mapel ?: null;
-            }
-            if (Schema::hasColumn('quiz', 'id_tingkat_kelas')) {
-                $updateData['id_tingkat_kelas'] = $request->id_tingkat_kelas ?: null;
-            }
-            if (Schema::hasColumn('quiz', 'id_pembuat') && auth()->user()?->isAdmin() && $request->has('id_pembuat')) {
-                $updateData['id_pembuat'] = $request->filled('id_pembuat') ? (int) $request->input('id_pembuat') : null;
-            }
-            $quiz->update($updateData);
 
-            $this->replaceQuestions($quiz, $questions, (int) $validated['id_jenjang'], $request);
+            if (auth()->user()?->isAdmin() && $request->has('id_pembuat')) {
+                $updateData['id_pembuat'] = $request->filled('id_pembuat') ? (string) $request->input('id_pembuat') : null;
+            }
+
+            $quiz->update($updateData);
+            $this->replaceQuestions($quiz, $questions, (string) $validated['kode_jenjang'], $request);
         });
 
         LogAktivitas::catat(
             $request->user() ?? auth()->user(),
-            ($isDraft ? 'Memperbarui draf' : 'Memperbarui') . " kuis {$quiz->judul}."
+            ($isDraft ? 'Memperbarui draf' : 'Memperbarui') . " kuis {$quiz->judul_kuis}."
         );
 
         if ($quiz->isDungeon()) {
-            return redirect()->route('dungeon.index', ['jenjang' => $quiz->id_jenjang])->with('success', 'Bank soal Dungeon berhasil diperbarui! 🎉');
+            return redirect()->route('dungeon.index', ['jenjang' => $quiz->kode_jenjang])->with('success', 'Bank soal Dungeon berhasil diperbarui! 🎉');
         }
 
         return redirect()->route('admin.quiz')->with('success', $isDraft ? 'Draf quiz berhasil diperbarui! 📝' : 'Quiz berhasil dipublikasikan! 🎉');
@@ -945,29 +1015,27 @@ class QuizController extends Controller
 
     public function destroy($id)
     {
-        $quiz = Quiz::query()->where('id_quiz', $id)->orWhere('kode_quiz', $id)->firstOrFail();
-        $judulQuiz = $quiz->judul;
+        $quiz = Quiz::query()->where('kode_kuis', $id)->firstOrFail();
+        $judulQuiz = $quiz->judul_kuis;
         if (auth()->check()) {
             Gate::authorize('delete', $quiz);
         }
 
         DB::transaction(function () use ($quiz) {
             $oldSoalList = $quiz->soal()->get();
-            $questionIds = $oldSoalList->pluck('id_soal');
+            $questionCodes = $oldSoalList->pluck('kode_soal');
 
-            // Hapus cover quiz jika ada
-            if ($quiz->foto_quiz && Storage::disk('public')->exists($quiz->foto_quiz)) {
-                Storage::disk('public')->delete($quiz->foto_quiz);
+            if ($quiz->foto_kuis && Storage::disk('public')->exists($quiz->foto_kuis)) {
+                Storage::disk('public')->delete($quiz->foto_kuis);
             }
 
-            // Hapus semua foto soal terkait dari storage
             foreach ($oldSoalList as $oldSoal) {
                 if ($oldSoal->foto_soal && Storage::disk('public')->exists($oldSoal->foto_soal)) {
                     Storage::disk('public')->delete($oldSoal->foto_soal);
                 }
             }
 
-            PilihanSoal::whereIn('id_soal', $questionIds)->delete();
+            PilihanSoal::whereIn('kode_soal', $questionCodes)->delete();
             $quiz->soal()->delete();
             $quiz->delete();
         });
@@ -977,13 +1045,13 @@ class QuizController extends Controller
         return redirect()->route('admin.quiz')->with('success', 'Quiz dan seluruh soalnya berhasil dihapus.');
     }
 
-    private function replaceQuestions(Quiz $quiz, array $questions, int $idJenjang, ?Request $request = null): void
+    private function replaceQuestions(Quiz $quiz, array $questions, string $kodeJenjang, ?Request $request = null): void
     {
-        $oldSoalList = $quiz->soal()->orderBy('id_soal')->get();
+        $oldSoalList = $quiz->soal()->orderBy('urutan_soal')->orderBy('kode_soal')->get();
         $oldPhotosByIndex = $oldSoalList->mapWithKeys(fn($item, $idx) => [$idx => $item->foto_soal]);
 
-        $questionIds = $oldSoalList->pluck('id_soal');
-        PilihanSoal::whereIn('id_soal', $questionIds)->delete();
+        $questionCodes = $oldSoalList->pluck('kode_soal');
+        PilihanSoal::whereIn('kode_soal', $questionCodes)->delete();
         $quiz->soal()->delete();
 
         foreach ($questions as $index => $questionData) {
@@ -1004,45 +1072,40 @@ class QuizController extends Controller
                 }
             }
 
-            $soalInsertData = [
-                'id_quiz' => $quiz->id_quiz,
-                'id_mapel' => $quiz->id_mapel,
-                'parent_soal_id' => $questionData['parent_soal_id'] ?? null,
-                'id_jenjang' => $idJenjang,
-                'id_jenis_soal' => $questionData['id_jenis_soal'],
-                'pertanyaan' => $questionData['pertanyaan'],
-                'jawaban_benar' => $questionData['jawaban_benar'],
-                'poin' => $questionData['poin'],
-                'durasi_detik' => $questionData['durasi_detik'] ?? 20,
-                'foto_soal' => $fotoPath,
-            ];
-            if (Schema::hasColumn('soal', 'tingkat_soal')) {
-                $tingkat = $questionData['tingkat_soal'] ?? ($quiz->isDungeon() ? 'sedang' : null);
-                if ($quiz->isDungeon() && (int) $questionData['id_jenis_soal'] === 3) {
-                    $tingkat = 'mudah';
-                }
-                $soalInsertData['tingkat_soal'] = $tingkat;
-            }
-            if (Schema::hasColumn('soal', 'id_penulis')) {
-                $soalInsertData['id_penulis'] = auth()->id();
-            }
-            if (Schema::hasColumn('soal', 'aktif')) {
-                $soalInsertData['aktif'] = true;
+            $tingkat = $questionData['tingkat_soal'] ?? 'sedang';
+            if ($quiz->isDungeon() && $questionData['kode_jenis_soal'] === MasterReferensi::SOAL_BS) {
+                $tingkat = 'mudah';
             }
 
-            $soal = Soal::create($soalInsertData);
+            $soal = Soal::create([
+                'kode_kuis' => $quiz->kode_kuis,
+                'kode_mapel' => $quiz->kode_mapel,
+                'kode_soal_induk' => $questionData['kode_soal_induk'] ?? null,
+                'kode_jenjang' => $kodeJenjang,
+                'kode_jenis_soal' => $questionData['kode_jenis_soal'],
+                'kategori_bank' => $quiz->isDungeon() ? 'dungeon' : ($quiz->isModeUjian() ? 'ujian' : 'umum'),
+                'tingkat_soal' => $tingkat,
+                'teks_pertanyaan' => $questionData['teks_pertanyaan'],
+                'jawaban_benar' => $questionData['jawaban_benar'],
+                'poin_soal' => $questionData['poin_soal'],
+                'durasi_detik' => $questionData['durasi_detik'] ?? 20,
+                'urutan_soal' => $index + 1,
+                'foto_soal' => $fotoPath,
+                'id_penulis' => auth()->id(),
+                'status_aktif' => true,
+            ]);
 
             foreach ($questionData['pilihan'] as $choice) {
-                $pilihanInsertData = [
-                    'id_soal' => $soal->id_soal,
-                    'label' => $choice['label'],
+                $pilihanInsert = [
+                    'kode_soal' => $soal->kode_soal,
+                    'label_pilihan' => $choice['label_pilihan'],
                     'teks_pilihan' => $choice['teks_pilihan'],
-                    'is_correct' => $choice['is_correct'],
+                    'status_benar' => $choice['status_benar'],
                 ];
                 if (Schema::hasColumn('pilihan_soal', 'tetap_di_bawah')) {
-                    $pilihanInsertData['tetap_di_bawah'] = !empty($choice['tetap_di_bawah']);
+                    $pilihanInsert['tetap_di_bawah'] = !empty($choice['tetap_di_bawah']);
                 }
-                PilihanSoal::create($pilihanInsertData);
+                PilihanSoal::create($pilihanInsert);
             }
         }
     }
@@ -1051,12 +1114,10 @@ class QuizController extends Controller
     {
         $normalized = [];
         $errors = [];
-        $seenQuestions = [];
 
         foreach ($questions as $index => $question) {
             $nomorSoal = $index + 1;
-            $pertanyaanRaw = trim((string) ($question['pertanyaan'] ?? ''));
-            $pertanyaanKey = mb_strtolower($pertanyaanRaw);
+            $pertanyaanRaw = trim((string) ($question['teks_pertanyaan'] ?? $question['pertanyaan'] ?? ''));
 
             $hasPhoto = false;
             if ($request) {
@@ -1066,10 +1127,9 @@ class QuizController extends Controller
                     || !empty($question['foto_soal']);
             }
 
-            if ($pertanyaanKey !== '') {
-                // Teks pertanyaan terisi
+            if ($pertanyaanRaw !== '') {
+                // Teks terisi
             } elseif ($hasPhoto) {
-                // Teks kosong tetapi ada foto -> valid untuk soal hanya gambar
                 $pertanyaanRaw = '';
             } elseif ($isDraft) {
                 $pertanyaanRaw = '(Draf Soal #' . $nomorSoal . ')';
@@ -1083,16 +1143,19 @@ class QuizController extends Controller
             $answer = '';
 
             if ($type === 'isian_singkat') {
-                $answer = trim($question['jawaban_singkat'] ?? '');
+                $answer = trim((string) ($question['jawaban_singkat'] ?? ''));
                 if ($answer === '' && !$isDraft) {
                     $errors["soal.$index.jawaban_singkat"] = "Soal #{$nomorSoal}: Kunci jawaban isian singkat wajib diisi.";
                 }
-                $idJenisSoal = 2;
+                $kodeJenisSoal = MasterReferensi::SOAL_ESAI;
             } elseif ($type === 'true_false') {
                 $submittedChoices = array_values($question['pilihan'] ?? []);
                 $correctIndexes = [];
                 foreach ([0, 1] as $choiceIndex) {
-                    if (in_array($submittedChoices[$choiceIndex]['is_correct'] ?? null, [1, '1', true], true)) {
+                    $flag = $submittedChoices[$choiceIndex]['status_benar']
+                        ?? $submittedChoices[$choiceIndex]['is_correct']
+                        ?? null;
+                    if (in_array($flag, [1, '1', true], true)) {
                         $correctIndexes[] = $choiceIndex;
                     }
                 }
@@ -1102,20 +1165,20 @@ class QuizController extends Controller
                 }
 
                 $choices = [
-                    ['label' => 'A', 'teks_pilihan' => 'Benar', 'is_correct' => in_array(0, $correctIndexes, true)],
-                    ['label' => 'B', 'teks_pilihan' => 'Salah', 'is_correct' => in_array(1, $correctIndexes, true)],
+                    ['label_pilihan' => 'A', 'teks_pilihan' => 'Benar', 'status_benar' => in_array(0, $correctIndexes, true)],
+                    ['label_pilihan' => 'B', 'teks_pilihan' => 'Salah', 'status_benar' => in_array(1, $correctIndexes, true)],
                 ];
-                $correctChoice = $choices[$correctIndexes[0] ?? 0] ?? null;
                 $answer = in_array(1, $correctIndexes, true) ? 'B' : 'A';
-                $idJenisSoal = 3;
+                $kodeJenisSoal = MasterReferensi::SOAL_BS;
             } else {
                 $submittedChoices = array_values($question['pilihan'] ?? []);
                 $seenLabels = [];
                 $seenTexts = [];
                 foreach ($submittedChoices as $choice) {
-                    $label = strtoupper(trim($choice['label'] ?? ''));
-                    $text = trim($choice['teks_pilihan'] ?? '');
-                    $isCorrect = in_array($choice['is_correct'] ?? null, [1, '1', true], true);
+                    $label = strtoupper(trim((string) ($choice['label_pilihan'] ?? $choice['label'] ?? '')));
+                    $text = trim((string) ($choice['teks_pilihan'] ?? ''));
+                    $flag = $choice['status_benar'] ?? $choice['is_correct'] ?? null;
+                    $isCorrect = in_array($flag, [1, '1', true], true);
 
                     if ($text === '') {
                         if ($isCorrect && !$isDraft) {
@@ -1140,9 +1203,9 @@ class QuizController extends Controller
                     }
 
                     $choices[] = [
-                        'label' => $label ?: 'A',
+                        'label_pilihan' => $label ?: 'A',
                         'teks_pilihan' => $text,
-                        'is_correct' => $isCorrect,
+                        'status_benar' => $isCorrect,
                         'tetap_di_bawah' => !empty($choice['tetap_di_bawah']),
                     ];
                     if ($isCorrect && !$correctChoice) {
@@ -1151,7 +1214,7 @@ class QuizController extends Controller
                 }
 
                 if (!$isDraft) {
-                    $correctCount = count(array_filter($choices, fn(array $choice): bool => $choice['is_correct']));
+                    $correctCount = count(array_filter($choices, fn(array $choice): bool => $choice['status_benar']));
                     if (count($choices) < 2) {
                         $errors["soal.$index.pilihan"] = "Soal #{$nomorSoal}: Soal pilihan ganda wajib memiliki minimal dua pilihan terisi.";
                     }
@@ -1161,28 +1224,30 @@ class QuizController extends Controller
                 } else {
                     if (empty($choices)) {
                         $choices = [
-                            ['label' => 'A', 'teks_pilihan' => '', 'is_correct' => true],
-                            ['label' => 'B', 'teks_pilihan' => '', 'is_correct' => false],
-                            ['label' => 'C', 'teks_pilihan' => '', 'is_correct' => false],
-                            ['label' => 'D', 'teks_pilihan' => '', 'is_correct' => false],
+                            ['label_pilihan' => 'A', 'teks_pilihan' => '', 'status_benar' => true],
+                            ['label_pilihan' => 'B', 'teks_pilihan' => '', 'status_benar' => false],
+                            ['label_pilihan' => 'C', 'teks_pilihan' => '', 'status_benar' => false],
+                            ['label_pilihan' => 'D', 'teks_pilihan' => '', 'status_benar' => false],
                         ];
                         $correctChoice = $choices[0];
                     }
                 }
 
-                $answer = $correctChoice['label'] ?? ($choices[0]['label'] ?? 'A');
-                $idJenisSoal = 1;
+                $answer = $correctChoice['label_pilihan'] ?? ($choices[0]['label_pilihan'] ?? 'A');
+                $kodeJenisSoal = MasterReferensi::SOAL_PG;
             }
 
+            $parentCode = $question['kode_soal_induk'] ?? $question['parent_soal_id'] ?? null;
+
             $normalized[] = [
-                'pertanyaan' => ($pertanyaanRaw !== '' && $pertanyaanRaw !== null) ? $pertanyaanRaw : ($isDraft && !$hasPhoto ? '(Draf Soal #' . ($index + 1) . ')' : null),
-                'id_jenis_soal' => $idJenisSoal,
-                'tingkat_soal' => $question['tingkat_soal'] ?? null,
+                'teks_pertanyaan' => ($pertanyaanRaw !== '' && $pertanyaanRaw !== null) ? $pertanyaanRaw : ($isDraft && !$hasPhoto ? '(Draf Soal #' . ($index + 1) . ')' : ''),
+                'kode_jenis_soal' => $kodeJenisSoal,
+                'tingkat_soal' => $question['tingkat_soal'] ?? 'sedang',
                 'jawaban_benar' => $answer ?: 'A',
-                'poin' => (int) ($question['poin'] ?? 10),
+                'poin_soal' => (int) ($question['poin_soal'] ?? $question['poin'] ?? 10),
                 'durasi_detik' => (int) ($question['durasi_detik'] ?? 20),
                 'pilihan' => $choices,
-                'parent_soal_id' => !empty($question['parent_soal_id']) ? (int) $question['parent_soal_id'] : null,
+                'kode_soal_induk' => $parentCode ? (string) $parentCode : null,
             ];
         }
 
@@ -1204,6 +1269,7 @@ class QuizController extends Controller
                 return [
                     'jenis_soal' => 'kuis',
                     'pertanyaan' => '',
+                    'teks_pertanyaan' => '',
                     'timer' => '20',
                     'poin' => 10,
                     'jawaban_singkat' => '',
@@ -1216,16 +1282,18 @@ class QuizController extends Controller
                 : 'kuis';
             $submittedChoices = is_array($question['pilihan'] ?? null) ? array_values($question['pilihan']) : [];
             $timer = $question['durasi_detik'] ?? 20;
-            $points = $question['poin'] ?? 10;
+            $points = $question['poin_soal'] ?? $question['poin'] ?? 10;
             $choices = collect(['A', 'B', 'C', 'D'])->map(function (string $label, int $index) use ($submittedChoices, $type) {
                 $choice = is_array($submittedChoices[$index] ?? null) ? $submittedChoices[$index] : [];
                 $text = $choice['teks_pilihan'] ?? '';
-                $correct = in_array($choice['is_correct'] ?? null, [1, '1', true], true) ? 1 : 0;
+                $flag = $choice['status_benar'] ?? $choice['is_correct'] ?? null;
+                $correct = in_array($flag, [1, '1', true], true) ? 1 : 0;
 
                 if ($type === 'true_false') {
                     $text = $index === 0 ? 'Benar' : ($index === 1 ? 'Salah' : '');
-                    if ($index > 1)
+                    if ($index > 1) {
                         $correct = 0;
+                    }
                 } elseif ($type === 'isian_singkat') {
                     $text = '';
                     $correct = 0;
@@ -1233,16 +1301,20 @@ class QuizController extends Controller
 
                 return [
                     'label' => $label,
+                    'label_pilihan' => $label,
                     'teks' => is_scalar($text) ? (string) $text : '',
                     'is_correct' => $correct,
                     'tetap_di_bawah' => !empty($choice['tetap_di_bawah']),
                 ];
             })->all();
 
+            $qText = $question['teks_pertanyaan'] ?? $question['pertanyaan'] ?? '';
+
             return [
                 'jenis_soal' => $type,
                 'tingkat_soal' => $question['tingkat_soal'] ?? null,
-                'pertanyaan' => is_scalar($question['pertanyaan'] ?? null) ? (string) $question['pertanyaan'] : '',
+                'pertanyaan' => is_scalar($qText) ? (string) $qText : '',
+                'teks_pertanyaan' => is_scalar($qText) ? (string) $qText : '',
                 'timer' => is_scalar($timer) ? (string) $timer : '20',
                 'poin' => is_scalar($points) ? $points : 10,
                 'jawaban_singkat' => is_scalar($question['jawaban_singkat'] ?? null) ? (string) $question['jawaban_singkat'] : '',
@@ -1255,6 +1327,7 @@ class QuizController extends Controller
     {
         return collect(['A', 'B', 'C', 'D'])->map(fn(string $label) => [
             'label' => $label,
+            'label_pilihan' => $label,
             'teks' => '',
             'is_correct' => 0,
         ])->all();
@@ -1263,12 +1336,12 @@ class QuizController extends Controller
     private function quizValidationMessages(): array
     {
         return [
-            'judul.required' => 'Judul quiz wajib diisi.',
-            'judul.max' => 'Judul quiz maksimal 255 karakter.',
-            'judul.unique' => 'Judul quiz sudah digunakan, gunakan judul lain.',
-            'judul.regex' => 'Judul quiz hanya boleh berisi huruf, angka, dan spasi.',
-            'id_jenjang.required' => 'Jenjang quiz wajib dipilih.',
-            'id_jenjang.integer' => 'Jenjang quiz tidak valid.',
+            'judul_kuis.required' => 'Judul quiz wajib diisi.',
+            'judul_kuis.max' => 'Judul quiz maksimal 255 karakter.',
+            'judul_kuis.unique' => 'Judul quiz sudah digunakan, gunakan judul lain.',
+            'judul_kuis.regex' => 'Judul quiz hanya boleh berisi huruf, angka, dan spasi.',
+            'kode_jenjang.required' => 'Jenjang quiz wajib dipilih.',
+            'kode_jenjang.exists' => 'Jenjang quiz tidak valid.',
             'waktu_kadaluarsa.date' => 'Format waktu kadaluarsa tidak valid.',
             'waktu_kadaluarsa.after_or_equal' => 'Waktu kadaluarsa tidak boleh lebih awal dari sekarang.',
             'mode_pengerjaan.required' => 'Mode pengerjaan wajib dipilih.',
@@ -1277,9 +1350,9 @@ class QuizController extends Controller
             'durasi_total_menit.integer' => 'Durasi quiz harus berupa angka bulat.',
             'durasi_total_menit.min' => 'Durasi quiz minimal 1 menit.',
             'durasi_total_menit.max' => 'Durasi quiz maksimal 360 menit.',
-            'deskripsi.max' => 'Deskripsi quiz maksimal 3000 karakter.',
-            'token.required_if' => 'Token quiz wajib diisi jika opsi token diaktifkan.',
-            'token.max' => 'Token quiz maksimal 50 karakter.',
+            'deskripsi_kuis.max' => 'Deskripsi quiz maksimal 3000 karakter.',
+            'token_kuis.required_if' => 'Token quiz wajib diisi jika opsi token diaktifkan.',
+            'token_kuis.max' => 'Token quiz maksimal 50 karakter.',
             'foto_quiz.image' => 'File cover quiz harus berupa gambar.',
             'foto_quiz.mimes' => 'Format cover quiz harus JPG, PNG, atau WebP.',
             'foto_quiz.max' => 'Ukuran file cover quiz maksimal 2MB.',
@@ -1309,8 +1382,9 @@ class QuizController extends Controller
 
     private function saveBase64Image(?string $base64Data, string $folder = 'soal/foto'): ?string
     {
-        if (empty($base64Data))
+        if (empty($base64Data)) {
             return null;
+        }
         if (preg_match('/^data:image\/(\w+);base64,/', $base64Data, $type)) {
             $data = substr($base64Data, strpos($base64Data, ',') + 1);
             $type = strtolower($type[1]);
@@ -1318,8 +1392,9 @@ class QuizController extends Controller
                 $type = 'png';
             }
             $decoded = base64_decode($data);
-            if ($decoded === false)
+            if ($decoded === false) {
                 return null;
+            }
             $filename = $folder . '/' . Str::random(40) . '.' . $type;
             Storage::disk('public')->put($filename, $decoded);
             return $filename;
@@ -1329,8 +1404,7 @@ class QuizController extends Controller
 
     public function apiIndex(Request $request)
     {
-        $supportsPembuat = Schema::hasColumn('quiz', 'id_pembuat')
-            && Schema::hasTable('user');
+        $supportsPembuat = Schema::hasColumn('kuis', 'id_pembuat') && Schema::hasTable('pengguna');
         $relations = ['tipeQuiz', 'tingkatQuiz', 'jenjang', 'soal.pilihanSoal'];
         if (Schema::hasTable('tingkat_kelas')) {
             $relations[] = 'tingkatKelas';
@@ -1346,46 +1420,46 @@ class QuizController extends Controller
 
         $user = $request->user();
 
-        // Guru hanya mengelola kuis miliknya sendiri
         if ($supportsPembuat && $user && $user->isGuru()) {
-            $query->where('id_pembuat', $user->id_user);
+            $query->where('id_pembuat', $user->id_pengguna);
         }
 
-        // Filter jenjang: utamakan request jika ada, jika siswa default ke jenjangnya sendiri
         if ($request->filled('jenjang') && $request->jenjang !== 'all' && $request->jenjang !== '0') {
-            $query->where('id_jenjang', $request->jenjang);
+            $kodeJenjang = $this->resolveJenjangKode($request->jenjang);
+            if ($kodeJenjang) {
+                $query->where('kode_jenjang', $kodeJenjang);
+            }
         }
 
-        // The requested grade is only a list filter; student scope is applied below as an additional restriction.
         if ($request->filled('tingkat_kelas') && $request->tingkat_kelas !== 'all' && $request->tingkat_kelas !== '0') {
-            $query->where('id_tingkat_kelas', $request->tingkat_kelas);
+            $query->where('kode_tingkat_kelas', $request->tingkat_kelas);
         }
 
         if ($user && $user->isSiswa()) {
             $query->published()->where(function ($scope) use ($user) {
-                if ($user->id_jenjang) {
-                    $scope->whereNull('id_jenjang')->orWhere('id_jenjang', $user->id_jenjang);
+                if ($user->kode_jenjang) {
+                    $scope->whereNull('kode_jenjang')->orWhere('kode_jenjang', $user->kode_jenjang);
                 } else {
-                    $scope->whereNull('id_jenjang');
+                    $scope->whereNull('kode_jenjang');
                 }
             });
             $query->where(function ($sub) use ($user) {
-                $sub->whereNull('id_tingkat_kelas')
-                    ->when($user->id_tingkat_kelas, fn ($grade) => $grade->orWhere('id_tingkat_kelas', $user->id_tingkat_kelas));
+                $sub->whereNull('kode_tingkat_kelas')
+                    ->when($user->kode_tingkat_kelas, fn($grade) => $grade->orWhere('kode_tingkat_kelas', $user->kode_tingkat_kelas));
             });
         }
 
-        if (Schema::hasColumn('quiz', 'id_mapel') && $request->filled('mapel')) {
-            $query->where('id_mapel', $request->mapel);
+        if (Schema::hasColumn('kuis', 'kode_mapel') && $request->filled('mapel') && $request->mapel !== 'all') {
+            $query->where('kode_mapel', $request->mapel);
         }
 
         if ($request->filled('tingkat')) {
-            $query->where('id_tingkatquiz', $request->tingkat);
+            $query->where('kode_tingkat_kuis', $this->resolveTingkatKuisKode($request->tingkat));
         }
 
         if ($request->filled('status')) {
-            $status = strtolower($request->status);
-            if ($status === 'draft') {
+            $status = strtolower((string) $request->status);
+            if ($status === 'draft' || $status === 'draf') {
                 $query->draft();
             } elseif ($status === 'tersedia' || $status === 'published') {
                 $query->published();
@@ -1397,14 +1471,15 @@ class QuizController extends Controller
         if ($request->filled('search')) {
             $search = $request->search;
             $query->where(function ($q) use ($search) {
-                $q->where('judul', 'like', "%{$search}%")
-                    ->orWhere('deskripsi', 'like', "%{$search}%")
-                    ->orWhere('kode_quiz', 'like', "%{$search}%");
+                $q->where('judul_kuis', 'like', "%{$search}%")
+                    ->orWhere('deskripsi_kuis', 'like', "%{$search}%")
+                    ->orWhere('kode_kuis', 'like', "%{$search}%");
             });
         }
 
         $sort = $request->input('sort', 'terbaru');
-        $query->orderBy('id_quiz', $sort === 'terlama' ? 'asc' : 'desc');
+        $query->orderBy('created_at', $sort === 'terlama' ? 'asc' : 'desc')
+            ->orderBy('kode_kuis', $sort === 'terlama' ? 'asc' : 'desc');
 
         $quizzes = collect();
         foreach ($query->get() as $quiz) {
@@ -1427,10 +1502,7 @@ class QuizController extends Controller
         if (Schema::hasTable('mapel')) {
             $relations[] = 'mapel';
         }
-        if (
-            Schema::hasColumn('quiz', 'id_pembuat')
-            && Schema::hasTable('user')
-        ) {
+        if (Schema::hasColumn('kuis', 'id_pembuat') && Schema::hasTable('pengguna')) {
             $relations[] = 'pembuat';
         }
         $query = Quiz::with($relations)
@@ -1450,7 +1522,6 @@ class QuizController extends Controller
             ], 404);
         }
 
-        $user = request()->user();
         if ($user && $user->isSiswa() && (!$this->studentCanAccessQuiz($user, $quiz) || $quiz->isDraft())) {
             return response()->json([
                 'status' => 'error',
@@ -1466,25 +1537,27 @@ class QuizController extends Controller
 
     public function apiStore(Request $request)
     {
+        $this->mergeQuizInputAliases($request);
         $isDraft = $request->input('action_type') === 'draft';
 
         $rules = [
-            'judul' => 'required|string|max:255',
-            'deskripsi' => 'nullable|string|max:3000',
-            'id_jenjang' => 'required|integer',
-            'id_tingkat_kelas' => ['required', 'integer', Rule::exists('tingkat_kelas', 'id_tingkat')->where('id_jenjang', $request->input('id_jenjang'))],
-            'id_mapel' => 'nullable|integer',
-            'id_tipequiz' => 'nullable|integer',
-            'id_tingkatquiz' => 'nullable|integer',
+            'judul_kuis' => 'required|string|max:255',
+            'deskripsi_kuis' => 'nullable|string|max:3000',
+            'kode_jenjang' => ['required', 'string', Rule::exists('master_referensi', 'kode_referensi')->where('grup_referensi', 'jenjang')],
+            'kode_tingkat_kelas' => ['required', 'string', Rule::exists('tingkat_kelas', 'kode_tingkat_kelas')->where('kode_jenjang', $request->input('kode_jenjang'))],
+            'kode_mapel' => 'nullable|string|exists:mapel,kode_mapel',
+            'kode_tipe_kuis' => 'nullable|string',
+            'kode_tingkat_kuis' => 'nullable|string',
             'waktu_kadaluarsa' => 'nullable|date',
             'mode_pengerjaan' => 'nullable|in:wayground,biasa',
             'durasi_total_menit' => 'nullable|integer|min:1|max:360',
-            'opsi_preview' => 'nullable|in:lengkap,tipe_saja',
+            'opsi_pratinjau' => 'nullable|in:lengkap,ringkas,sembunyikan',
             'use_token' => 'nullable|boolean',
-            'token' => 'nullable|string|max:50',
+            'token_kuis' => 'nullable|string|max:50',
             'foto_quiz' => 'nullable|string',
             'soal' => $isDraft ? 'nullable|array' : 'required|array|min:1',
             'soal.*.pertanyaan' => 'nullable|string',
+            'soal.*.teks_pertanyaan' => 'nullable|string',
             'soal.*.jenis_soal' => 'nullable|in:kuis,true_false,isian_singkat',
             'soal.*.jawaban_singkat' => 'nullable|string|max:1000',
             'soal.*.poin' => 'nullable|integer|min:0',
@@ -1498,12 +1571,11 @@ class QuizController extends Controller
 
         $validated = $request->validate($rules, $this->quizValidationMessages());
 
-        // Cegah soal duplikat dalam satu kuis & antar-kuis pada jenjang/mapel yang sama
         $this->validateNoDuplicateQuestions(
             $request,
             $request->input('soal', []),
-            (int) $validated['id_jenjang'],
-            !empty($validated['id_mapel']) ? (int) $validated['id_mapel'] : null
+            (string) $validated['kode_jenjang'],
+            !empty($validated['kode_mapel']) ? (string) $validated['kode_mapel'] : null
         );
 
         $examPayload = $this->resolveExamModePayload($request, null, false);
@@ -1522,59 +1594,49 @@ class QuizController extends Controller
 
         $quiz = DB::transaction(function () use ($request, $validated, $examPayload, $fotoQuizPath, $isDraft) {
             $quizData = [
-                'judul' => $validated['judul'],
-                'deskripsi' => $validated['deskripsi'] ?? null,
-                'id_jenjang' => $validated['id_jenjang'],
-                'id_tipequiz' => $examPayload['id_tipequiz'],
-                'id_tingkatquiz' => $validated['id_tingkatquiz'] ?? 1,
+                'judul_kuis' => $validated['judul_kuis'],
+                'deskripsi_kuis' => $validated['deskripsi_kuis'] ?? null,
+                'kode_jenjang' => $validated['kode_jenjang'],
+                'kode_tipe_kuis' => $examPayload['kode_tipe_kuis'],
+                'kode_tingkat_kuis' => $this->resolveTingkatKuisKode($validated['kode_tingkat_kuis'] ?? MasterReferensi::TINGKAT_MUDAH),
+                'kode_tingkat_kelas' => $validated['kode_tingkat_kelas'] ?? null,
+                'kode_mapel' => $validated['kode_mapel'] ?? null,
+                'waktu_mulai' => $request->waktu_mulai ?: null,
                 'waktu_kadaluarsa' => $validated['waktu_kadaluarsa'] ?? null,
                 'mode_pengerjaan' => $validated['mode_pengerjaan'] ?? 'wayground',
                 'durasi_total_menit' => ($validated['mode_pengerjaan'] ?? 'wayground') === 'biasa' ? ($validated['durasi_total_menit'] ?? 30) : null,
-                'opsi_preview' => $examPayload['opsi_preview'],
-                'token' => $examPayload['token'],
-                'foto_quiz' => $fotoQuizPath,
-                'proggressQuiz' => $isDraft ? 'Draft' : 'Tersedia',
+                'opsi_pratinjau' => $examPayload['opsi_pratinjau'],
+                'token_kuis' => $examPayload['token_kuis'],
+                'acak_soal' => $examPayload['acak_soal'],
+                'batas_percobaan' => $examPayload['batas_percobaan'],
+                'tampilkan_hasil_ujian' => $examPayload['tampilkan_hasil_ujian'],
+                'foto_kuis' => $fotoQuizPath,
+                'status_kuis' => $isDraft ? 'Draf' : 'Tersedia',
             ];
-            if (Schema::hasColumn('quiz', 'waktu_mulai')) {
-                $quizData['waktu_mulai'] = $request->waktu_mulai ?: null;
+
+            $pembuatId = $this->resolvePembuatIdForStore($request);
+            if ($pembuatId !== null) {
+                $quizData['id_pembuat'] = $pembuatId;
             }
-            if (Schema::hasColumn('quiz', 'acak_soal')) {
-                $quizData['acak_soal'] = $examPayload['acak_soal'];
-            }
-            if (Schema::hasColumn('quiz', 'batas_percobaan')) {
-                $quizData['batas_percobaan'] = $examPayload['batas_percobaan'];
-            }
-            if (Schema::hasColumn('quiz', 'tampilkan_hasil_ujian')) {
-                $quizData['tampilkan_hasil_ujian'] = $examPayload['tampilkan_hasil_ujian'];
-            }
-            if (Schema::hasColumn('quiz', 'id_mapel')) {
-                $quizData['id_mapel'] = $validated['id_mapel'] ?? null;
-            }
-            if (Schema::hasColumn('quiz', 'id_tingkat_kelas')) {
-                $quizData['id_tingkat_kelas'] = $validated['id_tingkat_kelas'] ?? null;
-            }
-            if (Schema::hasColumn('quiz', 'id_pembuat')) {
-                $pembuatId = $this->resolvePembuatIdForStore($request);
-                if ($pembuatId !== null) {
-                    $quizData['id_pembuat'] = $pembuatId;
-                }
-            }
+
             $quiz = Quiz::create($quizData);
 
             $soalInput = $request->input('soal', []);
             if (is_array($soalInput)) {
                 foreach ($soalInput as $index => $soalData) {
                     $typeStr = $soalData['jenis_soal'] ?? 'kuis';
-                    $idJenisSoal = $typeStr === 'true_false' ? 3 : ($typeStr === 'isian_singkat' ? 2 : 1);
+                    $kodeJenisSoal = $this->resolveJenisSoalKode($soalData['kode_jenis_soal'] ?? $typeStr);
                     $fotoPath = null;
                     if ($request->hasFile("soal_foto.$index")) {
                         $foto = $request->file("soal_foto.$index");
-                        if ($foto && $foto->isValid())
+                        if ($foto && $foto->isValid()) {
                             $fotoPath = $foto->store('soal/foto', 'public');
+                        }
                     } elseif ($request->hasFile("soal.$index.foto_soal")) {
                         $foto = $request->file("soal.$index.foto_soal");
-                        if ($foto && $foto->isValid())
+                        if ($foto && $foto->isValid()) {
                             $fotoPath = $foto->store('soal/foto', 'public');
+                        }
                     } elseif (!empty($soalData['foto_soal'])) {
                         $rawFoto = $soalData['foto_soal'];
                         if (str_starts_with($rawFoto, 'data:image/')) {
@@ -1584,63 +1646,72 @@ class QuizController extends Controller
                         }
                     }
 
-                    $pertanyaan = trim($soalData['pertanyaan'] ?? '');
+                    $pertanyaan = trim((string) ($soalData['teks_pertanyaan'] ?? $soalData['pertanyaan'] ?? ''));
                     if ($pertanyaan === '') {
-                        $pertanyaan = $fotoPath ? null : ($isDraft ? '(Draf Soal ' . ($index + 1) . ')' : null);
+                        $pertanyaan = $fotoPath ? '' : ($isDraft ? '(Draf Soal ' . ($index + 1) . ')' : '');
                     }
-                    if (!$isDraft && empty($pertanyaan) && empty($fotoPath)) {
+                    if (!$isDraft && $pertanyaan === '' && empty($fotoPath)) {
                         throw ValidationException::withMessages([
-                            'soal' => "Soal no. " . ($index + 1) . " harus memiliki teks pertanyaan atau foto soal (tidak boleh kosong keduanya).",
+                            'soal' => 'Soal no. ' . ($index + 1) . ' harus memiliki teks pertanyaan atau foto soal (tidak boleh kosong keduanya).',
                         ]);
                     }
 
-                    $poin = (int) ($soalData['poin'] ?? 10);
+                    $poin = (int) ($soalData['poin_soal'] ?? $soalData['poin'] ?? 10);
                     $durasiDetik = (int) ($soalData['durasi_detik'] ?? 20);
 
                     $jawabanBenar = 'A';
-                    if ($typeStr === 'isian_singkat') {
-                        $jawabanBenar = trim($soalData['jawaban_singkat'] ?? '');
+                    if ($kodeJenisSoal === MasterReferensi::SOAL_ESAI) {
+                        $jawabanBenar = trim((string) ($soalData['jawaban_singkat'] ?? ''));
                     }
 
                     $pilihanList = $soalData['pilihan'] ?? [];
                     if (!empty($pilihanList) && is_array($pilihanList)) {
                         foreach ($pilihanList as $p) {
-                            if (!empty($p['is_correct'])) {
-                                $jawabanBenar = $p['label'] ?? 'A';
+                            if (!empty($p['status_benar']) || !empty($p['is_correct'])) {
+                                $jawabanBenar = $p['label_pilihan'] ?? $p['label'] ?? 'A';
                                 break;
                             }
                         }
                     }
 
                     $soal = Soal::create([
-                        'id_quiz' => $quiz->id_quiz,
-                        'id_jenjang' => $quiz->id_jenjang,
-                        'pertanyaan' => $pertanyaan,
-                        'id_jenis_soal' => $idJenisSoal,
+                        'kode_kuis' => $quiz->kode_kuis,
+                        'kode_mapel' => $quiz->kode_mapel,
+                        'kode_jenjang' => $quiz->kode_jenjang,
+                        'kode_jenis_soal' => $kodeJenisSoal,
+                        'kategori_bank' => $quiz->isModeUjian() ? 'ujian' : 'umum',
+                        'tingkat_soal' => $soalData['tingkat_soal'] ?? 'sedang',
+                        'teks_pertanyaan' => $pertanyaan,
                         'jawaban_benar' => $jawabanBenar,
-                        'poin' => $poin,
+                        'poin_soal' => $poin,
                         'durasi_detik' => $durasiDetik,
+                        'urutan_soal' => $index + 1,
                         'foto_soal' => $fotoPath,
+                        'id_penulis' => auth()->id(),
+                        'status_aktif' => true,
                     ]);
 
-                    if ($idJenisSoal === 1 || $idJenisSoal === 3) {
-                        $defaultChoices = $idJenisSoal === 3
-                            ? [['label' => 'A', 'teks_pilihan' => 'Benar', 'is_correct' => $jawabanBenar === 'A'], ['label' => 'B', 'teks_pilihan' => 'Salah', 'is_correct' => $jawabanBenar === 'B']]
+                    if ($kodeJenisSoal === MasterReferensi::SOAL_PG || $kodeJenisSoal === MasterReferensi::SOAL_BS) {
+                        $defaultChoices = $kodeJenisSoal === MasterReferensi::SOAL_BS
+                            ? [
+                                ['label_pilihan' => 'A', 'teks_pilihan' => 'Benar', 'status_benar' => $jawabanBenar === 'A'],
+                                ['label_pilihan' => 'B', 'teks_pilihan' => 'Salah', 'status_benar' => $jawabanBenar === 'B'],
+                            ]
                             : [
-                                ['label' => 'A', 'teks_pilihan' => '', 'is_correct' => $jawabanBenar === 'A'],
-                                ['label' => 'B', 'teks_pilihan' => '', 'is_correct' => $jawabanBenar === 'B'],
-                                ['label' => 'C', 'teks_pilihan' => '', 'is_correct' => $jawabanBenar === 'C'],
-                                ['label' => 'D', 'teks_pilihan' => '', 'is_correct' => $jawabanBenar === 'D'],
+                                ['label_pilihan' => 'A', 'teks_pilihan' => '', 'status_benar' => $jawabanBenar === 'A'],
+                                ['label_pilihan' => 'B', 'teks_pilihan' => '', 'status_benar' => $jawabanBenar === 'B'],
+                                ['label_pilihan' => 'C', 'teks_pilihan' => '', 'status_benar' => $jawabanBenar === 'C'],
+                                ['label_pilihan' => 'D', 'teks_pilihan' => '', 'status_benar' => $jawabanBenar === 'D'],
                             ];
 
                         $choicesToSave = !empty($pilihanList) ? $pilihanList : $defaultChoices;
 
                         foreach ($choicesToSave as $choice) {
                             PilihanSoal::create([
-                                'id_soal' => $soal->id_soal,
-                                'label' => $choice['label'] ?? 'A',
+                                'kode_soal' => $soal->kode_soal,
+                                'label_pilihan' => $choice['label_pilihan'] ?? $choice['label'] ?? 'A',
                                 'teks_pilihan' => $choice['teks_pilihan'] ?? '',
-                                'is_correct' => !empty($choice['is_correct']),
+                                'status_benar' => !empty($choice['status_benar']) || !empty($choice['is_correct']),
                             ]);
                         }
                     }
@@ -1676,26 +1747,28 @@ class QuizController extends Controller
             ], 404);
         }
 
+        $this->mergeQuizInputAliases($request);
         $isDraft = $request->input('action_type') === 'draft' || ($request->has('action_type') ? false : $quiz->isDraft());
 
         $rules = [
-            'judul' => 'sometimes|required|string|max:255',
-            'deskripsi' => 'nullable|string|max:3000',
-            'id_jenjang' => 'sometimes|required|integer|exists:jenjang,id_jenjang',
-            'id_tingkat_kelas' => ['required', 'integer', Rule::exists('tingkat_kelas', 'id_tingkat')->where('id_jenjang', $request->input('id_jenjang'))],
-            'id_mapel' => 'nullable|integer',
-            'id_tipequiz' => 'nullable|integer',
-            'id_tingkatquiz' => 'nullable|integer',
+            'judul_kuis' => 'sometimes|required|string|max:255',
+            'deskripsi_kuis' => 'nullable|string|max:3000',
+            'kode_jenjang' => ['sometimes', 'required', 'string', Rule::exists('master_referensi', 'kode_referensi')->where('grup_referensi', 'jenjang')],
+            'kode_tingkat_kelas' => ['sometimes', 'required', 'string', Rule::exists('tingkat_kelas', 'kode_tingkat_kelas')->where('kode_jenjang', $request->input('kode_jenjang', $quiz->kode_jenjang))],
+            'kode_mapel' => 'nullable|string|exists:mapel,kode_mapel',
+            'kode_tipe_kuis' => 'nullable|string',
+            'kode_tingkat_kuis' => 'nullable|string',
             'waktu_kadaluarsa' => 'nullable|date',
             'mode_pengerjaan' => 'nullable|in:wayground,biasa',
             'durasi_total_menit' => 'nullable|integer|min:1|max:360',
-            'opsi_preview' => 'nullable|in:lengkap,tipe_saja',
+            'opsi_pratinjau' => 'nullable|in:lengkap,ringkas,sembunyikan',
             'use_token' => 'nullable|boolean',
-            'token' => 'nullable|string|max:50',
+            'token_kuis' => 'nullable|string|max:50',
             'foto_quiz' => 'nullable|string',
             'hapus_foto_quiz' => 'nullable|boolean',
             'soal' => 'nullable|array',
             'soal.*.pertanyaan' => 'nullable|string',
+            'soal.*.teks_pertanyaan' => 'nullable|string',
             'soal.*.jenis_soal' => 'nullable|in:kuis,true_false,isian_singkat',
             'soal.*.jawaban_singkat' => 'nullable|string|max:1000',
             'soal.*.poin' => 'nullable|integer|min:0',
@@ -1709,115 +1782,118 @@ class QuizController extends Controller
 
         $validated = $request->validate($rules, $this->quizValidationMessages());
 
-        // Cegah soal duplikat dalam satu kuis & antar-kuis pada jenjang/mapel yang sama
         if ($request->has('soal') && is_array($request->input('soal'))) {
-            $oldSoalList = $quiz->soal()->orderBy('id_soal')->get();
+            $oldSoalList = $quiz->soal()->orderBy('urutan_soal')->orderBy('kode_soal')->get();
             $existingPhotos = $oldSoalList->mapWithKeys(fn($item, $idx) => [$idx => $item->foto_soal])->all();
             $this->validateNoDuplicateQuestions(
                 $request,
                 $request->input('soal', []),
-                (int) ($validated['id_jenjang'] ?? $quiz->id_jenjang),
-                isset($validated['id_mapel']) ? ($validated['id_mapel'] ? (int) $validated['id_mapel'] : null) : ($quiz->id_mapel ? (int) $quiz->id_mapel : null),
-                (int) $quiz->id_quiz,
+                (string) ($validated['kode_jenjang'] ?? $quiz->kode_jenjang),
+                isset($validated['kode_mapel']) ? ($validated['kode_mapel'] ? (string) $validated['kode_mapel'] : null) : $quiz->kode_mapel,
+                (string) $quiz->kode_kuis,
                 $existingPhotos
             );
         }
 
         DB::transaction(function () use ($quiz, $request, $validated, $isDraft) {
             $updateData = [];
-            if ($request->has('judul'))
-                $updateData['judul'] = $validated['judul'];
-            if ($request->has('deskripsi'))
-                $updateData['deskripsi'] = $validated['deskripsi'];
-            if ($request->has('id_jenjang'))
-                $updateData['id_jenjang'] = $validated['id_jenjang'];
-            if ($request->has('id_tingkat_kelas'))
-                $updateData['id_tingkat_kelas'] = $validated['id_tingkat_kelas'] ?? null;
-            if ($request->has('id_mapel'))
-                $updateData['id_mapel'] = $validated['id_mapel'] ?? null;
-            if ($request->has('id_tipequiz'))
-                $updateData['id_tipequiz'] = $validated['id_tipequiz'];
-            if ($request->has('id_tingkatquiz'))
-                $updateData['id_tingkatquiz'] = $validated['id_tingkatquiz'];
-            if ($request->has('waktu_kadaluarsa'))
+            if ($request->has('judul_kuis')) {
+                $updateData['judul_kuis'] = $validated['judul_kuis'];
+            }
+            if ($request->has('deskripsi_kuis')) {
+                $updateData['deskripsi_kuis'] = $validated['deskripsi_kuis'];
+            }
+            if ($request->has('kode_jenjang')) {
+                $updateData['kode_jenjang'] = $validated['kode_jenjang'];
+            }
+            if ($request->has('kode_tingkat_kelas')) {
+                $updateData['kode_tingkat_kelas'] = $validated['kode_tingkat_kelas'] ?? null;
+            }
+            if ($request->has('kode_mapel')) {
+                $updateData['kode_mapel'] = $validated['kode_mapel'] ?? null;
+            }
+            if ($request->has('kode_tipe_kuis')) {
+                $updateData['kode_tipe_kuis'] = $this->resolveTipeKuisKode($validated['kode_tipe_kuis']);
+            }
+            if ($request->has('kode_tingkat_kuis')) {
+                $updateData['kode_tingkat_kuis'] = $this->resolveTingkatKuisKode($validated['kode_tingkat_kuis']);
+            }
+            if ($request->has('waktu_kadaluarsa')) {
                 $updateData['waktu_kadaluarsa'] = $validated['waktu_kadaluarsa'];
-            if ($request->has('mode_pengerjaan'))
+            }
+            if ($request->has('mode_pengerjaan')) {
                 $updateData['mode_pengerjaan'] = $validated['mode_pengerjaan'];
-            if ($request->has('durasi_total_menit'))
+            }
+            if ($request->has('durasi_total_menit')) {
                 $updateData['durasi_total_menit'] = $validated['durasi_total_menit'];
-            if ($request->has('opsi_preview'))
-                $updateData['opsi_preview'] = $validated['opsi_preview'];
+            }
+            if ($request->has('opsi_pratinjau')) {
+                $updateData['opsi_pratinjau'] = $validated['opsi_pratinjau'];
+            }
             if ($request->has('action_type')) {
-                $updateData['proggressQuiz'] = $isDraft ? 'Draft' : 'Tersedia';
+                $updateData['status_kuis'] = $isDraft ? 'Draf' : 'Tersedia';
             }
             if ($request->has('use_token') || $request->has('quiz_mode_type')) {
                 $examPayload = $this->resolveExamModePayload($request, $quiz, $quiz->isDungeon());
-                $updateData['token'] = $examPayload['token'];
-                $updateData['id_tipequiz'] = $examPayload['id_tipequiz'];
-                $updateData['opsi_preview'] = $examPayload['opsi_preview'];
-                if (Schema::hasColumn('quiz', 'acak_soal')) {
-                    $updateData['acak_soal'] = $examPayload['acak_soal'];
-                }
-                if (Schema::hasColumn('quiz', 'batas_percobaan')) {
-                    $updateData['batas_percobaan'] = $examPayload['batas_percobaan'];
-                }
-                if (Schema::hasColumn('quiz', 'tampilkan_hasil_ujian')) {
-                    $updateData['tampilkan_hasil_ujian'] = $examPayload['tampilkan_hasil_ujian'];
-                }
+                $updateData['token_kuis'] = $examPayload['token_kuis'];
+                $updateData['kode_tipe_kuis'] = $examPayload['kode_tipe_kuis'];
+                $updateData['opsi_pratinjau'] = $examPayload['opsi_pratinjau'];
+                $updateData['acak_soal'] = $examPayload['acak_soal'];
+                $updateData['batas_percobaan'] = $examPayload['batas_percobaan'];
+                $updateData['tampilkan_hasil_ujian'] = $examPayload['tampilkan_hasil_ujian'];
             }
-            if ($request->has('waktu_mulai') && Schema::hasColumn('quiz', 'waktu_mulai')) {
+            if ($request->has('waktu_mulai')) {
                 $updateData['waktu_mulai'] = $request->waktu_mulai ?: null;
             }
 
-            // Cover handling
             if ($request->boolean('hapus_foto_quiz')) {
-                if ($quiz->foto_quiz && Storage::disk('public')->exists($quiz->foto_quiz)) {
-                    Storage::disk('public')->delete($quiz->foto_quiz);
+                if ($quiz->foto_kuis && Storage::disk('public')->exists($quiz->foto_kuis)) {
+                    Storage::disk('public')->delete($quiz->foto_kuis);
                 }
-                $updateData['foto_quiz'] = null;
+                $updateData['foto_kuis'] = null;
             } elseif ($request->hasFile('foto_quiz') && $request->file('foto_quiz')->isValid()) {
-                if ($quiz->foto_quiz && Storage::disk('public')->exists($quiz->foto_quiz)) {
-                    Storage::disk('public')->delete($quiz->foto_quiz);
+                if ($quiz->foto_kuis && Storage::disk('public')->exists($quiz->foto_kuis)) {
+                    Storage::disk('public')->delete($quiz->foto_kuis);
                 }
-                $updateData['foto_quiz'] = $request->file('foto_quiz')->store('quiz/cover', 'public');
+                $updateData['foto_kuis'] = $request->file('foto_quiz')->store('quiz/cover', 'public');
             } elseif ($request->filled('foto_quiz')) {
                 $rawCover = $request->input('foto_quiz');
                 if (str_starts_with($rawCover, 'data:image/')) {
-                    if ($quiz->foto_quiz && Storage::disk('public')->exists($quiz->foto_quiz)) {
-                        Storage::disk('public')->delete($quiz->foto_quiz);
+                    if ($quiz->foto_kuis && Storage::disk('public')->exists($quiz->foto_kuis)) {
+                        Storage::disk('public')->delete($quiz->foto_kuis);
                     }
-                    $updateData['foto_quiz'] = $this->saveBase64Image($rawCover, 'quiz/cover');
+                    $updateData['foto_kuis'] = $this->saveBase64Image($rawCover, 'quiz/cover');
                 } elseif (!str_starts_with($rawCover, 'http')) {
-                    $updateData['foto_quiz'] = $rawCover;
+                    $updateData['foto_kuis'] = $rawCover;
                 }
             }
 
             $quiz->update($updateData);
 
             if ($request->has('soal') && is_array($request->input('soal'))) {
-                $oldSoalList = $quiz->soal()->orderBy('id_soal')->get();
+                $oldSoalList = $quiz->soal()->orderBy('urutan_soal')->orderBy('kode_soal')->get();
                 $oldPhotosByIndex = $oldSoalList->mapWithKeys(fn($item, $idx) => [$idx => $item->foto_soal]);
 
-                $existingSoalIds = $oldSoalList->pluck('id_soal');
-                PilihanSoal::whereIn('id_soal', $existingSoalIds)->delete();
+                $existingSoalCodes = $oldSoalList->pluck('kode_soal');
+                PilihanSoal::whereIn('kode_soal', $existingSoalCodes)->delete();
                 $quiz->soal()->delete();
 
                 foreach ($request->input('soal') as $index => $soalData) {
                     $typeStr = $soalData['jenis_soal'] ?? 'kuis';
-                    $idJenisSoal = $typeStr === 'true_false' ? 3 : ($typeStr === 'isian_singkat' ? 2 : 1);
-                    $poin = (int) ($soalData['poin'] ?? 10);
+                    $kodeJenisSoal = $this->resolveJenisSoalKode($soalData['kode_jenis_soal'] ?? $typeStr);
+                    $poin = (int) ($soalData['poin_soal'] ?? $soalData['poin'] ?? 10);
                     $durasiDetik = (int) ($soalData['durasi_detik'] ?? 20);
 
                     $jawabanBenar = 'A';
-                    if ($typeStr === 'isian_singkat') {
-                        $jawabanBenar = trim($soalData['jawaban_singkat'] ?? '');
+                    if ($kodeJenisSoal === MasterReferensi::SOAL_ESAI) {
+                        $jawabanBenar = trim((string) ($soalData['jawaban_singkat'] ?? ''));
                     }
 
                     $pilihanList = $soalData['pilihan'] ?? [];
                     if (!empty($pilihanList) && is_array($pilihanList)) {
                         foreach ($pilihanList as $p) {
-                            if (!empty($p['is_correct'])) {
-                                $jawabanBenar = $p['label'] ?? 'A';
+                            if (!empty($p['status_benar']) || !empty($p['is_correct'])) {
+                                $jawabanBenar = $p['label_pilihan'] ?? $p['label'] ?? 'A';
                                 break;
                             }
                         }
@@ -1857,45 +1933,54 @@ class QuizController extends Controller
                         }
                     }
 
-                    $pertanyaan = trim($soalData['pertanyaan'] ?? '');
+                    $pertanyaan = trim((string) ($soalData['teks_pertanyaan'] ?? $soalData['pertanyaan'] ?? ''));
                     if ($pertanyaan === '') {
-                        $pertanyaan = $fotoPath ? null : ($isDraft ? '(Draf Soal ' . ($index + 1) . ')' : null);
+                        $pertanyaan = $fotoPath ? '' : ($isDraft ? '(Draf Soal ' . ($index + 1) . ')' : '');
                     }
-                    if (!$isDraft && empty($pertanyaan) && empty($fotoPath)) {
+                    if (!$isDraft && $pertanyaan === '' && empty($fotoPath)) {
                         throw ValidationException::withMessages([
-                            'soal' => "Soal no. " . ($index + 1) . " harus memiliki teks pertanyaan atau foto soal (tidak boleh kosong keduanya).",
+                            'soal' => 'Soal no. ' . ($index + 1) . ' harus memiliki teks pertanyaan atau foto soal (tidak boleh kosong keduanya).',
                         ]);
                     }
 
                     $soal = Soal::create([
-                        'id_quiz' => $quiz->id_quiz,
-                        'id_jenjang' => $quiz->id_jenjang,
-                        'pertanyaan' => $pertanyaan,
-                        'id_jenis_soal' => $idJenisSoal,
+                        'kode_kuis' => $quiz->kode_kuis,
+                        'kode_mapel' => $quiz->kode_mapel,
+                        'kode_jenjang' => $quiz->kode_jenjang,
+                        'kode_jenis_soal' => $kodeJenisSoal,
+                        'kategori_bank' => $quiz->isModeUjian() ? 'ujian' : 'umum',
+                        'tingkat_soal' => $soalData['tingkat_soal'] ?? 'sedang',
+                        'teks_pertanyaan' => $pertanyaan,
                         'jawaban_benar' => $jawabanBenar,
-                        'poin' => $poin,
+                        'poin_soal' => $poin,
                         'durasi_detik' => $durasiDetik,
+                        'urutan_soal' => $index + 1,
                         'foto_soal' => $fotoPath,
+                        'id_penulis' => auth()->id(),
+                        'status_aktif' => true,
                     ]);
 
-                    if ($idJenisSoal === 1 || $idJenisSoal === 3) {
-                        $defaultChoices = $idJenisSoal === 3
-                            ? [['label' => 'A', 'teks_pilihan' => 'Benar', 'is_correct' => $jawabanBenar === 'A'], ['label' => 'B', 'teks_pilihan' => 'Salah', 'is_correct' => $jawabanBenar === 'B']]
+                    if ($kodeJenisSoal === MasterReferensi::SOAL_PG || $kodeJenisSoal === MasterReferensi::SOAL_BS) {
+                        $defaultChoices = $kodeJenisSoal === MasterReferensi::SOAL_BS
+                            ? [
+                                ['label_pilihan' => 'A', 'teks_pilihan' => 'Benar', 'status_benar' => $jawabanBenar === 'A'],
+                                ['label_pilihan' => 'B', 'teks_pilihan' => 'Salah', 'status_benar' => $jawabanBenar === 'B'],
+                            ]
                             : [
-                                ['label' => 'A', 'teks_pilihan' => '', 'is_correct' => $jawabanBenar === 'A'],
-                                ['label' => 'B', 'teks_pilihan' => '', 'is_correct' => $jawabanBenar === 'B'],
-                                ['label' => 'C', 'teks_pilihan' => '', 'is_correct' => $jawabanBenar === 'C'],
-                                ['label' => 'D', 'teks_pilihan' => '', 'is_correct' => $jawabanBenar === 'D'],
+                                ['label_pilihan' => 'A', 'teks_pilihan' => '', 'status_benar' => $jawabanBenar === 'A'],
+                                ['label_pilihan' => 'B', 'teks_pilihan' => '', 'status_benar' => $jawabanBenar === 'B'],
+                                ['label_pilihan' => 'C', 'teks_pilihan' => '', 'status_benar' => $jawabanBenar === 'C'],
+                                ['label_pilihan' => 'D', 'teks_pilihan' => '', 'status_benar' => $jawabanBenar === 'D'],
                             ];
 
                         $choicesToSave = !empty($pilihanList) ? $pilihanList : $defaultChoices;
 
                         foreach ($choicesToSave as $choice) {
                             PilihanSoal::create([
-                                'id_soal' => $soal->id_soal,
-                                'label' => $choice['label'] ?? 'A',
+                                'kode_soal' => $soal->kode_soal,
+                                'label_pilihan' => $choice['label_pilihan'] ?? $choice['label'] ?? 'A',
                                 'teks_pilihan' => $choice['teks_pilihan'] ?? '',
-                                'is_correct' => !empty($choice['is_correct']),
+                                'status_benar' => !empty($choice['status_benar']) || !empty($choice['is_correct']),
                             ]);
                         }
                     }
@@ -1930,8 +2015,8 @@ class QuizController extends Controller
         }
 
         DB::transaction(function () use ($quiz) {
-            $soalIds = $quiz->soal()->pluck('id_soal');
-            PilihanSoal::whereIn('id_soal', $soalIds)->delete();
+            $soalCodes = $quiz->soal()->pluck('kode_soal');
+            PilihanSoal::whereIn('kode_soal', $soalCodes)->delete();
 
             $soals = $quiz->soal()->get();
             foreach ($soals as $soal) {
@@ -1941,8 +2026,8 @@ class QuizController extends Controller
             }
             $quiz->soal()->delete();
 
-            if ($quiz->foto_quiz && Storage::disk('public')->exists($quiz->foto_quiz)) {
-                Storage::disk('public')->delete($quiz->foto_quiz);
+            if ($quiz->foto_kuis && Storage::disk('public')->exists($quiz->foto_kuis)) {
+                Storage::disk('public')->delete($quiz->foto_kuis);
             }
 
             $quiz->delete();
@@ -1957,20 +2042,26 @@ class QuizController extends Controller
     public function apiQuestionBank(Request $request)
     {
         $query = Soal::with(['pilihanSoal', 'jenjang', 'jenisSoal', 'quiz', 'mapel', 'penulis'])
+            ->whereNull('kode_modul')
             ->where(function ($q) {
-                $q->whereNull('id_quiz')
+                $q->whereNull('kode_kuis')
                     ->orWhereHas('quiz', fn($k) => $k->bukanDungeon());
             });
 
         if ($request->filled('jenjang')) {
-            $query->where('id_jenjang', $request->jenjang);
+            $kodeJenjang = $this->resolveJenjangKode($request->jenjang);
+            if ($kodeJenjang) {
+                $query->where('kode_jenjang', $kodeJenjang);
+            }
         }
 
         if ($request->filled('search')) {
-            $query->where('pertanyaan', 'like', "%{$request->search}%");
+            $query->where('teks_pertanyaan', 'like', "%{$request->search}%");
         }
 
-        $questions = $query->latest('id_soal')->paginate($request->input('per_page', 50));
+        $questions = $query->orderByDesc('created_at')
+            ->orderByDesc('kode_soal')
+            ->paginate($request->input('per_page', 50));
 
         return response()->json([
             'status' => 'success',
@@ -2026,7 +2117,7 @@ class QuizController extends Controller
             ]);
         }
 
-        $rateKey = "quiz-token-{$quiz->id_quiz}-" . ($user?->id_user ?? $request->ip());
+        $rateKey = "quiz-token-{$quiz->kode_kuis}-" . ($user?->id_pengguna ?? $request->ip());
         if (RateLimiter::tooManyAttempts($rateKey, 5)) {
             $seconds = RateLimiter::availableIn($rateKey);
             return response()->json([
@@ -2036,8 +2127,8 @@ class QuizController extends Controller
             ], 429);
         }
 
-        $tokenInput = trim((string) $request->input('token', ''));
-        if ($tokenInput === '' || strcasecmp($tokenInput, (string) $quiz->token) !== 0) {
+        $tokenInput = trim((string) ($request->input('token_kuis') ?? $request->input('token', '')));
+        if ($tokenInput === '' || strcasecmp($tokenInput, (string) $quiz->token_kuis) !== 0) {
             RateLimiter::hit($rateKey, 60);
             return response()->json([
                 'status' => 'error',
@@ -2085,31 +2176,32 @@ class QuizController extends Controller
         $normalizedAnswers = [];
         if (is_array($jawabanSiswa)) {
             foreach ($jawabanSiswa as $key => $val) {
-                if (is_array($val) && isset($val['id_soal'])) {
-                    $normalizedAnswers[$val['id_soal']] = $val['jawaban'] ?? null;
+                if (is_array($val) && (isset($val['kode_soal']) || isset($val['id_soal']))) {
+                    $kodeSoalKey = (string) ($val['kode_soal'] ?? $val['id_soal']);
+                    $normalizedAnswers[$kodeSoalKey] = $val['jawaban'] ?? null;
                 } else {
-                    $normalizedAnswers[$key] = $val;
+                    $normalizedAnswers[(string) $key] = $val;
                 }
             }
         }
 
-        $totalPoinQuiz = (int) $quiz->soal->sum('poin');
+        $totalPoinQuiz = (int) $quiz->soal->sum('poin_soal');
         $poinDidapat = 0;
         $totalBenar = 0;
         $totalSalah = 0;
         $detailEvaluasi = [];
 
         foreach ($quiz->soal as $soal) {
-            $jawaban = $normalizedAnswers[$soal->id_soal] ?? null;
+            $jawaban = $normalizedAnswers[(string) $soal->kode_soal] ?? null;
             $isBenar = false;
 
-            if ($soal->id_jenis_soal == 2) {
+            if ($soal->kode_jenis_soal === MasterReferensi::SOAL_ESAI) {
                 $isBenar = !empty($jawaban) && strcasecmp(trim((string) $jawaban), trim((string) $soal->jawaban_benar)) === 0;
             } else {
-                $pilihanBenar = $soal->pilihanSoal->firstWhere('is_correct', true);
+                $pilihanBenar = $soal->pilihanSoal->firstWhere('status_benar', true);
                 if ($pilihanBenar) {
                     $isBenar = !empty($jawaban) && (
-                        strcasecmp(trim((string) $jawaban), trim((string) $pilihanBenar->label)) === 0
+                        strcasecmp(trim((string) $jawaban), trim((string) $pilihanBenar->label_pilihan)) === 0
                         || (string) $jawaban === (string) $pilihanBenar->id_pilihan
                         || strcasecmp(trim((string) $jawaban), trim((string) $pilihanBenar->teks_pilihan)) === 0
                     );
@@ -2119,45 +2211,43 @@ class QuizController extends Controller
             }
 
             if ($isBenar) {
-                $poinDidapat += (int) ($soal->poin ?? 10);
+                $poinDidapat += (int) ($soal->poin_soal ?? 10);
                 $totalBenar++;
             } else {
                 $totalSalah++;
             }
 
             $detailEvaluasi[] = [
-                'id_soal' => (int) $soal->id_soal,
+                'kode_soal' => $soal->kode_soal,
                 'jawaban_siswa' => $jawaban,
                 'jawaban_benar' => $soal->jawaban_benar,
                 'is_correct' => $isBenar,
-                'poin' => $isBenar ? (int) ($soal->poin ?? 10) : 0,
+                'status_benar' => $isBenar,
+                'poin' => $isBenar ? (int) ($soal->poin_soal ?? 10) : 0,
             ];
         }
 
         $persentase = $totalPoinQuiz > 0 ? round(($poinDidapat / $totalPoinQuiz) * 100, 1) : 0;
         $isLulus = $persentase >= 60;
 
-        $sudahLulusSebelumnya = HasilQuizModul::where('id_user', $user->id_user)
-            ->where('id_quiz', $quiz->id_quiz)
-            ->where('is_lulus', true)
+        $sudahLulusSebelumnya = HasilQuizModul::where('id_pengguna', $user->id_pengguna)
+            ->where('kode_kuis', $quiz->kode_kuis)
+            ->where('status_lulus', true)
             ->exists();
 
         $poinDiberikan = ($isLulus && !$sudahLulusSebelumnya) ? $poinDidapat : 0;
 
         $hasil = HasilQuizModul::create([
-            'id_user' => $user->id_user,
-            'id_quiz' => $quiz->id_quiz,
+            'id_pengguna' => $user->id_pengguna,
+            'kode_kuis' => $quiz->kode_kuis,
             'total_poin' => $totalPoinQuiz,
             'poin_didapat' => $poinDidapat,
-            'is_lulus' => $isLulus,
-            'waktu_dapat' => now(),
+            'poin_profil_diberikan' => $poinDiberikan,
+            'status_lulus' => $isLulus,
+            'waktu_pengerjaan' => now(),
         ]);
 
-        if ($poinDiberikan > 0) {
-            User::whereKey($user->id_user)->increment('total_poin', $poinDiberikan);
-        }
-
-        $showEval = $quiz->tampilkanEvaluasiUntuk($user) && ($quiz->opsi_preview === 'lengkap' || $quiz->isModeUjian());
+        $showEval = $quiz->tampilkanEvaluasiUntuk($user) && (($quiz->opsi_pratinjau ?? 'lengkap') === 'lengkap' || $quiz->isModeUjian());
         if ($quiz->isModeUjian() && !$quiz->tampilkanEvaluasiUntuk($user)) {
             $showEval = false;
         }
@@ -2167,15 +2257,15 @@ class QuizController extends Controller
             'message' => 'Hasil kuis berhasil disimpan.',
             'data' => [
                 'id_hasil' => $hasil->id_hasil,
-                'id_quiz' => $quiz->id_quiz,
-                'judul' => $quiz->judul,
+                'kode_kuis' => $quiz->kode_kuis,
+                'judul_kuis' => $quiz->judul_kuis,
                 'poin_didapat' => $poinDidapat,
                 'total_poin' => $totalPoinQuiz,
                 'persentase' => $persentase,
                 'benar' => $totalBenar,
                 'salah' => $totalSalah,
                 'total_soal' => $quiz->soal->count(),
-                'is_lulus' => $isLulus,
+                'status_lulus' => $isLulus,
                 'poin_diberikan' => $poinDiberikan,
                 'evaluasi_disembunyikan' => !$showEval,
                 'evaluasi' => $showEval ? $detailEvaluasi : [],
@@ -2187,31 +2277,31 @@ class QuizController extends Controller
     private function formatQuizResource(Quiz $quiz): array
     {
         $totalPoints = $quiz->relationLoaded('soal')
-            ? (int) $quiz->soal->sum('poin')
-            : (int) $quiz->soal()->sum('poin');
+            ? (int) $quiz->soal->sum('poin_soal')
+            : (int) $quiz->soal()->sum('poin_soal');
 
         $user = request()->user();
         $isStudent = $user && $user->isSiswa();
         $userResult = null;
         if ($user) {
-            $latestHasil = HasilQuizModul::where('id_quiz', $quiz->id_quiz)
-                ->where('id_user', $user->id_user)
+            $latestHasil = HasilQuizModul::where('kode_kuis', $quiz->kode_kuis)
+                ->where('id_pengguna', $user->id_pengguna)
                 ->orderByDesc('id_hasil')
                 ->first();
             if ($latestHasil) {
-                $waktuDapat = null;
-                if ($latestHasil->waktu_dapat instanceof \DateTimeInterface) {
-                    $waktuDapat = $latestHasil->waktu_dapat->format('c');
-                } elseif (!empty($latestHasil->waktu_dapat)) {
-                    $waktuDapat = \Carbon\Carbon::parse($latestHasil->waktu_dapat)->toIso8601String();
+                $waktuPengerjaan = null;
+                if ($latestHasil->waktu_pengerjaan instanceof \DateTimeInterface) {
+                    $waktuPengerjaan = $latestHasil->waktu_pengerjaan->format('c');
+                } elseif (!empty($latestHasil->waktu_pengerjaan)) {
+                    $waktuPengerjaan = Carbon::parse($latestHasil->waktu_pengerjaan)->toIso8601String();
                 }
 
                 $userResult = [
                     'id_hasil' => (int) $latestHasil->id_hasil,
                     'total_poin' => (int) $latestHasil->total_poin,
                     'poin_didapat' => (int) $latestHasil->poin_didapat,
-                    'is_lulus' => (bool) $latestHasil->is_lulus,
-                    'waktu_dapat' => $waktuDapat,
+                    'status_lulus' => (bool) $latestHasil->status_lulus,
+                    'waktu_pengerjaan' => $waktuPengerjaan,
                 ];
             }
         }
@@ -2220,37 +2310,36 @@ class QuizController extends Controller
         if ($quiz->waktu_kadaluarsa instanceof \DateTimeInterface) {
             $waktuKadaluarsa = $quiz->waktu_kadaluarsa->format('c');
         } elseif (!empty($quiz->waktu_kadaluarsa)) {
-            $waktuKadaluarsa = \Carbon\Carbon::parse($quiz->waktu_kadaluarsa)->toIso8601String();
+            $waktuKadaluarsa = Carbon::parse($quiz->waktu_kadaluarsa)->toIso8601String();
         }
 
         $waktuMulai = null;
         if (!empty($quiz->waktu_mulai)) {
             $waktuMulai = $quiz->waktu_mulai instanceof \DateTimeInterface
                 ? $quiz->waktu_mulai->format('c')
-                : \Carbon\Carbon::parse($quiz->waktu_mulai)->toIso8601String();
+                : Carbon::parse($quiz->waktu_mulai)->toIso8601String();
         }
 
         $orderedSoal = $quiz->relationLoaded('soal')
-            ? $quiz->getOrderedSoalForUser($isStudent ? $user->id_user : null)
+            ? $quiz->getOrderedSoalForUser($isStudent ? (string) $user->id_pengguna : null)
             : collect();
 
         return [
-            'id_quiz' => (int) $quiz->id_quiz,
-            'kode_quiz' => $quiz->kode_quiz,
-            'judul' => $quiz->judul,
-            'deskripsi' => $quiz->deskripsi,
-            'id_jenjang' => $quiz->id_jenjang ? (int) $quiz->id_jenjang : null,
-            'nama_jenjang' => $quiz->jenjang->nama_tipe ?? $quiz->jenjang->nama_jenjang ?? null,
-            'id_tingkat_kelas' => $quiz->id_tingkat_kelas ? (int) $quiz->id_tingkat_kelas : null,
-            'nama_tingkat_kelas' => ($quiz->relationLoaded('tingkatKelas') && $quiz->tingkatKelas) ? $quiz->tingkatKelas->nama : null,
-            'id_mapel' => (!empty($quiz->id_mapel)) ? (int) $quiz->id_mapel : null,
+            'kode_kuis' => $quiz->kode_kuis,
+            'judul_kuis' => $quiz->judul_kuis,
+            'deskripsi_kuis' => $quiz->deskripsi_kuis,
+            'kode_jenjang' => $quiz->kode_jenjang,
+            'nama_jenjang' => $quiz->jenjang?->nama_referensi,
+            'kode_tingkat_kelas' => $quiz->kode_tingkat_kelas,
+            'nama_tingkat_kelas' => ($quiz->relationLoaded('tingkatKelas') && $quiz->tingkatKelas) ? $quiz->tingkatKelas->nama_tingkat_kelas : null,
+            'kode_mapel' => $quiz->kode_mapel,
             'nama_mapel' => ($quiz->relationLoaded('mapel') && $quiz->mapel) ? $quiz->mapel->nama_mapel : null,
-            'id_pembuat' => !empty($quiz->id_pembuat) ? (int) $quiz->id_pembuat : null,
-            'nama_pembuat' => ($quiz->relationLoaded('pembuat') && $quiz->pembuat) ? $quiz->pembuat->nama : null,
-            'id_tingkatquiz' => $quiz->id_tingkatquiz ? (int) $quiz->id_tingkatquiz : null,
-            'nama_tingkat' => $quiz->tingkatQuiz->nama_tingkat ?? $quiz->tingkatQuiz->nama_tingkatquiz ?? null,
-            'id_tipequiz' => $quiz->id_tipequiz ? (int) $quiz->id_tipequiz : null,
-            'nama_tipe' => $quiz->tipeQuiz->nama_tipe ?? $quiz->tipeQuiz->nama_tipequiz ?? null,
+            'id_pembuat' => $quiz->id_pembuat,
+            'nama_pembuat' => ($quiz->relationLoaded('pembuat') && $quiz->pembuat) ? $quiz->pembuat->nama_pengguna : null,
+            'kode_tingkat_kuis' => $quiz->kode_tingkat_kuis,
+            'nama_tingkat' => $quiz->tingkatQuiz?->nama_referensi,
+            'kode_tipe_kuis' => $quiz->kode_tipe_kuis,
+            'nama_tipe' => $quiz->tipeQuiz?->nama_referensi,
             'mode_pengerjaan' => $quiz->mode_pengerjaan ?? 'wayground',
             'durasi_total_menit' => $quiz->durasi_total_menit ? (int) $quiz->durasi_total_menit : null,
             'waktu_mulai' => $waktuMulai,
@@ -2262,34 +2351,37 @@ class QuizController extends Controller
             'max_attempts' => $quiz->getBatasPercobaanEfektif(),
             'attempts_used' => $quiz->jumlahPercobaanUser($user),
             'can_attempt' => $quiz->bolehDikerjakanLagiOleh($user) && !$quiz->sudahKadaluarsa() && !$quiz->belumDimulai(),
-            'token' => $isStudent ? null : $quiz->token,
+            'token_kuis' => $isStudent ? null : $quiz->token_kuis,
             'requires_token' => $quiz->perluToken(),
-            'proggressQuiz' => $quiz->proggressQuiz ?? 'Draft',
+            'status_kuis' => $quiz->status_kuis ?? 'Draf',
             'is_draft' => $quiz->isDraft(),
-            'foto_quiz' => $quiz->foto_quiz,
+            'foto_kuis' => $quiz->foto_kuis,
             'cover_url' => $quiz->cover_url,
-            'opsi_preview' => $quiz->isModeUjian() ? 'tipe_saja' : ($quiz->opsi_preview ?? 'lengkap'),
+            'opsi_pratinjau' => $quiz->isModeUjian() ? 'ringkas' : ($quiz->opsi_pratinjau ?? 'lengkap'),
             'questions_count' => (int) ($quiz->soal_count ?? ($quiz->relationLoaded('soal') ? $quiz->soal->count() : 0)),
             'participants_count' => (int) ($quiz->participants_count ?? 0),
             'total_points' => $totalPoints,
             'user_result' => $userResult,
             'soal' => $quiz->relationLoaded('soal') ? $orderedSoal->map(function ($s) use ($isStudent) {
+                $jenisSlug = $s->kode_jenis_soal === MasterReferensi::SOAL_BS
+                    ? 'true_false'
+                    : ($s->kode_jenis_soal === MasterReferensi::SOAL_ESAI ? 'isian_singkat' : 'kuis');
+
                 return [
-                    'id_soal' => (int) $s->id_soal,
                     'kode_soal' => $s->kode_soal,
-                    'pertanyaan' => $s->pertanyaan,
-                    'id_jenis_soal' => (int) $s->id_jenis_soal,
-                    'jenis_soal' => $s->id_jenis_soal == 3 ? 'true_false' : ($s->id_jenis_soal == 2 ? 'isian_singkat' : 'kuis'),
+                    'teks_pertanyaan' => $s->teks_pertanyaan,
+                    'kode_jenis_soal' => $s->kode_jenis_soal,
+                    'jenis_soal' => $jenisSlug,
                     'jawaban_benar' => $isStudent ? null : $s->jawaban_benar,
-                    'poin' => (int) ($s->poin ?? 10),
+                    'poin_soal' => (int) ($s->poin_soal ?? 10),
                     'durasi_detik' => (int) ($s->durasi_detik ?? 20),
                     'foto_soal' => $s->foto_soal ? asset('storage/' . $s->foto_soal) : null,
                     'pilihan' => $s->relationLoaded('pilihanSoal') ? $s->pilihanSoal->map(function ($p) use ($isStudent) {
                         return [
                             'id_pilihan' => (int) $p->id_pilihan,
-                            'label' => $p->label,
+                            'label_pilihan' => $p->label_pilihan,
                             'teks_pilihan' => $p->teks_pilihan,
-                            'is_correct' => $isStudent ? false : (bool) $p->is_correct,
+                            'status_benar' => $isStudent ? false : (bool) $p->status_benar,
                         ];
                     })->values()->all() : [],
                 ];
@@ -2299,18 +2391,21 @@ class QuizController extends Controller
 
     public function apiMapelIndex(Request $request)
     {
-        $query = \App\Models\Mapel::with('jenjang');
+        $query = Mapel::with('jenjang');
         if ($request->filled('jenjang')) {
-            $query->forJenjang($request->jenjang);
+            $kodeJenjang = $this->resolveJenjangKode($request->jenjang);
+            if ($kodeJenjang) {
+                $query->forJenjang($kodeJenjang);
+            }
         }
         $mapels = $query->orderBy('nama_mapel')->get()->map(function ($m) {
             return [
-                'id_mapel' => (int) $m->id_mapel,
+                'kode_mapel' => $m->kode_mapel,
                 'nama_mapel' => $m->nama_mapel,
-                'id_jenjang' => $m->id_jenjang ? (int) $m->id_jenjang : null,
-                'nama_jenjang' => $m->jenjang->nama_tipe ?? null,
-                'deskripsi' => $m->deskripsi,
-                'icon' => $m->icon,
+                'kode_jenjang' => $m->kode_jenjang,
+                'nama_jenjang' => $m->jenjang?->nama_referensi,
+                'deskripsi_mapel' => $m->deskripsi_mapel,
+                'ikon_mapel' => $m->ikon_mapel,
             ];
         });
 

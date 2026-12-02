@@ -2,14 +2,16 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\Modul;
 use App\Models\LogAktivitas;
-use App\Models\ModulSoal;
-use App\Models\ModulSoalPilihan;
-use App\Models\TipeModul;
-use App\Models\Jenjang;
-use App\Models\Quiz;
+use App\Models\Mapel;
+use App\Models\MasterReferensi;
+use App\Models\Modul;
+use App\Models\OrangtuaSiswa;
+use App\Models\PilihanSoal;
 use App\Models\ProgresModulSiswa;
+use App\Models\Quiz;
+use App\Models\Soal;
+use App\Models\TingkatKelas;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\Request;
@@ -25,38 +27,62 @@ class ModulController extends Controller
 {
     private function guruUsersForAssignment(?User $user)
     {
-        if (!$user || !$user->isAdmin() || !Schema::hasTable('user')) {
+        if (!$user || !$user->isAdmin() || !Schema::hasTable('pengguna')) {
             return collect();
         }
 
-        return User::where('id_tipeuser', 2)->orderBy('nama')->get();
+        return User::where('kode_tipe_pengguna', MasterReferensi::PERAN_GURU)
+            ->orderBy('nama_pengguna')
+            ->get();
     }
 
     private function studentCanAccessModule(User $student, Modul $module): bool
     {
-        if ($module->id_jenjang !== null
-            && (int) $module->id_jenjang !== (int) $student->id_jenjang) {
+        if ($module->kode_jenjang !== null
+            && (string) $module->kode_jenjang !== (string) $student->kode_jenjang) {
             return false;
         }
 
-        return $module->id_tingkat_kelas === null
-            || (int) $module->id_tingkat_kelas === (int) $student->id_tingkat_kelas;
+        return $module->kode_tingkat_kelas === null
+            || (string) $module->kode_tingkat_kelas === (string) $student->kode_tingkat_kelas;
     }
 
-    private function resolvePembuatIdForStore(Request $request): ?int
+    private function resolvePembuatIdForStore(Request $request): ?string
     {
         $user = $request->user() ?? auth()->user();
         if (!$user) {
             return null;
         }
         if ($user->isGuru()) {
-            return (int) $user->id_user;
+            return $user->id_pengguna;
         }
         if ($user->isAdmin() && $request->filled('id_pembuat')) {
-            return (int) $request->input('id_pembuat');
+            return (string) $request->input('id_pembuat');
         }
 
-        return (int) $user->id_user;
+        return $user->id_pengguna;
+    }
+
+    private function normalizeModuleInputs(Request $request): void
+    {
+        if (!$request->has('kode_jenjang') && $request->has('id_jenjang')) {
+            $request->merge(['kode_jenjang' => $request->input('id_jenjang')]);
+        }
+        if (!$request->has('kode_tingkat_kelas') && $request->has('id_tingkat_kelas')) {
+            $request->merge(['kode_tingkat_kelas' => $request->input('id_tingkat_kelas')]);
+        }
+        if (!$request->has('kode_mapel') && $request->has('id_mapel')) {
+            $request->merge(['kode_mapel' => $request->input('id_mapel')]);
+        }
+        if (!$request->has('kode_tipe_modul') && $request->has('id_tipemodul')) {
+            $request->merge(['kode_tipe_modul' => $request->input('id_tipemodul')]);
+        }
+        if (!$request->has('kode_kuis') && $request->has('id_quiz')) {
+            $request->merge(['kode_kuis' => $request->input('id_quiz')]);
+        }
+        if (!$request->has('kkm_kuis') && $request->has('kkm_quiz')) {
+            $request->merge(['kkm_kuis' => $request->input('kkm_quiz')]);
+        }
     }
 
     private function isYoutubeVideoUrl(string $url): bool
@@ -118,26 +144,26 @@ class ModulController extends Controller
         }
     }
 
-    private function validateModuleMedia(Request $request, ?int $idTipeModul, ?Modul $module = null): void
+    private function validateModuleMedia(Request $request, ?string $kodeTipeModul, ?Modul $module = null): void
     {
-        if (!in_array($idTipeModul, [1, 2], true)) {
+        if (!in_array($kodeTipeModul, [MasterReferensi::MODUL_VIDEO, MasterReferensi::MODUL_PDF], true)) {
             throw ValidationException::withMessages([
-                'id_tipemodul' => 'Pilih jenis materi Video atau PDF.',
+                'kode_tipe_modul' => 'Pilih jenis materi Video atau PDF.',
             ]);
         }
 
         $fileLink = trim((string) $request->input('file_link', ''));
         $hasExistingPdf = $module
-            && (int) $module->id_tipemodul === 2
-            && strtolower((string) $module->tipe_file) === 'pdf'
-            && $module->file_materi
-            && Storage::disk('public')->exists($module->file_materi);
+            && $module->kode_tipe_modul === MasterReferensi::MODUL_PDF
+            && strtolower((string) $module->tipe_berkas) === 'pdf'
+            && $module->berkas_materi
+            && Storage::disk('public')->exists($module->berkas_materi);
         $hasExistingVideoLink = $module
-            && (int) $module->id_tipemodul === 1
-            && $module->tipe_file === 'link'
-            && $this->isYoutubeVideoUrl((string) $module->file_materi);
+            && $module->kode_tipe_modul === MasterReferensi::MODUL_VIDEO
+            && in_array($module->tipe_berkas, ['tautan', 'video'], true)
+            && $this->isYoutubeVideoUrl((string) $module->berkas_materi);
 
-        if ($idTipeModul === 2) {
+        if ($kodeTipeModul === MasterReferensi::MODUL_PDF) {
             if ($fileLink !== '') {
                 throw ValidationException::withMessages([
                     'file_link' => 'Modul PDF harus menggunakan berkas PDF, bukan tautan video.',
@@ -172,78 +198,62 @@ class ModulController extends Controller
         }
     }
 
-    private function validateLinkedQuizScope(?int $quizId, int $idJenjang, int $idTingkatKelas): void
+    private function validateLinkedQuizScope(?string $kodeKuis, string $kodeJenjang, string $kodeTingkatKelas): void
     {
-        if (!$quizId) {
+        if (!$kodeKuis) {
             return;
         }
 
-        $quiz = Quiz::find($quizId);
+        $quiz = Quiz::find($kodeKuis);
         if (!$quiz) {
             throw ValidationException::withMessages([
-                'id_quiz' => 'Kuis yang dipilih tidak ditemukan.',
+                'kode_kuis' => 'Kuis yang dipilih tidak ditemukan.',
             ]);
         }
         if ($quiz->isDungeon()) {
             throw ValidationException::withMessages([
-                'id_quiz' => 'Kuis bertipe Dungeon tidak dapat dikaitkan dengan modul pembelajaran.',
+                'kode_kuis' => 'Kuis bertipe Dungeon tidak dapat dikaitkan dengan modul pembelajaran.',
             ]);
         }
-        if ($quiz->id_jenjang !== null && (int) $quiz->id_jenjang !== $idJenjang) {
+        if ($quiz->kode_jenjang !== null && $quiz->kode_jenjang !== $kodeJenjang) {
             throw ValidationException::withMessages([
-                'id_quiz' => 'Jenjang kuis harus sama dengan jenjang modul.',
+                'kode_kuis' => 'Jenjang kuis harus sama dengan jenjang modul.',
             ]);
         }
-        if ($quiz->id_tingkat_kelas !== null && (int) $quiz->id_tingkat_kelas !== $idTingkatKelas) {
+        if ($quiz->kode_tingkat_kelas !== null && $quiz->kode_tingkat_kelas !== $kodeTingkatKelas) {
             throw ValidationException::withMessages([
-                'id_quiz' => 'Tingkat kelas kuis harus sama dengan tingkat kelas modul.',
+                'kode_kuis' => 'Tingkat kelas kuis harus sama dengan tingkat kelas modul.',
             ]);
         }
     }
 
-    // Menampilkan daftar seluruh modul dengan relasinya, filter, dan sortir
     public function index(Request $request)
     {
         if (auth()->check()) {
             Gate::authorize('viewAny', Modul::class);
         }
 
-        $hasMapel = Schema::hasTable('mapel')
-            && Schema::hasColumn('modul', 'id_mapel');
-        $hasPembuat = Schema::hasColumn('modul', 'id_pembuat');
-
-        $relations = ['tipeModul', 'jenjang', 'quiz'];
-        if (Schema::hasTable('tingkat_kelas')) {
-            $relations[] = 'tingkatKelas';
-        }
-        if ($hasMapel) {
-            $relations[] = 'mapel';
-        }
-        if ($hasPembuat && Schema::hasTable('user')) {
-            $relations[] = 'pembuat';
-        }
+        $relations = ['tipeModul', 'jenjang', 'quiz', 'tingkatKelas', 'mapel', 'pembuat'];
         $query = Modul::with($relations);
 
         if (Schema::hasTable('progres_modul_siswa')) {
             $query->withCount([
                 'progresSiswa as jumlah_siswa' => function ($q) {
-                    $q->select(DB::raw('count(distinct id_user)'));
+                    $q->select(DB::raw('count(distinct id_siswa)'));
                 },
                 'progresSiswa as jumlah_siswa_buka' => function ($q) {
-                    $q->select(DB::raw('count(distinct id_user)'));
+                    $q->select(DB::raw('count(distinct id_siswa)'));
                 },
                 'progresSiswa as jumlah_siswa_selesai' => function ($q) {
-                    $q->where('is_tuntas', true);
+                    $q->where('status_tuntas', true);
                 },
             ]);
         }
 
-        // Guru hanya melihat modul miliknya sendiri; admin melihat semua.
-        if ($hasPembuat && $request->user() && $request->user()->isGuru()) {
-            $query->where('id_pembuat', $request->user()->id_user);
+        if ($request->user() && $request->user()->isGuru()) {
+            $query->where('id_pembuat', $request->user()->id_pengguna);
         }
 
-        // Filter Status (all, published, draft)
         $statusFilter = $request->query('status', 'all');
         if ($statusFilter === 'draft') {
             $query->draft();
@@ -251,84 +261,71 @@ class ModulController extends Controller
             $query->published();
         }
 
-        // Filter Jenjang
         $jenjangFilter = $request->query('jenjang', 'all');
-        if ($jenjangFilter !== 'all' && is_numeric($jenjangFilter)) {
-            $query->where('id_jenjang', (int) $jenjangFilter);
+        if ($jenjangFilter !== 'all' && $jenjangFilter !== '') {
+            $query->where('kode_jenjang', $jenjangFilter);
         }
 
         $tingkatKelasFilter = $request->query('tingkat_kelas', 'all');
-        if ($tingkatKelasFilter !== 'all' && is_numeric($tingkatKelasFilter)) {
-            $query->where('id_tingkat_kelas', (int) $tingkatKelasFilter);
+        if ($tingkatKelasFilter !== 'all' && $tingkatKelasFilter !== '') {
+            $query->where('kode_tingkat_kelas', $tingkatKelasFilter);
         }
 
-        // Filter Tipe Modul
         $tipeFilter = $request->query('tipe', 'all');
-        if ($tipeFilter !== 'all' && is_numeric($tipeFilter)) {
-            $query->where('id_tipemodul', (int) $tipeFilter);
+        if ($tipeFilter !== 'all' && $tipeFilter !== '') {
+            $query->where('kode_tipe_modul', $tipeFilter);
         }
 
-        // Filter Mata Pelajaran
         $mapelFilter = $request->query('mapel', 'all');
-        if ($hasMapel && $mapelFilter !== 'all' && is_numeric($mapelFilter)) {
-            $query->where('id_mapel', (int) $mapelFilter);
+        if ($mapelFilter !== 'all' && $mapelFilter !== '') {
+            $query->where('kode_mapel', $mapelFilter);
         }
 
-        // Pencarian Kata Kunci
         $search = trim((string) $request->query('q', ''));
         if ($search !== '') {
-            $query->where(function ($q) use ($search, $hasMapel) {
+            $query->where(function ($q) use ($search) {
                 $q->where('judul_modul', 'like', '%' . $search . '%')
-                  ->orWhereHas('jenjang', function ($j) use ($search) {
-                      $j->where('nama_tipe', 'like', '%' . $search . '%');
-                  })
-                  ->orWhereHas('tipeModul', function ($t) use ($search) {
-                      $t->where('nama_tipe', 'like', '%' . $search . '%');
-                  });
-
-                if ($hasMapel) {
-                    $q->orWhereHas('mapel', function ($m) use ($search) {
+                    ->orWhereHas('jenjang', function ($j) use ($search) {
+                        $j->where('nama_referensi', 'like', '%' . $search . '%');
+                    })
+                    ->orWhereHas('tipeModul', function ($t) use ($search) {
+                        $t->where('nama_referensi', 'like', '%' . $search . '%');
+                    })
+                    ->orWhereHas('mapel', function ($m) use ($search) {
                         $m->where('nama_mapel', 'like', '%' . $search . '%');
                     });
-                }
             });
         }
 
-        // Sortir / Pengurutan
         $sort = $request->query('sort', 'latest');
-        $idPdf = TipeModul::where('nama_tipe', 'like', '%pdf%')->value('id_tipemodul') ?? 2;
-        $idVideo = TipeModul::where('nama_tipe', 'like', '%video%')->value('id_tipemodul') ?? 1;
+        $kodePdf = MasterReferensi::MODUL_PDF;
+        $kodeVideo = MasterReferensi::MODUL_VIDEO;
 
         match ($sort) {
-            'oldest' => $query->oldest('id_modul'),
+            'oldest' => $query->oldest('kode_modul'),
             'title_asc' => $query->orderBy('judul_modul', 'asc'),
             'title_desc' => $query->orderBy('judul_modul', 'desc'),
-            'type_pdf' => $query->orderByRaw("CASE WHEN modul.id_tipemodul = {$idPdf} THEN 0 ELSE 1 END")->latest('modul.id_modul'),
-            'type_video' => $query->orderByRaw("CASE WHEN modul.id_tipemodul = {$idVideo} THEN 0 ELSE 1 END")->latest('modul.id_modul'),
-            'type_asc' => $query->leftJoin('tipemodul', 'modul.id_tipemodul', '=', 'tipemodul.id_tipemodul')
-                                ->orderBy('tipemodul.nama_tipe', 'asc')
-                                ->select('modul.*'),
-            'type_desc' => $query->leftJoin('tipemodul', 'modul.id_tipemodul', '=', 'tipemodul.id_tipemodul')
-                                 ->orderBy('tipemodul.nama_tipe', 'desc')
-                                 ->select('modul.*'),
-            default => $query->latest('id_modul'),
+            'type_pdf' => $query->orderByRaw("CASE WHEN modul.kode_tipe_modul = ? THEN 0 ELSE 1 END", [$kodePdf])->latest('modul.kode_modul'),
+            'type_video' => $query->orderByRaw("CASE WHEN modul.kode_tipe_modul = ? THEN 0 ELSE 1 END", [$kodeVideo])->latest('modul.kode_modul'),
+            'type_asc' => $query->leftJoin('master_referensi', 'modul.kode_tipe_modul', '=', 'master_referensi.kode_referensi')
+                ->orderBy('master_referensi.nama_referensi', 'asc')
+                ->select('modul.*'),
+            'type_desc' => $query->leftJoin('master_referensi', 'modul.kode_tipe_modul', '=', 'master_referensi.kode_referensi')
+                ->orderBy('master_referensi.nama_referensi', 'desc')
+                ->select('modul.*'),
+            default => $query->latest('kode_modul'),
         };
 
         $moduls = $query->get();
 
-        // Statistik
         $totalModul = Modul::count();
         $totalPublished = Modul::published()->count();
         $totalDraft = Modul::draft()->count();
 
-        $masterJenjang = Jenjang::whereIn('id_jenjang', [1, 2, 3])->get();
-        $masterTipe = TipeModul::all();
-        $masterMapel = Schema::hasTable('mapel')
-            ? \App\Models\Mapel::orderBy('nama_mapel')->get()
-            : collect();
-        $masterTingkatKelas = Schema::hasTable('tingkat_kelas')
-            ? \App\Models\TingkatKelas::with('jenjang')->where('aktif', true)->orderBy('urutan')->get()
-            : collect();
+        $masterJenjang = MasterReferensi::jenjang()->orderBy('urutan')->get();
+        $masterTipe = MasterReferensi::tipeModul()->orderBy('urutan')->get();
+        $masterMapel = Mapel::orderBy('nama_mapel')->get();
+        $masterTingkatKelas = TingkatKelas::with('jenjang')->where('status_aktif', true)->orderBy('urutan_tingkat')->get();
 
         return view('admin.modul.index', compact(
             'moduls',
@@ -349,53 +346,50 @@ class ModulController extends Controller
         ));
     }
 
-    // Menampilkan form tambah modul baru
     public function create()
     {
         if (auth()->check()) {
             Gate::authorize('create', Modul::class);
         }
 
-        // Mengambil data master untuk dropdown
-        $tipeModul = TipeModul::all();
-        // Hanya ambil jenjang SD, SMP, SMA (id 1, 2, 3)
-        $jenjang = Jenjang::whereIn('id_jenjang', [1, 2, 3])->get();
-        $quizzes = Quiz::bukanDungeon()->with('jenjang')->orderBy('judul')->get();
-        $mapelList = Schema::hasTable('mapel') ? \App\Models\Mapel::orderBy('nama_mapel')->get() : collect();
-        $tingkatKelasList = Schema::hasTable('tingkat_kelas') ? \App\Models\TingkatKelas::where('aktif', true)->orderBy('urutan')->get() : collect();
+        $tipeModul = MasterReferensi::tipeModul()->orderBy('urutan')->get();
+        $jenjang = MasterReferensi::jenjang()->orderBy('urutan')->get();
+        $quizzes = Quiz::bukanDungeon()->with('jenjang')->orderBy('judul_kuis')->get();
+        $mapelList = Mapel::orderBy('nama_mapel')->get();
+        $tingkatKelasList = TingkatKelas::where('status_aktif', true)->orderBy('urutan_tingkat')->get();
         $guruUsers = $this->guruUsersForAssignment(auth()->user());
 
         return view('admin.modul.create', compact('tipeModul', 'jenjang', 'quizzes', 'mapelList', 'tingkatKelasList', 'guruUsers'));
     }
 
-    // Menyimpan data modul baru & memproses upload file fisik / draf
     public function store(Request $request)
     {
         if (auth()->check()) {
             Gate::authorize('create', Modul::class);
         }
 
+        $this->normalizeModuleInputs($request);
         $isDraft = $request->input('action_type') === 'draft';
 
         $trimmedJudul = trim((string) $request->input('judul_modul'));
         $request->merge(['judul_modul' => $trimmedJudul]);
 
         $rules = [
-            'judul_modul' => ['required', 'string', 'max:255', 'regex:/^[\pL\pN .-]+$/u', 'unique:modul,judul_modul'],
-            'id_jenjang' => 'required|integer|exists:jenjang,id_jenjang',
-            'id_tingkat_kelas' => [
+            'judul_modul' => ['required', 'string', 'max:150', 'regex:/^[\pL\pN .-]+$/u', 'unique:modul,judul_modul'],
+            'kode_jenjang' => ['required', 'string', Rule::exists('master_referensi', 'kode_referensi')->where('grup_referensi', MasterReferensi::GRUP_JENJANG)],
+            'kode_tingkat_kelas' => [
                 'required',
-                'integer',
-                Rule::exists('tingkat_kelas', 'id_tingkat')->where('id_jenjang', $request->input('id_jenjang')),
+                'string',
+                Rule::exists('tingkat_kelas', 'kode_tingkat_kelas')->where('kode_jenjang', $request->input('kode_jenjang')),
             ],
-            'id_mapel' => 'nullable|integer',
-            'id_pembuat' => Schema::hasTable('user') ? 'nullable|integer|exists:user,id_user' : 'nullable|integer',
-            'id_tipemodul' => $isDraft ? 'nullable|integer' : 'required|integer|exists:tipemodul,id_tipemodul',
-            'id_quiz' => 'nullable|integer|exists:quiz,id_quiz',
+            'kode_mapel' => 'nullable|string|exists:mapel,kode_mapel',
+            'id_pembuat' => 'nullable|string|exists:pengguna,id_pengguna',
+            'kode_tipe_modul' => $isDraft ? 'nullable|string' : ['required', 'string', Rule::exists('master_referensi', 'kode_referensi')->where('grup_referensi', MasterReferensi::GRUP_TIPE_MODUL)],
+            'kode_kuis' => 'nullable|string|exists:kuis,kode_kuis',
             'file_upload' => 'nullable|file|mimes:pdf|max:2048',
             'file_link' => 'nullable|url',
             'foto_modul' => 'nullable|image|mimes:jpeg,png,jpg,webp|max:2048',
-            'kkm_quiz' => 'nullable|integer|min:0|max:100',
+            'kkm_kuis' => 'nullable|integer|min:0|max:100',
             'poin_modul' => 'nullable|integer|min:0|max:1000',
         ];
 
@@ -403,9 +397,9 @@ class ModulController extends Controller
             'judul_modul.required' => 'Judul modul wajib diisi.',
             'judul_modul.regex' => 'Judul modul hanya boleh berisi huruf, angka, spasi, titik, dan tanda hubung.',
             'judul_modul.unique' => 'Judul modul sudah digunakan, gunakan judul yang lain.',
-            'id_jenjang.required' => 'Pilih jenjang pendidikan modul.',
-            'id_jenjang.exists' => 'Jenjang pendidikan yang dipilih tidak valid.',
-            'id_tipemodul.required' => 'Pilih jenis materi modul.',
+            'kode_jenjang.required' => 'Pilih jenjang pendidikan modul.',
+            'kode_jenjang.exists' => 'Jenjang pendidikan yang dipilih tidak valid.',
+            'kode_tipe_modul.required' => 'Pilih jenis materi modul.',
             'file_upload.mimes' => 'Berkas materi harus berformat PDF.',
             'file_upload.max' => 'Ukuran berkas materi maksimal 2MB.',
             'file_link.url' => 'Format tautan eksternal tidak valid.',
@@ -414,12 +408,8 @@ class ModulController extends Controller
 
         $validated = $request->validate($rules, $messages);
         $this->validateModuleQuestions($request);
-        $this->validateModuleMedia(
-            $request,
-            isset($validated['id_tipemodul']) ? (int) $validated['id_tipemodul'] : null
-        );
+        $this->validateModuleMedia($request, $validated['kode_tipe_modul'] ?? null);
 
-        // Validasi keunikan judul case-insensitive & trimmed
         $duplicateTitle = Modul::whereRaw('LOWER(TRIM(judul_modul)) = ?', [strtolower($trimmedJudul)])->first();
         if ($duplicateTitle) {
             throw ValidationException::withMessages([
@@ -427,75 +417,63 @@ class ModulController extends Controller
             ]);
         }
 
-        // Validasi keunikan media (file berkas & tautan video)
         $this->validateUniqueMedia($request);
 
-        // Sinkronisasi: Quiz yang dikaitkan harus memiliki jenjang yang sama dengan modul dan bukan bertipe Dungeon
-        if (!empty($validated['id_quiz'])) {
-            $quiz = Quiz::find($validated['id_quiz']);
+        if (!empty($validated['kode_kuis'])) {
+            $quiz = Quiz::find($validated['kode_kuis']);
             if ($quiz && $quiz->isDungeon()) {
                 throw ValidationException::withMessages([
-                    'id_quiz' => 'Kuis bertipe Dungeon tidak dapat dikaitkan dengan modul pembelajaran.',
+                    'kode_kuis' => 'Kuis bertipe Dungeon tidak dapat dikaitkan dengan modul pembelajaran.',
                 ]);
             }
-            if ($quiz && $quiz->id_jenjang && (int) $quiz->id_jenjang !== (int) $validated['id_jenjang']) {
-                $namaJenjangModul = Jenjang::find($validated['id_jenjang'])?->nama_tipe ?? 'yang dipilih';
-                $namaJenjangQuiz = $quiz->jenjang?->nama_tipe ?? 'lain';
+            if ($quiz && $quiz->kode_jenjang && $quiz->kode_jenjang !== $validated['kode_jenjang']) {
+                $namaJenjangModul = MasterReferensi::find($validated['kode_jenjang'])?->nama_referensi ?? 'yang dipilih';
+                $namaJenjangQuiz = $quiz->jenjang?->nama_referensi ?? 'lain';
                 throw ValidationException::withMessages([
-                    'id_quiz' => "Kuis '{$quiz->judul}' berjenjang {$namaJenjangQuiz}. Modul ini berjenjang {$namaJenjangModul}. Kuis hanya dapat dikaitkan dengan modul yang memiliki jenjang yang sama.",
+                    'kode_kuis' => "Kuis '{$quiz->judul_kuis}' berjenjang {$namaJenjangQuiz}. Modul ini berjenjang {$namaJenjangModul}. Kuis hanya dapat dikaitkan dengan modul yang memiliki jenjang yang sama.",
                 ]);
             }
         }
         $this->validateLinkedQuizScope(
-            !empty($validated['id_quiz']) ? (int) $validated['id_quiz'] : null,
-            (int) $validated['id_jenjang'],
-            (int) $validated['id_tingkat_kelas']
+            $validated['kode_kuis'] ?? null,
+            $validated['kode_jenjang'],
+            $validated['kode_tingkat_kelas']
         );
 
         $pathFile = null;
-        $tipeFile = null;
+        $tipeBerkas = null;
 
         if ($request->hasFile('file_upload')) {
             $file = $request->file('file_upload');
-            $originalName = $file->getClientOriginalName();
-            $safeName = preg_replace('/[^a-zA-Z0-9_.-]/', '_', $originalName);
+            $safeName = preg_replace('/[^a-zA-Z0-9_.-]/', '_', $file->getClientOriginalName());
             $pathFile = $file->storeAs('modul/files', time() . '_' . $safeName, 'public');
-            $tipeFile = $file->getClientOriginalExtension();
+            $tipeBerkas = 'pdf';
         } elseif ($request->filled('file_link')) {
             $pathFile = $request->file_link;
-            $tipeFile = 'link';
+            $tipeBerkas = 'tautan';
         }
 
         $pathFoto = null;
         if ($request->hasFile('foto_modul')) {
-            $foto = $request->file('foto_modul');
-            $pathFoto = $foto->store('modul/covers', 'public');
+            $pathFoto = $request->file('foto_modul')->store('modul/covers', 'public');
         }
 
         $modulData = [
             'judul_modul' => $validated['judul_modul'],
-            'file_materi' => $pathFile,
-            'tipe_file' => $tipeFile,
-            'id_tipemodul' => $validated['id_tipemodul'] ?? 1,
-            'id_jenjang' => $validated['id_jenjang'],
-            'id_quiz' => !empty($validated['id_quiz']) ? $validated['id_quiz'] : null,
-            'progressModul' => $isDraft ? 'Draft' : 'Tersedia',
+            'berkas_materi' => $pathFile,
+            'tipe_berkas' => $tipeBerkas,
+            'kode_tipe_modul' => $validated['kode_tipe_modul'] ?? MasterReferensi::MODUL_VIDEO,
+            'kode_jenjang' => $validated['kode_jenjang'],
+            'kode_tingkat_kelas' => $validated['kode_tingkat_kelas'],
+            'kode_mapel' => $validated['kode_mapel'] ?? null,
+            'kode_kuis' => $validated['kode_kuis'] ?? null,
+            'status_modul' => $isDraft ? 'Draf' : 'Tersedia',
             'foto_modul' => $pathFoto,
-            'kkm_quiz' => $request->filled('kkm_quiz') ? (int) $request->kkm_quiz : 70,
+            'kkm_kuis' => $request->filled('kkm_kuis') ? (int) $request->kkm_kuis : 70,
             'poin_modul' => $request->filled('poin_modul') ? (int) $request->poin_modul : 50,
+            'id_pembuat' => $this->resolvePembuatIdForStore($request),
         ];
-        if (Schema::hasColumn('modul', 'id_mapel')) {
-            $modulData['id_mapel'] = $validated['id_mapel'] ?? null;
-        }
-        if (Schema::hasColumn('modul', 'id_tingkat_kelas')) {
-            $modulData['id_tingkat_kelas'] = $validated['id_tingkat_kelas'] ?? null;
-        }
-        if (Schema::hasColumn('modul', 'id_pembuat')) {
-            $pembuatId = $this->resolvePembuatIdForStore($request);
-            if ($pembuatId !== null) {
-                $modulData['id_pembuat'] = $pembuatId;
-            }
-        }
+
         $modulBaru = Modul::create($modulData);
 
         $this->saveSoalModul($modulBaru, $request->input('soal'));
@@ -507,23 +485,22 @@ class ModulController extends Controller
         return redirect()->route('admin.modul')->with('success', $isDraft ? 'Draf modul berhasil disimpan! 📝' : 'Modul pembelajaran berhasil ditambahkan & dipublikasikan! 🎉');
     }
 
-    // Menampilkan detail / preview modul
     public function show(Request $request, $id)
     {
         $modul = Modul::with(['tipeModul', 'jenjang', 'quiz'])->findOrFail($id);
 
-        if ((int) $request->user()->id_tipeuser === 4) {
-            $siswa = User::where('id_tipeuser', 3)
-                ->whereIn('id_user', \App\Models\OrangtuaSiswa::where('id_orangtua', $request->user()->id_user)->select('id_siswa'))
-                ->when($request->filled('siswa_id'), fn ($query) => $query->where('id_user', $request->input('siswa_id')))
+        if ($request->user()->isOrangtua()) {
+            $siswa = User::where('kode_tipe_pengguna', MasterReferensi::PERAN_SISWA)
+                ->whereIn('id_pengguna', OrangtuaSiswa::where('id_orangtua', $request->user()->id_pengguna)->select('id_siswa'))
+                ->when($request->filled('siswa_id'), fn ($query) => $query->where('id_pengguna', $request->input('siswa_id')))
                 ->where(function ($query) use ($modul) {
-                    if ($modul->id_jenjang === null) {
-                        $query->whereNull('id_jenjang');
+                    if ($modul->kode_jenjang === null) {
+                        $query->whereNull('kode_jenjang');
                     } else {
-                        $query->where('id_jenjang', $modul->id_jenjang);
+                        $query->where('kode_jenjang', $modul->kode_jenjang);
                     }
                 })
-                ->when($modul->id_tingkat_kelas !== null, fn ($query) => $query->where('id_tingkat_kelas', $modul->id_tingkat_kelas))
+                ->when($modul->kode_tingkat_kelas !== null, fn ($query) => $query->where('kode_tingkat_kelas', $modul->kode_tingkat_kelas))
                 ->first();
 
             abort_unless($siswa && $modul->isPublished(), 403, 'Modul ini tidak tersedia untuk anak Anda.');
@@ -531,8 +508,7 @@ class ModulController extends Controller
             return view('modul.show', compact('modul', 'siswa'));
         }
 
-        // Jika modul draf dan yang mengakses bukan admin (tipeuser != 1)
-        if ($modul->isDraft() && auth()->check() && (int) auth()->user()->id_tipeuser !== 1) {
+        if ($modul->isDraft() && auth()->check() && !auth()->user()->isAdmin()) {
             return redirect()->route('siswa.modul')->withErrors([
                 'modul' => 'Modul ini masih dalam bentuk draf dan belum tersedia untuk dipelajari.',
             ]);
@@ -542,58 +518,59 @@ class ModulController extends Controller
             abort(403, 'Modul ini tidak tersedia untuk jenjang atau tingkat kelas Anda.');
         }
 
-        if (in_array((int) $request->user()->id_tipeuser, [1, 2], true)) {
+        if ($request->user()->isAdmin() || $request->user()->isGuru()) {
             return view('modul.preview-admin', compact('modul'));
         }
 
         return view('modul.show', compact('modul'));
     }
 
-    // Menampilkan form edit modul
     public function edit($id)
     {
-        $module = Modul::with(['soalModul.pilihan'])->findOrFail($id);
+        $module = Modul::with(['soalModul.pilihanSoal'])->findOrFail($id);
         if (auth()->check()) {
             Gate::authorize('update', $module);
         }
-        $tipeModul = TipeModul::all();
-        $jenjang = Jenjang::whereIn('id_jenjang', [1, 2, 3])->get();
-        $quizzes = Quiz::bukanDungeon()->with('jenjang')->orderBy('judul')->get();
-        $mapelList = Schema::hasTable('mapel') ? \App\Models\Mapel::orderBy('nama_mapel')->get() : collect();
-        $tingkatKelasList = Schema::hasTable('tingkat_kelas') ? \App\Models\TingkatKelas::where('aktif', true)->orderBy('urutan')->get() : collect();
+
+        $tipeModul = MasterReferensi::tipeModul()->orderBy('urutan')->get();
+        $jenjang = MasterReferensi::jenjang()->orderBy('urutan')->get();
+        $quizzes = Quiz::bukanDungeon()->with('jenjang')->orderBy('judul_kuis')->get();
+        $mapelList = Mapel::orderBy('nama_mapel')->get();
+        $tingkatKelasList = TingkatKelas::where('status_aktif', true)->orderBy('urutan_tingkat')->get();
         $guruUsers = $this->guruUsersForAssignment(auth()->user());
 
         return view('admin.modul.edit', compact('module', 'tipeModul', 'jenjang', 'quizzes', 'mapelList', 'tingkatKelasList', 'guruUsers'));
     }
 
-    // Memproses update data modul (bisa simpan draf atau publikasikan)
     public function update(Request $request, $id)
     {
         $module = Modul::findOrFail($id);
         if (auth()->check()) {
             Gate::authorize('update', $module);
         }
+
+        $this->normalizeModuleInputs($request);
         $isDraft = $request->input('action_type') === 'draft';
 
         $trimmedJudul = trim((string) $request->input('judul_modul'));
         $request->merge(['judul_modul' => $trimmedJudul]);
 
         $rules = [
-            'judul_modul' => ['required', 'string', 'max:255', 'regex:/^[\pL\pN .-]+$/u', 'unique:modul,judul_modul,' . $module->id_modul . ',id_modul'],
-            'id_jenjang' => 'required|integer|exists:jenjang,id_jenjang',
-            'id_tingkat_kelas' => [
+            'judul_modul' => ['required', 'string', 'max:150', 'regex:/^[\pL\pN .-]+$/u', Rule::unique('modul', 'judul_modul')->ignore($module->kode_modul, 'kode_modul')],
+            'kode_jenjang' => ['required', 'string', Rule::exists('master_referensi', 'kode_referensi')->where('grup_referensi', MasterReferensi::GRUP_JENJANG)],
+            'kode_tingkat_kelas' => [
                 'required',
-                'integer',
-                Rule::exists('tingkat_kelas', 'id_tingkat')->where('id_jenjang', $request->input('id_jenjang')),
+                'string',
+                Rule::exists('tingkat_kelas', 'kode_tingkat_kelas')->where('kode_jenjang', $request->input('kode_jenjang')),
             ],
-            'id_mapel' => 'nullable|integer',
-            'id_pembuat' => Schema::hasTable('user') ? 'nullable|integer|exists:user,id_user' : 'nullable|integer',
-            'id_tipemodul' => $isDraft ? 'nullable|integer' : 'required|integer|exists:tipemodul,id_tipemodul',
-            'id_quiz' => 'nullable|integer|exists:quiz,id_quiz',
+            'kode_mapel' => 'nullable|string|exists:mapel,kode_mapel',
+            'id_pembuat' => 'nullable|string|exists:pengguna,id_pengguna',
+            'kode_tipe_modul' => $isDraft ? 'nullable|string' : ['required', 'string', Rule::exists('master_referensi', 'kode_referensi')->where('grup_referensi', MasterReferensi::GRUP_TIPE_MODUL)],
+            'kode_kuis' => 'nullable|string|exists:kuis,kode_kuis',
             'file_upload' => 'nullable|file|mimes:pdf|max:2048',
             'file_link' => 'nullable|url',
             'foto_modul' => 'nullable|image|mimes:jpeg,png,jpg,webp|max:2048',
-            'kkm_quiz' => 'nullable|integer|min:0|max:100',
+            'kkm_kuis' => 'nullable|integer|min:0|max:100',
             'poin_modul' => 'nullable|integer|min:0|max:1000',
         ];
 
@@ -601,9 +578,9 @@ class ModulController extends Controller
             'judul_modul.required' => 'Judul modul wajib diisi.',
             'judul_modul.regex' => 'Judul modul hanya boleh berisi huruf, angka, spasi, titik, dan tanda hubung.',
             'judul_modul.unique' => 'Judul modul sudah digunakan oleh modul lain.',
-            'id_jenjang.required' => 'Pilih jenjang pendidikan modul.',
-            'id_jenjang.exists' => 'Jenjang pendidikan yang dipilih tidak valid.',
-            'id_tipemodul.required' => 'Pilih jenis materi modul.',
+            'kode_jenjang.required' => 'Pilih jenjang pendidikan modul.',
+            'kode_jenjang.exists' => 'Jenjang pendidikan yang dipilih tidak valid.',
+            'kode_tipe_modul.required' => 'Pilih jenis materi modul.',
             'file_upload.mimes' => 'Berkas materi harus berformat PDF.',
             'file_upload.max' => 'Ukuran berkas materi maksimal 2MB.',
             'file_link.url' => 'Format tautan eksternal tidak valid.',
@@ -612,14 +589,9 @@ class ModulController extends Controller
 
         $validated = $request->validate($rules, $messages);
         $this->validateModuleQuestions($request);
-        $this->validateModuleMedia(
-            $request,
-            isset($validated['id_tipemodul']) ? (int) $validated['id_tipemodul'] : null,
-            $module
-        );
+        $this->validateModuleMedia($request, $validated['kode_tipe_modul'] ?? null, $module);
 
-        // Validasi keunikan judul (case-insensitive & trimmed, abaikan modul ini)
-        $duplicateTitle = Modul::where('id_modul', '!=', $module->id_modul)
+        $duplicateTitle = Modul::where('kode_modul', '!=', $module->kode_modul)
             ->whereRaw('LOWER(TRIM(judul_modul)) = ?', [strtolower($trimmedJudul)])
             ->first();
 
@@ -629,50 +601,47 @@ class ModulController extends Controller
             ]);
         }
 
-        // Validasi keunikan media (file berkas & tautan video, abaikan modul ini)
-        $this->validateUniqueMedia($request, $module->id_modul);
+        $this->validateUniqueMedia($request, $module->kode_modul);
 
-        // Sinkronisasi: Quiz yang dikaitkan harus memiliki jenjang yang sama dengan modul dan bukan bertipe Dungeon
-        if (!empty($validated['id_quiz'])) {
-            $quiz = Quiz::find($validated['id_quiz']);
+        if (!empty($validated['kode_kuis'])) {
+            $quiz = Quiz::find($validated['kode_kuis']);
             if ($quiz && $quiz->isDungeon()) {
                 throw ValidationException::withMessages([
-                    'id_quiz' => 'Kuis bertipe Dungeon tidak dapat dikaitkan dengan modul pembelajaran.',
+                    'kode_kuis' => 'Kuis bertipe Dungeon tidak dapat dikaitkan dengan modul pembelajaran.',
                 ]);
             }
-            if ($quiz && $quiz->id_jenjang && (int) $quiz->id_jenjang !== (int) $validated['id_jenjang']) {
-                $namaJenjangModul = Jenjang::find($validated['id_jenjang'])?->nama_tipe ?? 'yang dipilih';
-                $namaJenjangQuiz = $quiz->jenjang?->nama_tipe ?? 'lain';
+            if ($quiz && $quiz->kode_jenjang && $quiz->kode_jenjang !== $validated['kode_jenjang']) {
+                $namaJenjangModul = MasterReferensi::find($validated['kode_jenjang'])?->nama_referensi ?? 'yang dipilih';
+                $namaJenjangQuiz = $quiz->jenjang?->nama_referensi ?? 'lain';
                 throw ValidationException::withMessages([
-                    'id_quiz' => "Kuis '{$quiz->judul}' berjenjang {$namaJenjangQuiz}. Modul ini berjenjang {$namaJenjangModul}. Kuis hanya dapat dikaitkan dengan modul yang memiliki jenjang yang sama.",
+                    'kode_kuis' => "Kuis '{$quiz->judul_kuis}' berjenjang {$namaJenjangQuiz}. Modul ini berjenjang {$namaJenjangModul}. Kuis hanya dapat dikaitkan dengan modul yang memiliki jenjang yang sama.",
                 ]);
             }
         }
         $this->validateLinkedQuizScope(
-            !empty($validated['id_quiz']) ? (int) $validated['id_quiz'] : null,
-            (int) $validated['id_jenjang'],
-            (int) $validated['id_tingkat_kelas']
+            $validated['kode_kuis'] ?? null,
+            $validated['kode_jenjang'],
+            $validated['kode_tingkat_kelas']
         );
 
-        $pathFile = $module->file_materi;
-        $tipeFile = $module->tipe_file;
+        $pathFile = $module->berkas_materi;
+        $tipeBerkas = $module->tipe_berkas;
 
         if ($request->hasFile('file_upload')) {
-            if ($module->file_materi && $module->tipe_file !== 'link' && Storage::disk('public')->exists($module->file_materi)) {
-                Storage::disk('public')->delete($module->file_materi);
+            if ($module->berkas_materi && $module->tipe_berkas !== 'tautan' && Storage::disk('public')->exists($module->berkas_materi)) {
+                Storage::disk('public')->delete($module->berkas_materi);
             }
 
             $file = $request->file('file_upload');
-            $originalName = $file->getClientOriginalName();
-            $safeName = preg_replace('/[^a-zA-Z0-9_.-]/', '_', $originalName);
+            $safeName = preg_replace('/[^a-zA-Z0-9_.-]/', '_', $file->getClientOriginalName());
             $pathFile = $file->storeAs('modul/files', time() . '_' . $safeName, 'public');
-            $tipeFile = $file->getClientOriginalExtension();
+            $tipeBerkas = 'pdf';
         } elseif ($request->filled('file_link')) {
-            if ($module->file_materi && $module->tipe_file !== 'link' && Storage::disk('public')->exists($module->file_materi)) {
-                Storage::disk('public')->delete($module->file_materi);
+            if ($module->berkas_materi && $module->tipe_berkas !== 'tautan' && Storage::disk('public')->exists($module->berkas_materi)) {
+                Storage::disk('public')->delete($module->berkas_materi);
             }
             $pathFile = $request->file_link;
-            $tipeFile = 'link';
+            $tipeBerkas = 'tautan';
         }
 
         $pathFoto = $module->foto_modul;
@@ -680,30 +649,25 @@ class ModulController extends Controller
             if ($module->foto_modul && Storage::disk('public')->exists($module->foto_modul)) {
                 Storage::disk('public')->delete($module->foto_modul);
             }
-            $foto = $request->file('foto_modul');
-            $pathFoto = $foto->store('modul/covers', 'public');
+            $pathFoto = $request->file('foto_modul')->store('modul/covers', 'public');
         }
 
         $updateData = [
             'judul_modul' => $validated['judul_modul'],
-            'file_materi' => $pathFile,
-            'tipe_file' => $tipeFile,
-            'id_tipemodul' => $validated['id_tipemodul'] ?? $module->id_tipemodul ?? 1,
-            'id_jenjang' => $validated['id_jenjang'],
-            'id_quiz' => !empty($validated['id_quiz']) ? $validated['id_quiz'] : null,
-            'progressModul' => $isDraft ? 'Draft' : 'Tersedia',
+            'berkas_materi' => $pathFile,
+            'tipe_berkas' => $tipeBerkas,
+            'kode_tipe_modul' => $validated['kode_tipe_modul'] ?? $module->kode_tipe_modul ?? MasterReferensi::MODUL_VIDEO,
+            'kode_jenjang' => $validated['kode_jenjang'],
+            'kode_tingkat_kelas' => $validated['kode_tingkat_kelas'],
+            'kode_mapel' => $validated['kode_mapel'] ?? null,
+            'kode_kuis' => $validated['kode_kuis'] ?? null,
+            'status_modul' => $isDraft ? 'Draf' : 'Tersedia',
             'foto_modul' => $pathFoto,
-            'kkm_quiz' => $request->filled('kkm_quiz') ? (int) $request->kkm_quiz : ($module->kkm_quiz ?? 70),
+            'kkm_kuis' => $request->filled('kkm_kuis') ? (int) $request->kkm_kuis : ($module->kkm_kuis ?? 70),
             'poin_modul' => $request->filled('poin_modul') ? (int) $request->poin_modul : ($module->poin_modul ?? 50),
         ];
-        if (Schema::hasColumn('modul', 'id_mapel')) {
-            $updateData['id_mapel'] = $validated['id_mapel'] ?? null;
-        }
-        if (Schema::hasColumn('modul', 'id_tingkat_kelas')) {
-            $updateData['id_tingkat_kelas'] = $validated['id_tingkat_kelas'] ?? null;
-        }
-        if (Schema::hasColumn('modul', 'id_pembuat') && auth()->user()?->isAdmin() && $request->has('id_pembuat')) {
-            $updateData['id_pembuat'] = $request->filled('id_pembuat') ? (int) $request->input('id_pembuat') : null;
+        if (auth()->user()?->isAdmin() && $request->has('id_pembuat')) {
+            $updateData['id_pembuat'] = $request->filled('id_pembuat') ? (string) $request->input('id_pembuat') : null;
         }
         $module->update($updateData);
 
@@ -716,16 +680,12 @@ class ModulController extends Controller
         return redirect()->route('admin.modul')->with('success', $isDraft ? 'Draf modul berhasil diperbarui! 📝' : 'Modul pembelajaran berhasil diperbarui & dipublikasikan! 🎉');
     }
 
-    /**
-     * Menyimpan butir soal dan pilihan jawaban kuis modul
-     */
     protected function saveSoalModul(Modul $module, ?array $soalList): void
     {
         if ($soalList === null) {
             return;
         }
 
-        // Hapus soal lama modul (cascade menghapus pilihan)
         $module->soalModul()->delete();
 
         $urutan = 1;
@@ -735,28 +695,37 @@ class ModulController extends Controller
                 continue;
             }
 
-            $soal = ModulSoal::create([
-                'id_modul' => $module->id_modul,
-                'pertanyaan' => $pertanyaan,
-                'poin' => !empty($s['poin']) ? (int) $s['poin'] : 10,
-                'urutan' => $urutan++,
-            ]);
-
             $pilihanList = $s['pilihan'] ?? [];
             $kunciIndex = (int) ($s['kunci'] ?? 0);
             $labels = ['A', 'B', 'C', 'D', 'E'];
+            $jawabanBenar = $labels[$kunciIndex] ?? 'A';
+
+            $soal = Soal::create([
+                'kode_modul' => $module->kode_modul,
+                'kode_jenjang' => $module->kode_jenjang,
+                'kode_mapel' => $module->kode_mapel,
+                'kode_jenis_soal' => MasterReferensi::SOAL_PG,
+                'kategori_bank' => 'modul',
+                'teks_pertanyaan' => $pertanyaan,
+                'jawaban_benar' => $jawabanBenar,
+                'poin_soal' => !empty($s['poin']) ? (int) $s['poin'] : 10,
+                'urutan_soal' => $urutan++,
+                'status_aktif' => true,
+            ]);
 
             if (is_array($pilihanList)) {
                 $pIdx = 0;
                 foreach ($pilihanList as $p) {
                     $teks = is_array($p) ? trim((string) ($p['teks'] ?? '')) : trim((string) $p);
-                    if ($teks === '') continue;
+                    if ($teks === '') {
+                        continue;
+                    }
 
-                    ModulSoalPilihan::create([
-                        'id_soal' => $soal->id_soal,
-                        'label' => $labels[$pIdx] ?? chr(65 + $pIdx),
+                    PilihanSoal::create([
+                        'kode_soal' => $soal->kode_soal,
+                        'label_pilihan' => $labels[$pIdx] ?? chr(65 + $pIdx),
                         'teks_pilihan' => $teks,
-                        'is_benar' => ($pIdx === $kunciIndex),
+                        'status_benar' => ($pIdx === $kunciIndex),
                     ]);
                     $pIdx++;
                 }
@@ -764,32 +733,26 @@ class ModulController extends Controller
         }
     }
 
-    /**
-     * Memvalidasi agar media materi (berkas fisik / tautan link) tidak ganda dengan modul lain.
-     */
-    protected function validateUniqueMedia(Request $request, ?int $ignoreModulId = null): void
+    protected function validateUniqueMedia(Request $request, ?string $ignoreModulKode = null): void
     {
-        // 1. Validasi Tautan Media (file_link)
         if ($request->filled('file_link')) {
             $inputLink = trim((string) $request->file_link);
             $inputYoutubeId = $this->extractYoutubeId($inputLink);
 
             $duplicateLinkQuery = Modul::query();
-            if ($ignoreModulId) {
-                $duplicateLinkQuery->where('id_modul', '!=', $ignoreModulId);
+            if ($ignoreModulKode) {
+                $duplicateLinkQuery->where('kode_modul', '!=', $ignoreModulKode);
             }
 
-            $otherModuls = $duplicateLinkQuery->whereNotNull('file_materi')->get();
+            $otherModuls = $duplicateLinkQuery->whereNotNull('berkas_materi')->get();
 
             foreach ($otherModuls as $other) {
-                // Periksa kesamaan tautan URL eksak
-                if ($other->tipe_file === 'link' && strcasecmp(trim($other->file_materi), $inputLink) === 0) {
+                if ($other->tipe_berkas === 'tautan' && strcasecmp(trim($other->berkas_materi), $inputLink) === 0) {
                     throw ValidationException::withMessages([
                         'file_link' => "Tautan media ini sudah digunakan oleh modul '{$other->judul_modul}'. Setiap modul harus menggunakan media yang unik.",
                     ]);
                 }
 
-                // Periksa kesamaan YouTube ID (mencegah link yang sama beda format watch/youtu.be)
                 if ($inputYoutubeId && $other->youtube_id && $other->youtube_id === $inputYoutubeId) {
                     throw ValidationException::withMessages([
                         'file_link' => "Video YouTube ini sudah digunakan pada modul '{$other->judul_modul}'. Silakan gunakan video materi yang berbeda.",
@@ -798,23 +761,20 @@ class ModulController extends Controller
             }
         }
 
-        // 2. Validasi Berkas Fisik (file_upload)
         if ($request->hasFile('file_upload')) {
             $uploadedFile = $request->file('file_upload');
             $originalName = $uploadedFile->getClientOriginalName();
             $uploadedHash = md5_file($uploadedFile->getRealPath());
 
             $query = Modul::query();
-            if ($ignoreModulId) {
-                $query->where('id_modul', '!=', $ignoreModulId);
+            if ($ignoreModulKode) {
+                $query->where('kode_modul', '!=', $ignoreModulKode);
             }
 
-            $otherModuls = $query->whereNotNull('file_materi')->where('tipe_file', '!=', 'link')->get();
+            $otherModuls = $query->whereNotNull('berkas_materi')->where('tipe_berkas', '!=', 'tautan')->get();
 
             foreach ($otherModuls as $other) {
-                $storedFileName = basename($other->file_materi);
-
-                // Periksa apakah nama berkas asli sama (baik exact match atau setelah prefix timestamp)
+                $storedFileName = basename($other->berkas_materi);
                 $strippedStoredName = preg_replace('/^\d+_/', '', $storedFileName);
                 if (strcasecmp($storedFileName, $originalName) === 0 || strcasecmp($strippedStoredName, $originalName) === 0) {
                     throw ValidationException::withMessages([
@@ -822,9 +782,8 @@ class ModulController extends Controller
                     ]);
                 }
 
-                // Periksa isi berkas fisik (MD5 hash) jika berkas ada di public storage
-                if (Storage::disk('public')->exists($other->file_materi)) {
-                    $otherFullPath = Storage::disk('public')->path($other->file_materi);
+                if (Storage::disk('public')->exists($other->berkas_materi)) {
+                    $otherFullPath = Storage::disk('public')->path($other->berkas_materi);
                     if (file_exists($otherFullPath) && md5_file($otherFullPath) === $uploadedHash) {
                         throw ValidationException::withMessages([
                             'file_upload' => "Berkas materi yang Anda unggah identik dengan berkas materi pada modul '{$other->judul_modul}'. Setiap modul harus menggunakan media materi yang unik.",
@@ -835,12 +794,11 @@ class ModulController extends Controller
         }
     }
 
-    /**
-     * Helper ekstraksi YouTube ID dari string URL atau embed code
-     */
     protected function extractYoutubeId(?string $url): ?string
     {
-        if (!$url) return null;
+        if (!$url) {
+            return null;
+        }
         $raw = trim($url);
         if (preg_match('/src=["\']([^"\']+)["\']/', $raw, $srcMatch)) {
             $raw = $srcMatch[1];
@@ -854,7 +812,6 @@ class ModulController extends Controller
         return null;
     }
 
-    // Menghapus data modul dan file fisik terkait dari storage
     public function destroy($id)
     {
         $modul = Modul::findOrFail($id);
@@ -863,12 +820,10 @@ class ModulController extends Controller
             Gate::authorize('delete', $modul);
         }
 
-        // Hapus file materi dari storage jika ada & bukan link eksternal
-        if ($modul->file_materi && $modul->tipe_file !== 'link' && Storage::disk('public')->exists($modul->file_materi)) {
-            Storage::disk('public')->delete($modul->file_materi);
+        if ($modul->berkas_materi && $modul->tipe_berkas !== 'tautan' && Storage::disk('public')->exists($modul->berkas_materi)) {
+            Storage::disk('public')->delete($modul->berkas_materi);
         }
 
-        // Hapus foto cover dari storage jika ada
         if ($modul->foto_modul && Storage::disk('public')->exists($modul->foto_modul)) {
             Storage::disk('public')->delete($modul->foto_modul);
         }
@@ -878,77 +833,62 @@ class ModulController extends Controller
 
         return redirect()->route('admin.modul')->with('success', 'Modul berhasil dihapus.');
     }
-    // API: mengambil semua modul
+
     public function apiIndex(Request $request)
     {
         $user = $request->user();
-        $supportsPembuat = Schema::hasColumn('modul', 'id_pembuat')
-            && Schema::hasTable('user');
-        $relations = ['tipeModul', 'jenjang', 'quiz'];
-        if (Schema::hasTable('tingkat_kelas')) {
-            $relations[] = 'tingkatKelas';
-        }
-        if (Schema::hasTable('mapel')) {
-            $relations[] = 'mapel';
-        }
-        if ($supportsPembuat) {
-            $relations[] = 'pembuat';
-        }
+        $relations = ['tipeModul', 'jenjang', 'quiz', 'tingkatKelas', 'mapel', 'pembuat'];
         $query = Modul::with($relations);
 
         if (Schema::hasTable('progres_modul_siswa')) {
             $query->withCount([
                 'progresSiswa as jumlah_siswa' => function ($q) {
-                    $q->select(DB::raw('count(distinct id_user)'));
+                    $q->select(DB::raw('count(distinct id_siswa)'));
                 },
                 'progresSiswa as jumlah_siswa_buka' => function ($q) {
-                    $q->select(DB::raw('count(distinct id_user)'));
+                    $q->select(DB::raw('count(distinct id_siswa)'));
                 },
                 'progresSiswa as jumlah_siswa_selesai' => function ($q) {
-                    $q->where('is_tuntas', true);
+                    $q->where('status_tuntas', true);
                 },
             ]);
         }
 
-        // Guru hanya mengelola modul miliknya sendiri
-        if ($supportsPembuat && $user && $user->isGuru()) {
-            $query->where('id_pembuat', $user->id_user);
+        if ($user && $user->isGuru()) {
+            $query->where('id_pembuat', $user->id_pengguna);
         }
 
-        // Siswa otomatis hanya dapat melihat modul published
         if ($user && $user->isSiswa()) {
             $query->published();
         }
 
-        // Filter jenjang: utamakan request jika ada, jika siswa default ke jenjangnya sendiri
         if ($request->filled('jenjang') && $request->jenjang !== 'all' && $request->jenjang !== '0') {
-            $query->where('id_jenjang', $request->jenjang);
+            $query->where('kode_jenjang', $request->jenjang);
         }
 
         if ($user && $user->isSiswa()) {
             $query->where(function ($sub) use ($user) {
-                if ($user->id_jenjang) {
-                    $sub->whereNull('id_jenjang')->orWhere('id_jenjang', $user->id_jenjang);
+                if ($user->kode_jenjang) {
+                    $sub->whereNull('kode_jenjang')->orWhere('kode_jenjang', $user->kode_jenjang);
                 } else {
-                    $sub->whereNull('id_jenjang');
+                    $sub->whereNull('kode_jenjang');
                 }
             });
         }
 
-        // Filter tingkat kelas: utamakan request jika ada, jika siswa default ke kelasnya atau konten umum sejenjang
         if ($request->filled('tingkat_kelas') && $request->tingkat_kelas !== 'all' && $request->tingkat_kelas !== '0') {
-            $query->where('id_tingkat_kelas', $request->tingkat_kelas);
+            $query->where('kode_tingkat_kelas', $request->tingkat_kelas);
         }
 
         if ($user && $user->isSiswa()) {
             $query->where(function ($sub) use ($user) {
-                $sub->whereNull('id_tingkat_kelas')
-                    ->when($user->id_tingkat_kelas, fn ($grade) => $grade->orWhere('id_tingkat_kelas', $user->id_tingkat_kelas));
+                $sub->whereNull('kode_tingkat_kelas')
+                    ->when($user->kode_tingkat_kelas, fn ($grade) => $grade->orWhere('kode_tingkat_kelas', $user->kode_tingkat_kelas));
             });
         }
 
-        if (Schema::hasColumn('modul', 'id_mapel') && $request->filled('mapel')) {
-            $query->where('id_mapel', $request->mapel);
+        if ($request->filled('mapel')) {
+            $query->where('kode_mapel', $request->mapel);
         }
 
         if ($request->filled('status')) {
@@ -963,15 +903,13 @@ class ModulController extends Controller
             $search = $request->search;
             $query->where(function ($q) use ($search) {
                 $q->where('judul_modul', 'like', "%{$search}%")
-                  ->orWhere('file_materi', 'like', "%{$search}%");
+                    ->orWhere('berkas_materi', 'like', "%{$search}%");
             });
         }
 
         /** @var Collection<int, Modul> $modulCollection */
         $modulCollection = $query->latest()->get();
-        $moduls = $modulCollection->map(function (Modul $modul) use ($user) {
-            return $this->formatModuleResource($modul, $user);
-        });
+        $moduls = $modulCollection->map(fn (Modul $modul) => $this->formatModuleResource($modul, $user));
 
         return response()->json([
             'success' => true,
@@ -980,17 +918,9 @@ class ModulController extends Controller
         ], 200);
     }
 
-    // API: menampilkan detail modul
     public function apiShow(Request $request, $id)
     {
-        $relations = ['tipeModul', 'jenjang', 'quiz', 'catatan', 'soalModul.pilihan'];
-        if (Schema::hasTable('mapel')) {
-            $relations[] = 'mapel';
-        }
-        if (Schema::hasColumn('modul', 'id_pembuat')
-            && Schema::hasTable('user')) {
-            $relations[] = 'pembuat';
-        }
+        $relations = ['tipeModul', 'jenjang', 'quiz', 'catatan', 'soalModul.pilihanSoal', 'mapel', 'pembuat'];
         $modul = Modul::with($relations)->find($id);
 
         if (!$modul) {
@@ -1014,16 +944,15 @@ class ModulController extends Controller
             ], 403);
         }
 
-        // Catat otomatis bahwa siswa telah membuka modul ini (sinkron dengan web SiswaController@materiVideo)
         if ($user && $user->isSiswa() && Schema::hasTable('progres_modul_siswa')) {
             ProgresModulSiswa::firstOrCreate(
-                ['id_user' => $user->id_user, 'id_modul' => $modul->id_modul],
+                ['id_siswa' => $user->id_pengguna, 'kode_modul' => $modul->kode_modul],
                 [
                     'materi_selesai' => false,
-                    'quiz_selesai' => false,
-                    'quiz_lulus' => false,
-                    'nilai_quiz' => 0,
-                    'is_tuntas' => false,
+                    'kuis_selesai' => false,
+                    'kuis_lulus' => false,
+                    'nilai_kuis' => 0,
+                    'status_tuntas' => false,
                     'poin_didapat' => 0,
                 ]
             );
@@ -1039,54 +968,47 @@ class ModulController extends Controller
     private function formatModuleResource(Modul $modul, $user = null): array
     {
         $progres = ($user && $user->isSiswa())
-            ? ProgresModulSiswa::where('id_user', $user->id_user)->where('id_modul', $modul->id_modul)->first()
+            ? ProgresModulSiswa::where('id_siswa', $user->id_pengguna)->where('kode_modul', $modul->kode_modul)->first()
             : null;
 
         $jumlahSiswaBuka = isset($modul->jumlah_siswa_buka)
             ? (int) $modul->jumlah_siswa_buka
             : (Schema::hasTable('progres_modul_siswa')
-                ? ProgresModulSiswa::where('id_modul', $modul->id_modul)->distinct('id_user')->count('id_user')
+                ? ProgresModulSiswa::where('kode_modul', $modul->kode_modul)->distinct('id_siswa')->count('id_siswa')
                 : 0);
 
         $jumlahSiswaSelesai = isset($modul->jumlah_siswa_selesai)
             ? (int) $modul->jumlah_siswa_selesai
             : (Schema::hasTable('progres_modul_siswa')
-                ? ProgresModulSiswa::where('id_modul', $modul->id_modul)->where('is_tuntas', true)->count()
+                ? ProgresModulSiswa::where('kode_modul', $modul->kode_modul)->where('status_tuntas', true)->count()
                 : 0);
 
-        $totalSiswa = Schema::hasTable('user')
-            ? User::where('id_tipeuser', 3)
-                ->when($modul->id_jenjang, fn($q) => $q->where('id_jenjang', $modul->id_jenjang))
-                ->when($modul->id_tingkat_kelas, fn($q) => $q->where('id_tingkat_kelas', $modul->id_tingkat_kelas))
-                ->count()
-            : 0;
+        $totalSiswa = User::where('kode_tipe_pengguna', MasterReferensi::PERAN_SISWA)
+            ->when($modul->kode_jenjang, fn ($q) => $q->where('kode_jenjang', $modul->kode_jenjang))
+            ->when($modul->kode_tingkat_kelas, fn ($q) => $q->where('kode_tingkat_kelas', $modul->kode_tingkat_kelas))
+            ->count();
 
         $fileUrl = null;
-        if ($modul->file_materi) {
-            if (filter_var($modul->file_materi, FILTER_VALIDATE_URL)) {
-                $fileUrl = $modul->file_materi;
-            } else {
-                $fileUrl = asset('storage/' . ltrim($modul->file_materi, '/'));
-            }
+        if ($modul->berkas_materi) {
+            $fileUrl = filter_var($modul->berkas_materi, FILTER_VALIDATE_URL)
+                ? $modul->berkas_materi
+                : asset('storage/' . ltrim($modul->berkas_materi, '/'));
         }
 
-        $fotoUrl = null;
-        if ($modul->foto_modul) {
-            $fotoUrl = asset('storage/' . ltrim($modul->foto_modul, '/'));
-        }
+        $fotoUrl = $modul->foto_modul ? asset('storage/' . ltrim($modul->foto_modul, '/')) : null;
 
         $soalModulData = [];
         if ($modul->relationLoaded('soalModul')) {
-            $soalModulData = $modul->soalModul->map(function ($s) {
+            $soalModulData = $modul->soalModul->map(function (Soal $s) {
                 return [
-                    'id_soal' => (int) $s->id_soal,
-                    'pertanyaan' => $s->pertanyaan,
-                    'poin' => (int) ($s->poin ?: 10),
-                    'urutan' => (int) ($s->urutan ?: 0),
-                    'pilihan' => $s->pilihan->map(function ($p) {
+                    'kode_soal' => $s->kode_soal,
+                    'teks_pertanyaan' => $s->teks_pertanyaan,
+                    'poin_soal' => (int) ($s->poin_soal ?: 10),
+                    'urutan_soal' => (int) ($s->urutan_soal ?: 0),
+                    'pilihan' => $s->pilihanSoal->map(function ($p) {
                         return [
                             'id_pilihan' => (int) $p->id_pilihan,
-                            'label' => $p->label,
+                            'label_pilihan' => $p->label_pilihan,
                             'teks_pilihan' => $p->teks_pilihan,
                         ];
                     })->values()->all(),
@@ -1098,42 +1020,42 @@ class ModulController extends Controller
         if ($modul->relationLoaded('catatan')) {
             $catatanData = $modul->catatan->map(function ($c) {
                 return [
-                    'id_catatan' => (int) $c->id_catatan,
-                    'judul' => $c->judul,
-                    'isi' => $c->isi,
-                    'urutan' => (int) ($c->urutan ?: 0),
+                    'kode_catatan' => $c->kode_catatan,
+                    'judul_catatan' => $c->judul_catatan,
+                    'isi_catatan' => $c->isi_catatan,
+                    'urutan_catatan' => (int) ($c->urutan_catatan ?: 0),
                 ];
             })->values()->all();
         }
 
         return [
-            'id_modul' => (int) $modul->id_modul,
+            'kode_modul' => $modul->kode_modul,
             'judul_modul' => $modul->judul_modul,
-            'file_materi' => $modul->file_materi,
+            'berkas_materi' => $modul->berkas_materi,
             'file_url' => $fileUrl,
-            'tipe_file' => $modul->tipe_file,
-            'id_tipemodul' => $modul->id_tipemodul ? (int) $modul->id_tipemodul : null,
-            'nama_tipe' => $modul->tipeModul->nama_tipe ?? ($modul->id_tipemodul == 2 ? 'PDF' : 'Video'),
-            'id_jenjang' => $modul->id_jenjang ? (int) $modul->id_jenjang : null,
-            'nama_jenjang' => $modul->jenjang->nama_tipe ?? $modul->jenjang->nama_jenjang ?? null,
-            'id_tingkat_kelas' => $modul->id_tingkat_kelas ? (int) $modul->id_tingkat_kelas : null,
-            'nama_tingkat_kelas' => ($modul->relationLoaded('tingkatKelas') && $modul->tingkatKelas) ? $modul->tingkatKelas->nama : null,
-            'id_mapel' => $modul->id_mapel ? (int) $modul->id_mapel : null,
+            'tipe_berkas' => $modul->tipe_berkas,
+            'kode_tipe_modul' => $modul->kode_tipe_modul,
+            'nama_tipe' => $modul->tipeModul->nama_referensi ?? ($modul->kode_tipe_modul === MasterReferensi::MODUL_PDF ? 'PDF' : 'Video'),
+            'kode_jenjang' => $modul->kode_jenjang,
+            'nama_jenjang' => $modul->jenjang->nama_referensi ?? null,
+            'kode_tingkat_kelas' => $modul->kode_tingkat_kelas,
+            'nama_tingkat_kelas' => ($modul->relationLoaded('tingkatKelas') && $modul->tingkatKelas) ? $modul->tingkatKelas->nama_tingkat_kelas : null,
+            'kode_mapel' => $modul->kode_mapel,
             'nama_mapel' => $modul->mapel->nama_mapel ?? null,
-            'id_pembuat' => !empty($modul->id_pembuat) ? (int) $modul->id_pembuat : null,
-            'nama_pembuat' => $modul->relationLoaded('pembuat') ? ($modul->pembuat?->nama ?? null) : null,
-            'id_quiz' => $modul->id_quiz ? (int) $modul->id_quiz : null,
+            'id_pembuat' => $modul->id_pembuat,
+            'nama_pembuat' => $modul->relationLoaded('pembuat') ? ($modul->pembuat?->nama_pengguna ?? null) : null,
+            'kode_kuis' => $modul->kode_kuis,
             'quiz' => $modul->quiz ? [
-                'id_quiz' => (int) $modul->quiz->id_quiz,
-                'judul' => $modul->quiz->judul,
+                'kode_kuis' => $modul->quiz->kode_kuis,
+                'judul_kuis' => $modul->quiz->judul_kuis,
                 'durasi_total_menit' => $modul->quiz->durasi_total_menit,
             ] : null,
-            'progressModul' => $modul->progressModul ?? 'Published',
+            'status_modul' => $modul->status_modul ?? 'Tersedia',
             'is_draft' => $modul->isDraft(),
             'foto_modul' => $modul->foto_modul,
             'foto_url' => $fotoUrl,
             'poin_modul' => (int) ($modul->poin_modul ?: 50),
-            'kkm_quiz' => (int) ($modul->kkm_quiz ?: 70),
+            'kkm_kuis' => (int) ($modul->kkm_kuis ?: 70),
             'is_video' => (bool) $modul->is_video,
             'is_pdf' => (bool) $modul->is_pdf,
             'youtube_id' => $modul->youtube_id,
@@ -1150,43 +1072,44 @@ class ModulController extends Controller
             ],
             'progres' => $progres ? [
                 'materi_selesai' => (bool) $progres->materi_selesai,
-                'quiz_selesai' => (bool) $progres->quiz_selesai,
-                'quiz_lulus' => (bool) $progres->quiz_lulus,
-                'nilai_quiz' => (int) $progres->nilai_quiz,
-                'is_tuntas' => (bool) $progres->is_tuntas,
+                'kuis_selesai' => (bool) $progres->kuis_selesai,
+                'kuis_lulus' => (bool) $progres->kuis_lulus,
+                'nilai_kuis' => (int) $progres->nilai_kuis,
+                'status_tuntas' => (bool) $progres->status_tuntas,
                 'poin_didapat' => (int) $progres->poin_didapat,
             ] : null,
         ];
     }
 
-    // API: menyimpan data modul baru
     public function apiStore(Request $request)
     {
         if (auth()->check()) {
             Gate::authorize('create', Modul::class);
         }
 
+        $this->normalizeModuleInputs($request);
+
         $request->validate([
-            'judul_modul' => ['required', 'string', 'max:255', 'regex:/^[\pL\pN .-]+$/u'],
-            'id_tipemodul' => 'required|integer',
-            'id_jenjang' => 'required|integer',
-            'id_tingkat_kelas' => [
+            'judul_modul' => ['required', 'string', 'max:150', 'regex:/^[\pL\pN .-]+$/u'],
+            'kode_tipe_modul' => ['required', 'string', Rule::exists('master_referensi', 'kode_referensi')->where('grup_referensi', MasterReferensi::GRUP_TIPE_MODUL)],
+            'kode_jenjang' => ['required', 'string', Rule::exists('master_referensi', 'kode_referensi')->where('grup_referensi', MasterReferensi::GRUP_JENJANG)],
+            'kode_tingkat_kelas' => [
                 'required',
-                'integer',
-                Rule::exists('tingkat_kelas', 'id_tingkat')->where('id_jenjang', $request->input('id_jenjang')),
+                'string',
+                Rule::exists('tingkat_kelas', 'kode_tingkat_kelas')->where('kode_jenjang', $request->input('kode_jenjang')),
             ],
-            'id_quiz' => 'nullable|integer|exists:quiz,id_quiz',
-            'id_mapel' => 'nullable|integer',
+            'kode_kuis' => 'nullable|string|exists:kuis,kode_kuis',
+            'kode_mapel' => 'nullable|string|exists:mapel,kode_mapel',
             'file_upload' => 'nullable|file|mimes:pdf|max:2048',
             'file_link' => 'nullable|url',
             'foto_modul' => 'nullable|image|mimes:jpeg,png,jpg,webp|max:2048',
         ], [
             'file_upload.max' => 'Ukuran berkas materi maksimal 2MB.',
         ]);
-        $this->validateModuleMedia($request, (int) $request->input('id_tipemodul'));
+        $this->validateModuleMedia($request, $request->input('kode_tipe_modul'));
 
-        if ($request->filled('id_quiz')) {
-            $quiz = Quiz::find($request->id_quiz);
+        if ($request->filled('kode_kuis')) {
+            $quiz = Quiz::find($request->input('kode_kuis'));
             if ($quiz && $quiz->isDungeon()) {
                 return response()->json([
                     'status' => 'error',
@@ -1195,52 +1118,38 @@ class ModulController extends Controller
             }
         }
         $this->validateLinkedQuizScope(
-            $request->filled('id_quiz') ? (int) $request->input('id_quiz') : null,
-            (int) $request->input('id_jenjang'),
-            (int) $request->input('id_tingkat_kelas')
+            $request->input('kode_kuis'),
+            $request->input('kode_jenjang'),
+            $request->input('kode_tingkat_kelas')
         );
 
         $pathFile = null;
-        $tipeFile = null;
+        $tipeBerkas = null;
 
         if ($request->hasFile('file_upload')) {
             $file = $request->file('file_upload');
             $pathFile = $file->store('modul/files', 'public');
-            $tipeFile = $file->getClientOriginalExtension();
+            $tipeBerkas = 'pdf';
         } elseif ($request->filled('file_link')) {
             $pathFile = $request->file_link;
-            $tipeFile = 'link';
+            $tipeBerkas = 'tautan';
         }
 
-        $pathFoto = null;
-        if ($request->hasFile('foto_modul')) {
-            $foto = $request->file('foto_modul');
-            $pathFoto = $foto->store('modul/covers', 'public');
-        }
+        $pathFoto = $request->hasFile('foto_modul') ? $request->file('foto_modul')->store('modul/covers', 'public') : null;
 
-        $modulData = [
-            'judul_modul' => $request->judul_modul,
-            'file_materi' => $pathFile,
-            'tipe_file' => $tipeFile,
-            'id_tipemodul' => $request->id_tipemodul,
-            'id_jenjang' => $request->id_jenjang,
-            'id_quiz' => $request->id_quiz ?: null,
-            'progressModul' => 'Tersedia',
+        $modul = Modul::create([
+            'judul_modul' => $request->input('judul_modul'),
+            'berkas_materi' => $pathFile,
+            'tipe_berkas' => $tipeBerkas,
+            'kode_tipe_modul' => $request->input('kode_tipe_modul'),
+            'kode_jenjang' => $request->input('kode_jenjang'),
+            'kode_tingkat_kelas' => $request->input('kode_tingkat_kelas'),
+            'kode_mapel' => $request->input('kode_mapel'),
+            'kode_kuis' => $request->input('kode_kuis'),
+            'status_modul' => 'Tersedia',
             'foto_modul' => $pathFoto,
-        ];
-        if (Schema::hasColumn('modul', 'id_mapel')) {
-            $modulData['id_mapel'] = $request->id_mapel ?: null;
-        }
-        if (Schema::hasColumn('modul', 'id_tingkat_kelas')) {
-            $modulData['id_tingkat_kelas'] = $request->id_tingkat_kelas ?: null;
-        }
-        if (Schema::hasColumn('modul', 'id_pembuat')) {
-            $pembuatId = $this->resolvePembuatIdForStore($request);
-            if ($pembuatId !== null) {
-                $modulData['id_pembuat'] = $pembuatId;
-            }
-        }
-        $modul = Modul::create($modulData);
+            'id_pembuat' => $this->resolvePembuatIdForStore($request),
+        ]);
 
         return response()->json([
             'success' => true,
@@ -1249,7 +1158,6 @@ class ModulController extends Controller
         ], 201);
     }
 
-    // API: update data modul
     public function apiUpdate(Request $request, $id)
     {
         /** @var Modul|null $module */
@@ -1266,27 +1174,29 @@ class ModulController extends Controller
             Gate::authorize('update', $module);
         }
 
+        $this->normalizeModuleInputs($request);
+
         $request->validate([
-            'judul_modul' => ['required', 'string', 'max:255', 'regex:/^[\pL\pN .-]+$/u'],
-            'id_tipemodul' => 'required|integer',
-            'id_jenjang' => 'required|integer',
-            'id_tingkat_kelas' => [
+            'judul_modul' => ['required', 'string', 'max:150', 'regex:/^[\pL\pN .-]+$/u'],
+            'kode_tipe_modul' => ['required', 'string', Rule::exists('master_referensi', 'kode_referensi')->where('grup_referensi', MasterReferensi::GRUP_TIPE_MODUL)],
+            'kode_jenjang' => ['required', 'string', Rule::exists('master_referensi', 'kode_referensi')->where('grup_referensi', MasterReferensi::GRUP_JENJANG)],
+            'kode_tingkat_kelas' => [
                 'required',
-                'integer',
-                Rule::exists('tingkat_kelas', 'id_tingkat')->where('id_jenjang', $request->input('id_jenjang')),
+                'string',
+                Rule::exists('tingkat_kelas', 'kode_tingkat_kelas')->where('kode_jenjang', $request->input('kode_jenjang')),
             ],
-            'id_quiz' => 'nullable|integer|exists:quiz,id_quiz',
-            'id_mapel' => 'nullable|integer',
+            'kode_kuis' => 'nullable|string|exists:kuis,kode_kuis',
+            'kode_mapel' => 'nullable|string|exists:mapel,kode_mapel',
             'file_upload' => 'nullable|file|mimes:pdf|max:2048',
             'file_link' => 'nullable|url',
             'foto_modul' => 'nullable|image|mimes:jpeg,png,jpg,webp|max:2048',
         ], [
             'file_upload.max' => 'Ukuran berkas materi maksimal 2MB.',
         ]);
-        $this->validateModuleMedia($request, (int) $request->input('id_tipemodul'), $module);
+        $this->validateModuleMedia($request, $request->input('kode_tipe_modul'), $module);
 
-        if ($request->filled('id_quiz')) {
-            $quiz = Quiz::find($request->id_quiz);
+        if ($request->filled('kode_kuis')) {
+            $quiz = Quiz::find($request->input('kode_kuis'));
             if ($quiz && $quiz->isDungeon()) {
                 return response()->json([
                     'status' => 'error',
@@ -1295,28 +1205,28 @@ class ModulController extends Controller
             }
         }
         $this->validateLinkedQuizScope(
-            $request->filled('id_quiz') ? (int) $request->input('id_quiz') : null,
-            (int) $request->input('id_jenjang'),
-            (int) $request->input('id_tingkat_kelas')
+            $request->input('kode_kuis'),
+            $request->input('kode_jenjang'),
+            $request->input('kode_tingkat_kelas')
         );
 
-        $pathFile = $module->file_materi;
-        $tipeFile = $module->tipe_file;
+        $pathFile = $module->berkas_materi;
+        $tipeBerkas = $module->tipe_berkas;
 
         if ($request->hasFile('file_upload')) {
-            if ($module->file_materi && $module->tipe_file !== 'link' && Storage::disk('public')->exists($module->file_materi)) {
-                Storage::disk('public')->delete($module->file_materi);
+            if ($module->berkas_materi && $module->tipe_berkas !== 'tautan' && Storage::disk('public')->exists($module->berkas_materi)) {
+                Storage::disk('public')->delete($module->berkas_materi);
             }
 
             $file = $request->file('file_upload');
             $pathFile = $file->store('modul/files', 'public');
-            $tipeFile = $file->getClientOriginalExtension();
+            $tipeBerkas = 'pdf';
         } elseif ($request->filled('file_link')) {
-            if ($module->file_materi && $module->tipe_file !== 'link' && Storage::disk('public')->exists($module->file_materi)) {
-                Storage::disk('public')->delete($module->file_materi);
+            if ($module->berkas_materi && $module->tipe_berkas !== 'tautan' && Storage::disk('public')->exists($module->berkas_materi)) {
+                Storage::disk('public')->delete($module->berkas_materi);
             }
             $pathFile = $request->file_link;
-            $tipeFile = 'link';
+            $tipeBerkas = 'tautan';
         }
 
         $pathFoto = $module->foto_modul;
@@ -1324,26 +1234,20 @@ class ModulController extends Controller
             if ($module->foto_modul && Storage::disk('public')->exists($module->foto_modul)) {
                 Storage::disk('public')->delete($module->foto_modul);
             }
-            $foto = $request->file('foto_modul');
-            $pathFoto = $foto->store('modul/covers', 'public');
+            $pathFoto = $request->file('foto_modul')->store('modul/covers', 'public');
         }
 
-        $updateData = [
-            'judul_modul' => $request->judul_modul,
-            'file_materi' => $pathFile,
-            'tipe_file' => $tipeFile,
-            'id_tipemodul' => $request->id_tipemodul,
-            'id_jenjang' => $request->id_jenjang,
-            'id_quiz' => $request->id_quiz ?: null,
+        $module->update([
+            'judul_modul' => $request->input('judul_modul'),
+            'berkas_materi' => $pathFile,
+            'tipe_berkas' => $tipeBerkas,
+            'kode_tipe_modul' => $request->input('kode_tipe_modul'),
+            'kode_jenjang' => $request->input('kode_jenjang'),
+            'kode_tingkat_kelas' => $request->input('kode_tingkat_kelas'),
+            'kode_mapel' => $request->input('kode_mapel'),
+            'kode_kuis' => $request->input('kode_kuis'),
             'foto_modul' => $pathFoto,
-        ];
-        if (Schema::hasColumn('modul', 'id_mapel')) {
-            $updateData['id_mapel'] = $request->id_mapel ?: null;
-        }
-        if (Schema::hasColumn('modul', 'id_tingkat_kelas')) {
-            $updateData['id_tingkat_kelas'] = $request->id_tingkat_kelas ?: null;
-        }
-        $module->update($updateData);
+        ]);
 
         return response()->json([
             'success' => true,
@@ -1352,7 +1256,6 @@ class ModulController extends Controller
         ], 200);
     }
 
-    // API: hapus modul
     public function apiDestroy($id)
     {
         /** @var Modul|null $modul */
@@ -1369,8 +1272,8 @@ class ModulController extends Controller
             Gate::authorize('delete', $modul);
         }
 
-        if ($modul->file_materi && $modul->tipe_file !== 'link' && Storage::disk('public')->exists($modul->file_materi)) {
-            Storage::disk('public')->delete($modul->file_materi);
+        if ($modul->berkas_materi && $modul->tipe_berkas !== 'tautan' && Storage::disk('public')->exists($modul->berkas_materi)) {
+            Storage::disk('public')->delete($modul->berkas_materi);
         }
 
         if ($modul->foto_modul && Storage::disk('public')->exists($modul->foto_modul)) {

@@ -2,44 +2,53 @@
 
 namespace Database\Seeders;
 
+use App\Models\MasterReferensi;
 use App\Models\TingkatKelas;
 use Illuminate\Database\Seeder;
+use RuntimeException;
 
 class TingkatKelasSeeder extends Seeder
 {
     public function run(): void
     {
-        $data = [
-            // SD (id_jenjang: 1)
-            ['id_jenjang' => 1, 'nama' => 'Kelas 1', 'urutan' => 1, 'aktif' => true],
-            ['id_jenjang' => 1, 'nama' => 'Kelas 2', 'urutan' => 2, 'aktif' => true],
-            ['id_jenjang' => 1, 'nama' => 'Kelas 3', 'urutan' => 3, 'aktif' => true],
-            ['id_jenjang' => 1, 'nama' => 'Kelas 4', 'urutan' => 4, 'aktif' => true],
-            ['id_jenjang' => 1, 'nama' => 'Kelas 5', 'urutan' => 5, 'aktif' => true],
-            ['id_jenjang' => 1, 'nama' => 'Kelas 6', 'urutan' => 6, 'aktif' => true],
-
-            // SMP (id_jenjang: 2)
-            ['id_jenjang' => 2, 'nama' => 'Kelas 7', 'urutan' => 7, 'aktif' => true],
-            ['id_jenjang' => 2, 'nama' => 'Kelas 8', 'urutan' => 8, 'aktif' => true],
-            ['id_jenjang' => 2, 'nama' => 'Kelas 9', 'urutan' => 9, 'aktif' => true],
-
-            // SMA (id_jenjang: 3)
-            ['id_jenjang' => 3, 'nama' => 'Kelas 10', 'urutan' => 10, 'aktif' => true],
-            ['id_jenjang' => 3, 'nama' => 'Kelas 11', 'urutan' => 11, 'aktif' => true],
-            ['id_jenjang' => 3, 'nama' => 'Kelas 12', 'urutan' => 12, 'aktif' => true],
+        $rentangJenjang = [
+            'SD' => range(1, 6),
+            'SMP' => range(7, 9),
+            'SMA' => range(10, 12),
         ];
 
-        foreach ($data as $item) {
-            TingkatKelas::firstOrCreate(
-                [
-                    'id_jenjang' => $item['id_jenjang'],
-                    'nama' => $item['nama'],
-                ],
-                [
-                    'urutan' => $item['urutan'],
-                    'aktif' => $item['aktif'],
-                ]
-            );
+        foreach ($rentangJenjang as $namaJenjang => $urutanKelas) {
+            $jenjang = MasterReferensi::jenjang()->where('nama_referensi', $namaJenjang)->first();
+            if (!$jenjang) {
+                throw new RuntimeException("Jenjang {$namaJenjang} belum tersedia. Jalankan MasterDataSeeder terlebih dahulu.");
+            }
+
+            foreach ($urutanKelas as $urutan) {
+                $kode = 'KLS-' . str_pad((string) $urutan, 2, '0', STR_PAD_LEFT);
+                $namaKelas = "Kelas {$urutan}";
+
+                $tingkat = TingkatKelas::where('kode_tingkat_kelas', $kode)->first()
+                    ?? TingkatKelas::where('kode_jenjang', $jenjang->kode_referensi)
+                        ->where('nama_tingkat_kelas', $namaKelas)
+                        ->first();
+
+                if ($tingkat) {
+                    $tingkat->update([
+                        'kode_jenjang' => $jenjang->kode_referensi,
+                        'nama_tingkat_kelas' => $namaKelas,
+                        'urutan_tingkat' => $urutan,
+                        'status_aktif' => true,
+                    ]);
+                } else {
+                    TingkatKelas::create([
+                        'kode_tingkat_kelas' => $kode,
+                        'kode_jenjang' => $jenjang->kode_referensi,
+                        'nama_tingkat_kelas' => $namaKelas,
+                        'urutan_tingkat' => $urutan,
+                        'status_aktif' => true,
+                    ]);
+                }
+            }
         }
     }
 }

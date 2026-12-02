@@ -31,11 +31,11 @@
                 ['value' => 'all', 'label' => 'Semua Jenjang', 'active' => $jenjang === 'all'],
             ];
             foreach ($jenjangs as $level) {
-                if (strcasecmp($level->nama_tipe, 'Umum') !== 0) {
+                if (strcasecmp($level->nama_referensi, 'Umum') !== 0) {
                     $jenjangChips[] = [
-                        'value' => (string) $level->id_jenjang,
-                        'label' => $level->nama_tipe,
-                        'active' => $jenjang === (string) $level->id_jenjang,
+                        'value' => (string) $level->kode_referensi,
+                        'label' => $level->nama_referensi,
+                        'active' => $jenjang === (string) $level->kode_referensi,
                     ];
                 }
             }
@@ -110,13 +110,14 @@
 
             @forelse($logs as $log)
                 @php
-                    $userType = (int) ($log->user?->id_tipeuser ?? 0);
-                    $isSiswa = $userType === 3;
-                    $isGuru = $userType === 2;
-                    $nama = $log->user?->nama ?? 'Pengguna tidak tersedia';
-                    $waktuAktivitas = $log->waktu_kegiataan;
-                    $jenisPengguna = $isSiswa ? 'Siswa' : ($isGuru ? 'Guru' : ($userType === 1 ? 'Admin' : ($userType === 4 ? 'Orang Tua' : 'Pengguna')));
-                    $warnaPengguna = $isSiswa ? 'blue' : ($isGuru ? 'violet' : ($userType === 4 ? 'emerald' : 'amber'));
+                    $logUser = $log->user;
+                    $isSiswa = $logUser && $logUser->isSiswa();
+                    $isGuru = $logUser && $logUser->isGuru();
+                    $isOrtu = $logUser && $logUser->isOrangtua();
+                    $nama = $logUser?->nama_pengguna ?? 'Pengguna tidak tersedia';
+                    $waktuAktivitas = $log->waktu_kegiatan;
+                    $jenisPengguna = $isSiswa ? 'Siswa' : ($isGuru ? 'Guru' : ($logUser?->isAdmin() ? 'Admin' : ($isOrtu ? 'Orang Tua' : 'Pengguna')));
+                    $warnaPengguna = $isSiswa ? 'blue' : ($isGuru ? 'violet' : ($isOrtu ? 'emerald' : 'amber'));
                 @endphp
                 <article class="flex gap-3 border-b border-slate-100 px-5 py-4 last:border-b-0 sm:gap-4">
                     <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl {{ $warnaPengguna === 'blue' ? 'bg-blue-50 text-blue-700' : ($warnaPengguna === 'violet' ? 'bg-violet-50 text-violet-700' : ($warnaPengguna === 'emerald' ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700')) }} text-sm font-black">
@@ -129,10 +130,10 @@
                                 {{ $jenisPengguna }}
                             </span>
                             <span class="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-600">
-                                {{ $log->user?->jenjang?->nama_tipe ?? 'Umum' }}
+                                {{ $logUser?->jenjang?->nama_referensi ?? 'Umum' }}
                             </span>
                         </div>
-                        <p class="mt-1 break-words text-sm leading-relaxed text-slate-700">{{ $log->kegiatan }}</p>
+                        <p class="mt-1 break-words text-sm leading-relaxed text-slate-700">{{ $log->deskripsi_kegiatan }}</p>
                         <p class="mt-2 text-[11px] font-semibold text-slate-400">
                             {{ $waktuAktivitas ? $waktuAktivitas->translatedFormat('d M Y, H:i') : '-' }}
                             @if($waktuAktivitas)

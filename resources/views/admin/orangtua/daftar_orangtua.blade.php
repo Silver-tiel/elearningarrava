@@ -41,15 +41,15 @@
                 <div class="p-5">
                     <div class="flex items-start gap-4">
                         @if($fotoOrangtua)
-                            <img src="{{ $fotoOrangtua }}" alt="Foto {{ $orangtua->nama }}" class="h-16 w-16 shrink-0 rounded-2xl object-cover ring-2 ring-blue-100">
+                            <img src="{{ $fotoOrangtua }}" alt="Foto {{ $orangtua->nama_pengguna }}" class="h-16 w-16 shrink-0 rounded-2xl object-cover ring-2 ring-blue-100">
                         @else
                             <div class="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl bg-blue-50 text-2xl font-black text-blue-600 ring-2 ring-blue-100">
-                                {{ strtoupper(substr($orangtua->nama ?: 'O', 0, 1)) }}
+                                {{ strtoupper(substr($orangtua->nama_pengguna ?: 'O', 0, 1)) }}
                             </div>
                         @endif
                         <div class="min-w-0 flex-1">
-                            <h2 class="truncate text-lg font-extrabold text-slate-900">{{ $orangtua->nama }}</h2>
-                            <p class="mt-0.5 truncate text-xs text-slate-500">{{ $orangtua->username ? '@' . $orangtua->username : 'Akun Orang Tua' }}</p>
+                            <h2 class="truncate text-lg font-extrabold text-slate-900">{{ $orangtua->nama_pengguna }}</h2>
+                            <p class="mt-0.5 truncate text-xs text-slate-500">{{ $orangtua->nama_akun ? '@' . $orangtua->nama_akun : 'Akun Orang Tua' }}</p>
                             <span class="mt-2 inline-flex rounded-full border border-blue-100 bg-blue-50 px-2.5 py-1 text-[11px] font-bold text-blue-700">
                                 {{ $siswaTerhubung->count() }} siswa terhubung
                             </span>
@@ -74,7 +74,7 @@
                         @if($siswaTerhubung->isNotEmpty())
                             <div class="flex flex-wrap gap-1.5">
                                 @foreach($siswaTerhubung->take(3) as $siswa)
-                                    <span class="max-w-full truncate rounded-lg bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-700">{{ $siswa->nama }}</span>
+                                    <span class="max-w-full truncate rounded-lg bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-700">{{ $siswa->nama_pengguna }}</span>
                                 @endforeach
                                 @if($siswaTerhubung->count() > 3)
                                     <span class="rounded-lg bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-500">+{{ $siswaTerhubung->count() - 3 }} lainnya</span>
@@ -84,7 +84,7 @@
                             <p class="text-xs text-slate-400">Belum terhubung dengan siswa.</p>
                         @endif
                     </div>
-                    <a href="{{ route('admin.orangtua.profil', $orangtua->id_user) }}"
+                    <a href="{{ route('admin.orangtua.profil', $orangtua->id_pengguna) }}"
                         class="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-bold text-white transition hover:bg-blue-700">
                         Lihat Profil
                         <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/></svg>

@@ -2,6 +2,7 @@
 
 namespace App\Exports;
 
+use App\Models\MasterReferensi;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
 
@@ -17,17 +18,16 @@ class SiswaExport
     public function query(): Builder
     {
         $query = User::query()
-            ->where('id_tipeuser', 3)
+            ->where('kode_tipe_pengguna', MasterReferensi::PERAN_SISWA)
             ->with(['jenjang', 'tingkatKelas']);
 
         if (!empty($this->filters['search'])) {
             $search = trim($this->filters['search']);
 
             $query->where(function ($q) use ($search) {
-                $q->where('nama', 'like', "%{$search}%")
+                $q->where('nama_pengguna', 'like', "%{$search}%")
                     ->orWhere('email', 'like', "%{$search}%")
-                    ->orWhere('nisn', 'like', "%{$search}%")
-                    ->orWhere('kelas', 'like', "%{$search}%");
+                    ->orWhere('nisn', 'like', "%{$search}%");
             });
         }
 
@@ -36,17 +36,14 @@ class SiswaExport
 
             if (strcasecmp($kelas, 'Umum') === 0) {
                 $query->where(function ($q) {
-                    $q->whereNull('id_jenjang')
+                    $q->whereNull('kode_jenjang')
                         ->orWhereHas('jenjang', function ($j) {
-                            $j->whereRaw(
-                                'LOWER(nama_tipe) = ?',
-                                ['umum']
-                            );
+                            $j->whereRaw('LOWER(nama_referensi) = ?', ['umum']);
                         });
                 });
             } else {
                 $query->whereHas('jenjang', function ($q) use ($kelas) {
-                    $q->where('nama_tipe', $kelas);
+                    $q->where('nama_referensi', $kelas);
                 });
             }
         }
@@ -63,7 +60,7 @@ class SiswaExport
             });
         }
 
-        return $query->orderBy('nama');
+        return $query->orderBy('nama_pengguna');
     }
 
     public function headings(): array
@@ -85,12 +82,12 @@ class SiswaExport
     {
         return [
             $no,
-            $siswa->id_user,
-            $siswa->nama,
+            $siswa->id_pengguna,
+            $siswa->nama_pengguna,
             (string) ($siswa->nisn ?? '-'),
             $siswa->email,
-            $siswa->jenjang->nama_tipe ?? ($siswa->kelas ?? 'Umum'),
-            $siswa->tingkatKelas->nama ?? ($siswa->tingkatKelas->nama_tingkat_kelas ?? '-'),
+            $siswa->jenjang->nama_referensi ?? 'Umum',
+            $siswa->tingkatKelas->nama_tingkat_kelas ?? '-',
             $siswa->status_akun ?? 'Aktif',
             $siswa->created_at ? $siswa->created_at->format('d/m/Y') : '-',
         ];

@@ -26,7 +26,7 @@
                 @endphp
                 <div class="hover-frame group rounded-xl border border-[#dfe6ef] bg-white transition {{ ($expired && !$quiz->perluToken()) ? 'cursor-not-allowed opacity-60 grayscale' : 'hover:-translate-y-0.5 hover:shadow-md' }}">
                     <div class="relative h-[120px] overflow-hidden rounded-t-xl bg-slate-900">
-                        <img src="{{ $quiz->cover_url }}" alt="{{ $quiz->judul }}" class="h-full w-full object-cover">
+                        <img src="{{ $quiz->cover_url }}" alt="{{ $quiz->judul_kuis }}" class="h-full w-full object-cover">
                         @if($expired && !$quiz->perluToken())
                             <div class="absolute inset-0 z-10 pointer-events-none select-none flex items-center justify-center bg-black/40 backdrop-blur-[0.5px]">
                                 <img src="{{ asset('assets/widget/expiredQuiz.webp') }}"
@@ -37,22 +37,22 @@
                     </div>
                     <div class="p-4">
                         <span class="inline-flex rounded-md {{ $expired ? 'bg-slate-200 text-slate-500' : 'bg-[#edf5ff] text-[#3180f7]' }} px-2 py-1 text-[11px] font-medium">
-                            {{ $expired ? 'Kedaluwarsa' : ($quiz->tipeQuiz->nama_tipe ?? 'Latihan') }}
+                            {{ $expired ? 'Kedaluwarsa' : ($quiz->tipeQuiz->nama_referensi ?? 'Latihan') }}
                         </span>
-                        <h2 class="mt-3 text-[16px] font-bold">{{ $quiz->judul }}</h2>
+                        <h2 class="mt-3 text-[16px] font-bold">{{ $quiz->judul_kuis }}</h2>
                         <span class="mt-2 inline-flex rounded-full border border-indigo-100 bg-indigo-50 px-2.5 py-1 text-[10px] font-bold text-indigo-700">
-                            {{ $quiz->id_tingkat_kelas && $quiz->tingkatKelas
-                                ? ($quiz->jenjang->nama_tipe ?? $quiz->jenjang->nama_jenjang ?? 'Jenjang') . ' • ' . $quiz->tingkatKelas->nama
+                            {{ $quiz->kode_tingkat_kelas && $quiz->tingkatKelas
+                                ? ($quiz->jenjang->nama_referensi ?? 'Jenjang') . ' • ' . $quiz->tingkatKelas->nama_tingkat_kelas
                                 : 'Semua kelas / belum diatur' }}
                         </span>
                         <div class="mt-4 flex items-center justify-between text-[11px] text-[#75839a]">
-                            <span>{{ $quiz->tingkatQuiz->nama_tingkat ?? 'Semua Tingkat' }}</span>
+                            <span>{{ $quiz->tingkatQuiz->nama_referensi ?? 'Semua Tingkat' }}</span>
                             <span>{{ $quiz->soal()->count() }} soal</span>
                         </div>
                         @if($expired)
                             <div class="mt-3 text-[11px] font-semibold text-rose-600">Waktu habis, tidak bisa dikerjakan.</div>
                         @else
-                            <a href="{{ route('siswa.latihan-soal.kerjakan', $quiz->id_quiz) }}" data-quiz-start class="mt-3 inline-flex rounded-lg bg-[#3d82f6] px-3 py-2 text-[11px] font-semibold text-white transition hover:bg-[#3172e2]">Mulai</a>
+                            <a href="{{ route('siswa.latihan-soal.kerjakan', $quiz->kode_kuis) }}" data-quiz-start class="mt-3 inline-flex rounded-lg bg-[#3d82f6] px-3 py-2 text-[11px] font-semibold text-white transition hover:bg-[#3172e2]">Mulai</a>
                         @endif
                     </div>
                 </div>

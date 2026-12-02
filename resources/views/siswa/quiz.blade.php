@@ -179,15 +179,15 @@
 
     $initialTingkatLabel = 'Semua Tingkat';
     if (request()->filled('tingkat')) {
-    $matchedTingkat = ($tingkatQuizList ?? collect())->firstWhere('id_tingkatquiz', request('tingkat'));
+    $matchedTingkat = ($tingkatQuizList ?? collect())->firstWhere('kode_referensi', request('tingkat'));
     if ($matchedTingkat) {
-    $initialTingkatLabel = $matchedTingkat->nama_tingkat;
+    $initialTingkatLabel = $matchedTingkat->nama_referensi;
     }
     }
 
     $initialMapelLabel = 'Semua Mapel';
     if (request()->filled('mapel')) {
-    $matchedMapel = ($mapelList ?? collect())->firstWhere('id_mapel', request('mapel'));
+    $matchedMapel = ($mapelList ?? collect())->firstWhere('kode_mapel', request('mapel'));
     if ($matchedMapel) {
     $initialMapelLabel = $matchedMapel->nama_mapel;
     }
@@ -248,9 +248,9 @@
             ];
             foreach (($tingkatQuizList ?? collect()) as $tItem) {
             $quizTingkatChips[] = [
-            'value' => $tItem->nama_tingkat,
-            'label' => $tItem->nama_tingkat,
-            'active' => strcasecmp($initialTingkatLabel, $tItem->nama_tingkat) === 0,
+            'value' => $tItem->nama_referensi,
+            'label' => $tItem->nama_referensi,
+            'active' => strcasecmp($initialTingkatLabel, $tItem->nama_referensi) === 0,
             ];
             }
             if (count($quizTingkatChips) === 1) {
@@ -305,10 +305,10 @@
         $hasActiveAttempt = (bool) ($quiz->punya_attempt_aktif ?? false);
         $sudahPernahMengerjakan = $quiz->hasil->isNotEmpty();
         $soalCount = $quiz->soal_count ?? $quiz->soal->count();
-        $totalPoin = $quiz->soal->sum('poin');
-        $tingkatNama = $quiz->tingkatQuiz->nama_tingkat ?? 'Umum';
+        $totalPoin = $quiz->soal->sum('poin_soal');
+        $tingkatNama = $quiz->tingkatQuiz->nama_referensi ?? 'Umum';
         $kelasBadge = $quiz->tingkatKelas
-            ? ($quiz->jenjang->nama_tipe ?? $quiz->jenjang->nama_jenjang ?? 'Jenjang') . ' • ' . $quiz->tingkatKelas->nama
+            ? ($quiz->jenjang->nama_referensi ?? 'Jenjang') . ' • ' . $quiz->tingkatKelas->nama_tingkat_kelas
             : 'Semua kelas / belum diatur';
         $tingkatColor = match (strtolower($tingkatNama)) {
         'mudah' => 'bg-emerald-500/90 text-white',
@@ -319,7 +319,7 @@
 
         // Riwayat pengerjaan siswa, termasuk hasil yang belum lulus.
         $hasilSiswaLulus = $quiz->hasil
-        ->where('is_lulus', true)
+        ->where('status_lulus', true)
         ->where('poin_didapat', '>', 0)
         ->sortByDesc('poin_didapat')
         ->first();
@@ -333,15 +333,15 @@
         $soalList = $allowPreviewSoal ? $quiz->soal->map(function ($s, $idx) {
         return [
         'nomor' => $idx + 1,
-        'pertanyaan' => Str::limit(trim(strip_tags($s->pertanyaan)), 120),
-        'jenis' => $s->jenisSoal->nama_jenis ?? 'Pilihan Ganda',
-        'poin' => (int) ($s->poin ?? 10),
+        'pertanyaan' => Str::limit(trim(strip_tags($s->teks_pertanyaan)), 120),
+        'jenis' => $s->jenisSoal->nama_referensi ?? 'Pilihan Ganda',
+        'poin' => (int) ($s->poin_soal ?? 10),
         'durasi' => $s->durasi_detik ? ($s->durasi_detik . ' detik') : null,
         ];
         })->values()->toArray() : [];
 
         $tipeSoalSummary = $quiz->soal->groupBy(function ($s) {
-        return $s->jenisSoal->nama_jenis ?? 'Pilihan Ganda';
+        return $s->jenisSoal->nama_referensi ?? 'Pilihan Ganda';
         })->map(function ($group, $namaJenis) {
         return [
         'nama' => $namaJenis,
@@ -350,10 +350,11 @@
         })->values()->toArray();
 
         $modalData = [
-        'id_quiz' => $quiz->id_quiz,
-        'judul' => $quiz->judul,
-        'deskripsi' => $quiz->deskripsi ?: 'Kuis ini berisi serangkaian soal latihan interaktif untuk menguji pemahaman Anda. Pastikan koneksi stabil sebelum memulai!',
-        'tingkat' => $quiz->tingkatQuiz->nama_tingkat ?? 'Umum',
+        'id_quiz' => $quiz->kode_kuis,
+        'kode_kuis' => $quiz->kode_kuis,
+        'judul' => $quiz->judul_kuis,
+        'deskripsi' => $quiz->deskripsi_kuis ?: 'Kuis ini berisi serangkaian soal latihan interaktif untuk menguji pemahaman Anda. Pastikan koneksi stabil sebelum memulai!',
+        'tingkat' => $quiz->tingkatQuiz->nama_referensi ?? 'Umum',
         'mapel' => $quiz->mapel->nama_mapel ?? null,
         'durasi' => $quiz->durasi_total_menit ? ($quiz->durasi_total_menit . ' Menit') : 'Fleksibel',
         'soal_count' => $soalCount,
@@ -368,9 +369,9 @@
         'sudah_pernah_mengerjakan' => $sudahPernahMengerjakan,
         'perlu_token' => $quiz->perluToken(),
         'foto_url' => $quiz->cover_url,
-        'mulai_url' => route('siswa.quiz.mulai', $quiz->id_quiz),
+        'mulai_url' => route('siswa.quiz.mulai', $quiz->kode_kuis),
         'mode_pengerjaan' => $quiz->mode_pengerjaan,
-        'detail_url' => route('siswa.quiz.detail', $quiz->id_quiz),
+        'detail_url' => route('siswa.quiz.detail', $quiz->kode_kuis),
         'opsi_preview' => $allowPreviewSoal ? 'lengkap' : 'tipe_saja',
         'soal_list' => $soalList,
         'tipe_soal_summary' => $tipeSoalSummary,
@@ -379,22 +380,22 @@
         ];
         @endphp
         <div {{ $loop->first ? 'id="tourQuizCard"' : '' }} class="quiz-card-item group relative flex flex-col justify-between rounded-[28px] border-4 border-ink bg-paper font-sans font-bold text-ink shadow-card overflow-hidden transition-all duration-200 hover:-translate-y-1.5 hover:shadow-[0_14px_0_#0f3a5f] {{ $expired ? 'opacity-75 grayscale' : '' }}"
-            data-judul="{{ strtolower($quiz->judul) }}"
-            data-title="{{ strtolower($quiz->judul) }}"
+            data-judul="{{ strtolower($quiz->judul_kuis) }}"
+            data-title="{{ strtolower($quiz->judul_kuis) }}"
             data-mapel="{{ strtolower($quiz->mapel->nama_mapel ?? '') }}"
-            data-jenjang="{{ strtolower($quiz->jenjang->nama_tipe ?? $quiz->jenjang->nama_jenjang ?? 'umum') }}"
+            data-jenjang="{{ strtolower($quiz->jenjang->nama_referensi ?? 'umum') }}"
             data-kelas="{{ strtolower($kelasBadge) }}"
-            data-tingkat="{{ strtolower($quiz->tingkatQuiz->nama_tingkat ?? '') }}"
+            data-tingkat="{{ strtolower($quiz->tingkatQuiz->nama_referensi ?? '') }}"
             data-mode="{{ strtolower($quiz->mode_pengerjaan ?? 'klasik') }}"
-            data-desc="{{ strtolower(strip_tags($quiz->deskripsi ?? '')) }}"
+            data-desc="{{ strtolower(strip_tags($quiz->deskripsi_kuis ?? '')) }}"
             data-status-taken="{{ $quiz->hasil->isNotEmpty() ? '1' : '0' }}"
-            data-status-passed="{{ $quiz->hasil->where('is_lulus', true)->isNotEmpty() ? '1' : '0' }}"
+            data-status-passed="{{ $quiz->hasil->where('status_lulus', true)->isNotEmpty() ? '1' : '0' }}"
             data-created="{{ $quiz->created_at ? $quiz->created_at->timestamp : 0 }}"
-            data-id="{{ $quiz->id_quiz }}">
+            data-id="{{ $quiz->kode_kuis }}">
 
             {{-- Cover / Thumbnail Banner khas Dungeon --}}
             <div class="relative block h-[210px] sm:h-[225px] overflow-hidden border-b-4 border-ink bg-sky-200">
-                <img src="{{ $quiz->cover_url }}" alt="{{ $quiz->judul }}" loading="lazy"
+                <img src="{{ $quiz->cover_url }}" alt="{{ $quiz->judul_kuis }}" loading="lazy"
                     class="h-full w-full object-cover object-center transition duration-500 ease-out group-hover:scale-105">
                 <span class="pointer-events-none absolute inset-x-0 bottom-0 h-[72%] bg-gradient-to-t from-slate-950/90 via-slate-900/40 to-transparent"></span>
 
@@ -457,8 +458,8 @@
                         </span>
                     </div>
                     <h2 class="font-display text-xl sm:text-2xl font-bold leading-tight text-white line-clamp-2 [text-shadow:0_2px_0_#0f3a5f,0_0_10px_rgba(8,30,50,.55)]"
-                        title="{{ $quiz->judul }}">
-                        {{ $quiz->judul }}
+                        title="{{ $quiz->judul_kuis }}">
+                        {{ $quiz->judul_kuis }}
                     </h2>
                 </div>
             </div>
@@ -485,7 +486,7 @@
                     {{-- Ringkasan Tipe Soal --}}
                     @if($quiz->soal->isNotEmpty())
                     <div class="mt-3 flex flex-wrap items-center gap-1.5">
-                        @foreach($quiz->soal->pluck('jenisSoal.nama_jenis')->filter()->unique() as $namaJenis)
+                        @foreach($quiz->soal->pluck('jenisSoal.nama_referensi')->filter()->unique() as $namaJenis)
                         <span class="inline-flex items-center px-2.5 py-0.5 rounded-lg border-2 border-ink bg-sky-100 text-ink text-[11px] font-extrabold shadow-[0_1.5px_0_#0f3a5f]">
                             {{ $namaJenis }}
                         </span>
@@ -507,7 +508,7 @@
                         @elseif($isExamMode)
                         <b>Mode Ujian (Butuh Token).</b> 1x kesempatan, soal diacak. Siapkan token dari guru!
                         @else
-                        <b>Kuis Siap!</b> {{ Str::limit($quiz->deskripsi ?: 'Uji kemampuanmu dan raih skor terbaik sekarang!', 80) }}
+                        <b>Kuis Siap!</b> {{ Str::limit($quiz->deskripsi_kuis ?: 'Uji kemampuanmu dan raih skor terbaik sekarang!', 80) }}
                         @endif
                     </div>
                 </div>
@@ -525,13 +526,13 @@
                         Belum Dibuka
                     </button>
                     @elseif(!$canAttempt && !$hasActiveAttempt)
-                    <a href="{{ route('siswa.quiz.detail', $quiz->id_quiz) }}"
+                    <a href="{{ route('siswa.quiz.detail', $quiz->kode_kuis) }}"
                         class="w-full flex min-h-[50px] items-center justify-center rounded-2xl border-[3px] border-ink bg-emerald-100 text-emerald-900 font-display text-sm font-bold shadow-[0_3px_0_#0f3a5f] hover:brightness-95 transition">
                         Ujian Sudah Dikerjakan
                     </a>
                     @else
                     <div class="grid grid-cols-3 gap-2.5">
-                        <a href="{{ route('siswa.quiz.detail', $quiz->id_quiz) }}"
+                        <a href="{{ route('siswa.quiz.detail', $quiz->kode_kuis) }}"
                             class="col-span-1 flex min-h-[50px] items-center justify-center gap-1 rounded-2xl border-[3px] border-ink bg-white font-display text-sm font-semibold text-ink shadow-btn transition hover:brightness-105 active:translate-y-1 active:shadow-btn-down"
                             title="Lihat halaman preview kuis">
                             Detail
@@ -1372,10 +1373,10 @@
         }
     });
 
-    // If there is an old id_quiz or token error from validation, re-open modal or alert
+    // If there is an old kode_kuis or token error from validation, re-open modal or alert
     @if(old('token') || (isset($errors) && $errors -> has('token')))
     @php
-    $targetQuizId = old('id_quiz') ?? (isset($errors) ? $errors -> first('id_quiz') : null);
+    $targetQuizId = old('kode_kuis') ?? old('id_quiz') ?? (isset($errors) ? $errors -> first('kode_kuis') : null);
     @endphp
     // Modal will stay ready
     @endif

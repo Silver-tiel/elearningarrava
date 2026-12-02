@@ -217,9 +217,9 @@
             if (isset($jenjangList)) {
                 foreach ($jenjangList as $j) {
                     $jenjangChips[] = [
-                        'value' => (string) $j->id_jenjang,
-                        'label' => $j->nama_tipe ?? $j->nama_jenjang,
-                        'active' => (string) $currentJenjang === (string) $j->id_jenjang,
+                        'value' => (string) $j->kode_referensi,
+                        'label' => $j->nama_referensi,
+                        'active' => (string) $currentJenjang === (string) $j->kode_referensi,
                     ];
                 }
             }
@@ -259,7 +259,7 @@
                             <option value="all" @selected($currentMapel === 'all' || empty($currentMapel))>-- Semua Mata Pelajaran --</option>
                             @if(isset($mapelList))
                                 @foreach($mapelList as $mpl)
-                                    <option value="{{ $mpl->id_mapel }}" @selected((string)$currentMapel === (string)$mpl->id_mapel)>
+                                    <option value="{{ $mpl->kode_mapel }}" @selected((string)$currentMapel === (string)$mpl->kode_mapel)>
                                         {{ $mpl->nama_mapel }}
                                     </option>
                                 @endforeach
@@ -390,15 +390,15 @@
             <div id="soalCardsContainer" class="grid grid-cols-1 lg:grid-cols-2 gap-4">
                 @foreach ($soals as $soal)
                     @php
-                        $isBank = is_null($soal->id_quiz);
-                        $rawJenis = strtolower(trim((string) ($soal->jenisSoal?->nama_jenis ?? '')));
-                        $idJenis = (int) ($soal->id_jenis_soal ?? 0);
+                        $isBank = is_null($soal->kode_kuis);
+                        $rawJenis = strtolower(trim((string) ($soal->jenisSoal?->nama_referensi ?? '')));
+                        $kodeJenis = (string) ($soal->kode_jenis_soal ?? '');
 
-                        if (str_contains($rawJenis, 'benar') || str_contains($rawJenis, 'true_false') || str_contains($rawJenis, 'salah') || $idJenis === 3) {
+                        if (str_contains($rawJenis, 'benar') || str_contains($rawJenis, 'true_false') || str_contains($rawJenis, 'salah') || $kodeJenis === \App\Models\MasterReferensi::SOAL_BS) {
                             $jenisSlug = 'benar_salah';
                             $jenisLabel = 'Benar/Salah';
                             $jenisBadgeClass = 'bg-amber-50 text-amber-700 border-amber-200';
-                        } elseif (str_contains($rawJenis, 'isian') || str_contains($rawJenis, 'essay') || $idJenis === 2) {
+                        } elseif (str_contains($rawJenis, 'isian') || str_contains($rawJenis, 'essay') || $kodeJenis === \App\Models\MasterReferensi::SOAL_ESAI) {
                             $jenisSlug = 'isian';
                             $jenisLabel = 'Isian Singkat';
                             $jenisBadgeClass = 'bg-purple-50 text-purple-700 border-purple-200';
@@ -422,15 +422,15 @@
 
                         $hasImage = !empty($soal->foto_soal);
                         $mapelObj = $soal->mapel ?? $soal->quiz?->mapel;
-                        $mapelId = (string) ($soal->id_mapel ?? $soal->quiz?->id_mapel ?? '');
+                        $mapelId = (string) ($soal->kode_mapel ?? $soal->quiz?->kode_mapel ?? '');
                         $mapelLabel = $mapelObj?->nama_mapel ?? 'Semua Mapel';
 
                         $jenjangObj = $soal->jenjang ?? $soal->quiz?->jenjang;
-                        $jenjangId = (string) ($soal->id_jenjang ?? $soal->quiz?->id_jenjang ?? '');
-                        $jenjangLabel = $jenjangObj?->nama_tipe ?? $jenjangObj?->nama_jenjang ?? 'Umum';
+                        $jenjangId = (string) ($soal->kode_jenjang ?? $soal->quiz?->kode_jenjang ?? '');
+                        $jenjangLabel = $jenjangObj?->nama_referensi ?? 'Umum';
 
-                        $quizLabel = $soal->quiz?->judul ?? $soal->quiz?->judul_quiz ?? 'Bank Soal';
-                        $penulisLabel = $soal->penulis?->nama ?? 'Admin';
+                        $quizLabel = $soal->quiz?->judul_kuis ?? 'Bank Soal';
+                        $penulisLabel = $soal->penulis?->nama_pengguna ?? 'Admin';
                         $isKhususUjian = method_exists($soal, 'isKhususUjian') && $soal->isKhususUjian();
                         $clonedCount = (int) ($soal->cloned_soal_count ?? 0);
                         $kelayakan = method_exists($soal, 'cekKelayakan') ? $soal->cekKelayakan() : ['layak' => true, 'masalah' => []];
@@ -449,9 +449,9 @@
                                     <label class="inline-flex items-center mr-1 cursor-pointer" title="Pilih soal ini">
                                         <input type="checkbox"
                                             class="soal-select-checkbox rounded text-[#007FBE] focus:ring-0 w-4 h-4 cursor-pointer"
-                                            value="{{ $soal->id_soal }}"
+                                            value="{{ $soal->kode_soal }}"
                                             data-is-bank="{{ $isBank ? '1' : '0' }}"
-                                            data-question-title="{{ Str::limit($soal->pertanyaan, 40) }}">
+                                            data-question-title="{{ Str::limit($soal->teks_pertanyaan, 40) }}">
                                     </label>
 
                                     {{-- Badge Sumber: Bank Soal vs Kuis --}}
@@ -539,9 +539,9 @@
                                     <svg class="w-3.5 h-3.5 text-slate-400 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 14l9-5-9-5-9 5 9 5z"/><path stroke-linecap="round" stroke-linejoin="round" d="M12 14l6.16-3.422a12.083 12.083 0 01.665 6.479A11.952 11.952 0 0012 20.055a11.952 11.952 0 00-6.824-2.998 12.078 12.078 0 01.665-6.479L12 14z"/></svg>
                                     <span>{{ $jenjangLabel }}</span>
                                 </span>
-                                @if(!is_null($soal->poin))
+                                @if(!is_null($soal->poin_soal))
                                     <span class="text-slate-300">•</span>
-                                    <span>{{ $soal->poin }} Poin</span>
+                                    <span>{{ $soal->poin_soal }} Poin</span>
                                 @endif
                                 @if(!is_null($soal->durasi_detik))
                                     <span class="text-slate-300">•</span>
@@ -553,7 +553,7 @@
                             <div class="flex items-start gap-3">
                                 <div class="flex-1 min-w-0">
                                     <p class="text-sm font-bold text-slate-800 leading-relaxed break-words">
-                                        {{ $soal->pertanyaan }}
+                                        {{ $soal->teks_pertanyaan }}
                                     </p>
                                 </div>
 
@@ -581,13 +581,13 @@
                                 {{-- Tombol Pratinjau Tampilan Siswa --}}
                                 <button type="button"
                                     class="single-preview-btn inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-200 text-xs font-bold transition cursor-pointer"
-                                    data-id="{{ $soal->id_soal }}"
+                                    data-id="{{ $soal->kode_soal }}"
                                     title="Pratinjau soal seperti tampilan siswa">
                                     <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/><path stroke-linecap="round" stroke-linejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/></svg>
                                 </button>
 
                                 {{-- Tombol Duplikat Cepat --}}
-                                <form action="{{ route('soal.duplicate', $soal->id_soal) }}" method="POST" class="inline">
+                                <form action="{{ route('soal.duplicate', $soal->kode_soal) }}" method="POST" class="inline">
                                     @csrf
                                     <button type="submit"
                                         class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 text-xs font-bold transition cursor-pointer"
@@ -600,7 +600,7 @@
                                 @if(!$isBank)
                                     <form action="{{ route('soal.copy.to.bank') }}" method="POST" class="inline">
                                         @csrf
-                                        <input type="hidden" name="soal_ids[]" value="{{ $soal->id_soal }}">
+                                        <input type="hidden" name="soal_ids[]" value="{{ $soal->kode_soal }}">
                                         <button type="submit"
                                             class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-xs font-bold transition cursor-pointer"
                                             title="Salin soal kuis ini ke Bank Soal">
@@ -613,22 +613,22 @@
                                 {{-- Tombol Masukkan ke Kuis --}}
                                 <button type="button"
                                     class="single-assign-btn inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-sky-50 hover:bg-sky-100 text-[#007FBE] border border-[#B2E7FC] text-xs font-bold transition cursor-pointer"
-                                    data-id="{{ $soal->id_soal }}"
-                                    data-title="{{ Str::limit($soal->pertanyaan, 50) }}"
+                                    data-id="{{ $soal->kode_soal }}"
+                                    data-title="{{ Str::limit($soal->teks_pertanyaan, 50) }}"
                                     title="Salin soal ini ke kuis atau dungeon tujuan">
                                     <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/></svg>
                                     <span>Kuis</span>
                                 </button>
 
                                 @can('update', $soal)
-                                    <a href="{{ route('soal.edit', $soal->id_soal) }}"
+                                    <a href="{{ route('soal.edit', $soal->kode_soal) }}"
                                         class="inline-flex items-center px-2.5 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-700 border border-amber-200 text-xs font-bold transition">
                                         Edit
                                     </a>
                                 @endcan
 
                                 @can('delete', $soal)
-                                    <form action="{{ route('soal.destroy', $soal->id_soal) }}"
+                                    <form action="{{ route('soal.destroy', $soal->kode_soal) }}"
                                         method="POST"
                                         onsubmit="return confirm('Apakah Anda yakin ingin menghapus soal ini?');">
                                         @csrf
@@ -685,8 +685,8 @@
                         @if(isset($quizList))
                             @foreach($quizList as $q)
                                 @php $isDng = $q->isDungeon(); @endphp
-                                <option value="{{ $q->id_quiz }}">
-                                    {{ $q->judul }} {{ $isDng ? '[Dungeon]' : '' }}
+                                <option value="{{ $q->kode_kuis }}">
+                                    {{ $q->judul_kuis }} {{ $isDng ? '[Dungeon]' : '' }}
                                 </option>
                             @endforeach
                         @endif
@@ -785,7 +785,7 @@
                     <select name="id_mapel" class="w-full px-3.5 py-2.5 rounded-xl border-2 border-slate-200 text-xs font-bold text-slate-800">
                         <option value="">-- Tidak Diubah --</option>
                         @foreach($mapelList as $m)
-                            <option value="{{ $m->id_mapel }}">{{ $m->nama_mapel }}</option>
+                            <option value="{{ $m->kode_mapel }}">{{ $m->nama_mapel }}</option>
                         @endforeach
                     </select>
                 </div>
@@ -795,7 +795,7 @@
                     <select name="id_jenjang" class="w-full px-3.5 py-2.5 rounded-xl border-2 border-slate-200 text-xs font-bold text-slate-800">
                         <option value="">-- Tidak Diubah --</option>
                         @foreach($jenjangList as $j)
-                            <option value="{{ $j->id_jenjang }}">{{ $j->nama_tipe ?? $j->nama_jenjang }}</option>
+                            <option value="{{ $j->kode_referensi }}">{{ $j->nama_referensi }}</option>
                         @endforeach
                     </select>
                 </div>
@@ -990,7 +990,7 @@
                         <select name="id_mapel" required class="w-full px-3.5 py-2.5 rounded-xl border-2 border-slate-200 text-xs font-bold text-slate-800 focus:border-[#007FBE] focus:outline-hidden">
                             <option value="">-- Pilih Mata Pelajaran --</option>
                             @foreach($mapelList as $m)
-                                <option value="{{ $m->id_mapel }}">{{ $m->nama_mapel }}</option>
+                                <option value="{{ $m->kode_mapel }}">{{ $m->nama_mapel }}</option>
                             @endforeach
                         </select>
                     </div>
@@ -999,7 +999,7 @@
                         <select name="id_jenjang" required class="w-full px-3.5 py-2.5 rounded-xl border-2 border-slate-200 text-xs font-bold text-slate-800 focus:border-[#007FBE] focus:outline-hidden">
                             <option value="">-- Pilih Jenjang (SD/SMP/SMA) --</option>
                             @foreach($jenjangList as $j)
-                                <option value="{{ $j->id_jenjang }}">{{ $j->nama_tipe ?? $j->nama_jenjang }}</option>
+                                <option value="{{ $j->kode_referensi }}">{{ $j->nama_referensi }}</option>
                             @endforeach
                         </select>
                     </div>
@@ -1034,20 +1034,20 @@
 @php
     $soalPreviewPayload = $soals->getCollection()->mapWithKeys(function ($s) {
         return [
-            $s->id_soal => [
-                'pertanyaan' => $s->pertanyaan,
+            $s->kode_soal => [
+                'pertanyaan' => $s->teks_pertanyaan,
                 'foto' => !empty($s->foto_soal) ? asset('storage/' . $s->foto_soal) : null,
                 'mapel' => $s->mapel?->nama_mapel ?? $s->quiz?->mapel?->nama_mapel ?? 'Umum',
-                'jenjang' => $s->jenjang?->nama_tipe ?? $s->quiz?->jenjang?->nama_tipe ?? 'Umum',
+                'jenjang' => $s->jenjang?->nama_referensi ?? $s->quiz?->jenjang?->nama_referensi ?? 'Umum',
                 'tingkat' => strtoupper((string) ($s->tingkat_soal ?: 'sedang')),
-                'poin' => $s->poin ?? 10,
+                'poin' => $s->poin_soal ?? 10,
                 'durasi' => $s->durasi_detik ?? 20,
-                'jenis' => (int) $s->id_jenis_soal,
+                'jenis' => (string) $s->kode_jenis_soal,
                 'jawaban_benar' => $s->jawaban_benar,
                 'opsi' => $s->pilihanSoal->map(fn($p) => [
-                    'label' => $p->label,
+                    'label' => $p->label_pilihan,
                     'teks' => $p->teks_pilihan,
-                    'is_correct' => (bool) $p->is_correct,
+                    'is_correct' => (bool) $p->status_benar,
                 ])->values()->all(),
             ],
         ];
@@ -1352,7 +1352,7 @@
                 const showAns = previewShowAnswer ? previewShowAnswer.checked : true;
                 container.innerHTML = '';
 
-                if (currentPreviewData.jenis === 2 || !currentPreviewData.opsi.length) {
+                if (currentPreviewData.jenis === '{{ \App\Models\MasterReferensi::SOAL_ESAI }}' || !currentPreviewData.opsi.length) {
                     const box = document.createElement('div');
                     box.className = 'p-3.5 rounded-2xl border-2 border-dashed border-slate-200 bg-slate-50 text-xs font-semibold text-slate-600';
                     box.textContent = showAns

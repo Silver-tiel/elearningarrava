@@ -9,9 +9,6 @@ use Illuminate\Support\Facades\Cache;
 
 class NotifikasiController extends Controller
 {
-    /**
-     * Mengambil daftar notifikasi presensi terbaru untuk user yang sedang login.
-     */
     public function check(Request $request): JsonResponse
     {
         $user = $request->user();
@@ -24,14 +21,14 @@ class NotifikasiController extends Controller
         }
 
         $notifikasi = [];
-        if ($user->id_tipeuser == 3) { // Siswa
+        if ($user->isSiswa()) {
             $notifikasi = NotifikasiPresensiService::untukSiswa($user);
-        } elseif ($user->id_tipeuser == 4) { // Orang Tua
+        } elseif ($user->isOrangtua()) {
             $siswaId = $request->query('siswa_id');
-            $notifikasi = NotifikasiPresensiService::untukOrangtua($user, $siswaId ? (int) $siswaId : null);
+            $notifikasi = NotifikasiPresensiService::untukOrangtua($user, $siswaId ? (string) $siswaId : null);
         }
 
-        $cacheKey = "read_notif_{$user->id_user}";
+        $cacheKey = "read_notif_{$user->id_pengguna}";
         $serverReadIds = Cache::get($cacheKey, []);
         if (empty($serverReadIds) && session()->isStarted() && session()->has($cacheKey)) {
             $serverReadIds = session()->get($cacheKey, []);
@@ -49,18 +46,15 @@ class NotifikasiController extends Controller
 
         return response()->json([
             'success' => true,
-            'userId' => $user->id_user,
-            'userName' => $user->nama,
-            'role' => $user->id_tipeuser == 3 ? 'siswa' : 'orangtua',
+            'userId' => $user->id_pengguna,
+            'userName' => $user->nama_pengguna,
+            'role' => $user->isSiswa() ? 'siswa' : 'orangtua',
             'notifikasi' => $notifikasi,
             'unreadCount' => $unreadCount,
             'serverReadIds' => $serverReadIds,
         ]);
     }
 
-    /**
-     * Tandai satu atau semua notifikasi sebagai telah dibaca.
-     */
     public function markRead(Request $request): JsonResponse
     {
         $user = $request->user();
@@ -68,7 +62,7 @@ class NotifikasiController extends Controller
             return response()->json(['success' => false], 401);
         }
 
-        $cacheKey = "read_notif_{$user->id_user}";
+        $cacheKey = "read_notif_{$user->id_pengguna}";
         $readIds = Cache::get($cacheKey, []);
         if (empty($readIds) && session()->isStarted() && session()->has($cacheKey)) {
             $readIds = session()->get($cacheKey, []);
@@ -76,11 +70,11 @@ class NotifikasiController extends Controller
 
         if ($request->boolean('all')) {
             $notifikasi = [];
-            if ($user->id_tipeuser == 3) {
+            if ($user->isSiswa()) {
                 $notifikasi = NotifikasiPresensiService::untukSiswa($user);
-            } elseif ($user->id_tipeuser == 4) {
+            } elseif ($user->isOrangtua()) {
                 $siswaId = $request->query('siswa_id') ?? $request->input('siswa_id');
-                $notifikasi = NotifikasiPresensiService::untukOrangtua($user, $siswaId ? (int) $siswaId : null);
+                $notifikasi = NotifikasiPresensiService::untukOrangtua($user, $siswaId ? (string) $siswaId : null);
             }
             $allIds = collect($notifikasi)->pluck('id')->all();
             $readIds = array_values(array_unique(array_merge($readIds, $allIds)));
@@ -102,4 +96,3 @@ class NotifikasiController extends Controller
         ]);
     }
 }
-

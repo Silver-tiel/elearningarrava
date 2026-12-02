@@ -2,217 +2,141 @@
 
 namespace Tests\Feature;
 
-use App\Models\Kelas;
+use App\Models\Mapel;
+use App\Models\MasterReferensi;
+use App\Models\Presensi;
 use App\Models\SesiPresensi;
+use App\Models\TingkatKelas;
 use App\Models\User;
-use Illuminate\Database\Schema\Blueprint;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Schema;
+use Database\Seeders\MasterDataSeeder;
+use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
 class LaporanHarianTest extends TestCase
 {
+    use RefreshDatabase;
+
+    private string $kodeJenjang;
+
+    private TingkatKelas $tingkat;
+
+    private Mapel $mapel;
+
     protected function setUp(): void
     {
         parent::setUp();
 
-        Schema::create('user', function (Blueprint $table) {
-            $table->increments('id_user');
-            $table->string('nama');
-            $table->string('email')->unique();
-            $table->string('password');
-            $table->unsignedInteger('id_tipeuser');
-            $table->unsignedInteger('id_jenjang')->nullable();
-            $table->string('status_akun')->default('Aktif');
-            $table->rememberToken();
-            $table->timestamps();
-        });
-        Schema::create('jenjang', function (Blueprint $table) {
-            $table->increments('id_jenjang');
-            $table->string('nama_tipe');
-        });
-        Schema::create('kelas', function (Blueprint $table) {
-            $table->increments('id_kelas');
-            $table->string('nama');
-            $table->unsignedInteger('id_jenjang')->nullable();
-            $table->string('hari')->nullable();
-            $table->date('berlaku_dari')->nullable();
-            $table->date('berlaku_sampai')->nullable();
-            $table->boolean('aktif')->default(true);
-            $table->timestamps();
-        });
-        Schema::create('kelas_guru', function (Blueprint $table) {
-            $table->increments('id');
-            $table->unsignedInteger('id_kelas');
-            $table->unsignedInteger('id_guru');
-            $table->timestamps();
-        });
-        Schema::create('sesi_presensi', function (Blueprint $table) {
-            $table->increments('id_sesi');
-            $table->unsignedInteger('id_kelas');
-            $table->unsignedInteger('id_guru');
-            $table->string('judul');
-            $table->date('tanggal');
-            $table->string('status')->default('buka');
-            $table->timestamps();
-        });
-        Schema::create('mapel', function (Blueprint $table) {
-            $table->increments('id_mapel');
-            $table->string('nama_mapel');
-            $table->unsignedInteger('id_jenjang')->nullable();
-            $table->timestamps();
-        });
-        Schema::create('presensi', function (Blueprint $table) {
-            $table->increments('id_presensi');
-            $table->unsignedInteger('id_sesi');
-            $table->unsignedInteger('id_siswa');
-            $table->unsignedInteger('id_guru_pemindai');
-            $table->string('status');
-            $table->dateTime('waktu_scan');
-            $table->boolean('is_bintang')->default(false);
-            $table->timestamps();
-        });
-        Schema::create('laporan_harian', function (Blueprint $table) {
-            $table->increments('id_laporan');
-            $table->unsignedInteger('id_sesi')->unique();
-            $table->unsignedInteger('id_guru');
-            $table->unsignedInteger('id_mapel');
-            $table->time('waktu_mulai');
-            $table->time('waktu_selesai');
-            $table->date('kelas_berlaku_dari')->nullable();
-            $table->date('kelas_berlaku_sampai')->nullable();
-            $table->timestamps();
-        });
+        $this->seed(MasterDataSeeder::class);
 
-        DB::table('jenjang')->insert(['id_jenjang' => 1, 'nama_tipe' => 'SD']);
-        DB::table('mapel')->insert(['id_mapel' => 1, 'nama_mapel' => 'Matematika', 'id_jenjang' => 1]);
+        $this->kodeJenjang = MasterReferensi::JENJANG_SD;
+        $this->tingkat = TingkatKelas::firstOrCreate(
+            ['kode_tingkat_kelas' => 'KLS-01'],
+            [
+                'kode_jenjang' => $this->kodeJenjang,
+                'nama_tingkat_kelas' => 'Kelas 1',
+                'urutan_tingkat' => 1,
+                'status_aktif' => true,
+            ]
+        );
+        $this->mapel = Mapel::firstOrFail();
     }
 
-    private function buatUser(int $role, string $nama): User
+    public function test_rekap_satu_sesi_menyimpan_jam_nilai_dan_bintang(): void
     {
-        return User::create([
-            'nama' => $nama,
-            'email' => strtolower(str_replace(' ', '.', $nama)) . '@example.com',
-            'password' => 'password123',
-            'id_tipeuser' => $role,
-            'status_akun' => 'Aktif',
-        ]);
-    }
-
-    private function buatSesi(User $guru, bool $ditugaskan = true): array
-    {
-        $siswa = $this->buatUser(3, 'Siswa Aktif');
-        $kelas = Kelas::create([
-            'nama' => 'Kelas A',
-            'id_jenjang' => 1,
-            'aktif' => true,
-        ]);
-        if ($ditugaskan) {
-            $kelas->guru()->attach($guru->id_user);
-        }
-
-        $sesi = SesiPresensi::create([
-            'id_kelas' => $kelas->id_kelas,
-            'id_guru' => $guru->id_user,
-            'judul' => 'Presensi hari ini',
-            'tanggal' => now()->toDateString(),
-            'status' => 'tutup',
-        ]);
-        DB::table('presensi')->insert([
-            'id_sesi' => $sesi->id_sesi,
-            'id_siswa' => $siswa->id_user,
-            'id_guru_pemindai' => $guru->id_user,
-            'status' => 'hadir',
-            'waktu_scan' => now(),
-            'is_bintang' => false,
-        ]);
-
-        return [$kelas, $sesi, $siswa];
-    }
-
-    public function test_guru_mengirim_laporan_dan_menyimpan_siswa_bintang_yang_hadir(): void
-    {
-        $guru = $this->buatUser(2, 'Guru Satu');
-        [, $sesi, $siswa] = $this->buatSesi($guru);
+        $guru = $this->user(MasterReferensi::PERAN_GURU, 'Guru Satu');
+        [$sesi, $siswa] = $this->buatSesi($guru);
+        Presensi::where('kode_sesi', $sesi->kode_sesi)
+            ->where('id_siswa', $siswa->id_pengguna)
+            ->update(['status_kehadiran' => 'hadir', 'waktu_scan' => now()]);
 
         $this->actingAs($guru)
-            ->put(route('guru.laporan-harian.update', $sesi->id_sesi), [
-                'id_mapel' => 1,
+            ->get(route('guru.laporan-harian.edit', $sesi->kode_sesi))
+            ->assertRedirect(route('guru.presensi.rekap', $sesi->kode_sesi));
+
+        $this->actingAs($guru)
+            ->put(route('guru.laporan-harian.update', $sesi->kode_sesi), [
                 'waktu_mulai' => '08:00',
                 'waktu_selesai' => '09:30',
-                'id_siswa_bintang' => $siswa->id_user,
+                'nilai' => [$siswa->id_pengguna => 87.5],
+                'id_siswa_bintang' => $siswa->id_pengguna,
             ])
-            ->assertRedirect(route('guru.presensi.index', ['tab' => 'pelaporan']));
+            ->assertRedirect(route('guru.presensi.rekap', $sesi->kode_sesi));
 
-        $this->assertDatabaseHas('laporan_harian', [
-            'id_sesi' => $sesi->id_sesi,
-            'id_guru' => $guru->id_user,
-            'id_mapel' => 1,
+        $this->assertDatabaseHas('sesi_presensi', [
+            'kode_sesi' => $sesi->kode_sesi,
+            'id_guru' => $guru->id_pengguna,
+            'kode_mapel' => $this->mapel->kode_mapel,
+            'waktu_mulai' => '08:00',
+            'waktu_selesai' => '09:30',
         ]);
-        $this->assertSame('08:00', DB::table('laporan_harian')->value('waktu_mulai'));
-        $this->assertSame('09:30', DB::table('laporan_harian')->value('waktu_selesai'));
         $this->assertDatabaseHas('presensi', [
-            'id_sesi' => $sesi->id_sesi,
-            'id_siswa' => $siswa->id_user,
-            'is_bintang' => true,
+            'kode_sesi' => $sesi->kode_sesi,
+            'id_siswa' => $siswa->id_pengguna,
+            'nilai_presensi' => 87.5,
+            'status_bintang' => true,
         ]);
     }
 
-    public function test_halaman_laporan_harian_diarahkan_ke_tab_guru_presensi(): void
+    public function test_halaman_laporan_guru_membuka_tab_rekap(): void
     {
-        $guru = $this->buatUser(2, 'Guru Satu');
+        $guru = $this->user(MasterReferensi::PERAN_GURU, 'Guru Satu');
 
         $this->actingAs($guru)
             ->get(route('guru.laporan-harian.index'))
             ->assertRedirect(route('guru.presensi.index', ['tab' => 'pelaporan']));
     }
 
-    public function test_guru_tidak_dapat_melaporkan_kelas_yang_tidak_ditugaskan(): void
+    public function test_sesi_guru_tidak_memerlukan_penugasan_kelas_manual(): void
     {
-        $guru = $this->buatUser(2, 'Guru Dua');
-        [, $sesi] = $this->buatSesi($guru, false);
+        $guru = $this->user(MasterReferensi::PERAN_GURU, 'Guru Dua');
+        [$sesi] = $this->buatSesi($guru);
 
         $this->actingAs($guru)
-            ->put(route('guru.laporan-harian.update', $sesi->id_sesi), [
-                'id_mapel' => 1,
+            ->put(route('guru.laporan-harian.update', $sesi->kode_sesi), [
                 'waktu_mulai' => '08:00',
                 'waktu_selesai' => '09:30',
-                'id_siswa_bintang' => 1,
             ])
-            ->assertForbidden();
+            ->assertRedirect(route('guru.presensi.rekap', $sesi->kode_sesi));
 
-        $this->assertDatabaseCount('laporan_harian', 0);
+        $this->assertDatabaseHas('sesi_presensi', [
+            'kode_sesi' => $sesi->kode_sesi,
+            'id_guru' => $guru->id_pengguna,
+            'waktu_mulai' => '08:00',
+            'waktu_selesai' => '09:30',
+        ]);
     }
 
-    public function test_guru_hanya_dapat_memilih_siswa_hadir_sebagai_bintang(): void
+    public function test_siswa_yang_tidak_hadir_tidak_bisa_dipilih_sebagai_bintang(): void
     {
-        $guru = $this->buatUser(2, 'Guru Tiga');
-        [, $sesi] = $this->buatSesi($guru);
+        $guru = $this->user(MasterReferensi::PERAN_GURU, 'Guru Tiga');
+        [$sesi, $siswa] = $this->buatSesi($guru);
+        Presensi::where('kode_sesi', $sesi->kode_sesi)
+            ->where('id_siswa', $siswa->id_pengguna)
+            ->update(['status_kehadiran' => 'izin']);
 
         $this->actingAs($guru)
-            ->put(route('guru.laporan-harian.update', $sesi->id_sesi), [
-                'id_mapel' => 1,
+            ->from(route('guru.presensi.rekap', $sesi->kode_sesi))
+            ->put(route('guru.laporan-harian.update', $sesi->kode_sesi), [
                 'waktu_mulai' => '08:00',
                 'waktu_selesai' => '09:30',
-                'id_siswa_bintang' => 999,
+                'id_siswa_bintang' => $siswa->id_pengguna,
             ])
             ->assertSessionHasErrors('id_siswa_bintang');
 
-        $this->assertDatabaseCount('laporan_harian', 0);
+        $this->assertNull($sesi->fresh()->waktu_mulai);
     }
 
-    public function test_admin_dapat_melihat_rekap_laporan_dan_guru_tidak_dapat_mengaksesnya(): void
+    public function test_admin_dapat_melihat_rekap_dan_guru_tidak_dapat_mengaksesnya(): void
     {
-        $guru = $this->buatUser(2, 'Guru Empat');
-        $admin = $this->buatUser(1, 'Admin Satu');
-        [, $sesi, $siswa] = $this->buatSesi($guru);
+        $guru = $this->user(MasterReferensi::PERAN_GURU, 'Guru Empat');
+        $admin = $this->user(MasterReferensi::PERAN_ADMIN, 'Admin Satu');
+        [$sesi, $siswa] = $this->buatSesi($guru);
 
         $this->actingAs($guru)
-            ->put(route('guru.laporan-harian.update', $sesi->id_sesi), [
-                'id_mapel' => 1,
+            ->put(route('guru.laporan-harian.update', $sesi->kode_sesi), [
                 'waktu_mulai' => '08:00',
                 'waktu_selesai' => '09:30',
-                'id_siswa_bintang' => $siswa->id_user,
+                'id_siswa_bintang' => $siswa->id_pengguna,
             ])
             ->assertRedirect();
 
@@ -222,8 +146,48 @@ class LaporanHarianTest extends TestCase
             ->get(route('admin.laporan-harian'))
             ->assertOk()
             ->assertSee('Guru Empat')
-            ->assertSee('Kelas A')
-            ->assertSee('Matematika')
+            ->assertSee('Kelas 1')
+            ->assertSee($this->mapel->nama_mapel)
             ->assertSee('Siswa Aktif');
+    }
+
+    private function user(string $role, string $name): User
+    {
+        return User::create([
+            'nama_pengguna' => $name,
+            'email' => strtolower(str_replace(' ', '.', $name)).'@example.com',
+            'nisn' => str_pad((string) (abs(crc32($name)) % 10000000000), 10, '0', STR_PAD_LEFT),
+            'password' => bcrypt('password123'),
+            'kode_tipe_pengguna' => $role,
+            'status_akun' => 'Aktif',
+        ]);
+    }
+
+    private function buatSesi(User $guru): array
+    {
+        $siswa = $this->user(MasterReferensi::PERAN_SISWA, 'Siswa Aktif');
+        $siswa->forceFill([
+            'kode_jenjang' => $this->kodeJenjang,
+            'kode_tingkat_kelas' => $this->tingkat->kode_tingkat_kelas,
+        ])->save();
+
+        $sesi = SesiPresensi::create([
+            'kode_kelas' => null,
+            'kode_jenjang' => $this->kodeJenjang,
+            'kode_tingkat_kelas' => $this->tingkat->kode_tingkat_kelas,
+            'kode_mapel' => $this->mapel->kode_mapel,
+            'id_guru' => $guru->id_pengguna,
+            'judul_sesi' => 'Presensi hari ini',
+            'tanggal_sesi' => now()->toDateString(),
+            'status_sesi' => 'tutup',
+        ]);
+        Presensi::create([
+            'kode_sesi' => $sesi->kode_sesi,
+            'id_siswa' => $siswa->id_pengguna,
+            'status_kehadiran' => 'hadir',
+            'waktu_scan' => now(),
+        ]);
+
+        return [$sesi, $siswa];
     }
 }

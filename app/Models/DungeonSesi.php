@@ -9,63 +9,66 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 class DungeonSesi extends Model
 {
     protected $table = 'dungeon_sesi';
+    protected $primaryKey = 'id_sesi_dungeon';
+    public $timestamps = true;
 
     protected $fillable = [
-        'id_user',
-        'id_jenjang',
-        'id_mapel',
+        'id_pengguna',
+        'kode_jenjang',
+        'kode_mapel',
         'ronde_ke',
-        'mulai',
-        'selesai',
+        'waktu_mulai',
+        'waktu_selesai',
         'alasan_selesai',
         'jumlah_benar',
         'jumlah_salah',
-        'nyawa',
+        'sisa_nyawa',
         'lantai_tertinggi',
         'skor_dungeon',
-        'multiplier_akhir',
+        'pengali_akhir',
         'poin_profil_didapat',
         'poin_sudah_diberikan',
         'kunci_aktif',
-        'is_uji_coba',
+        'status_uji_coba',
     ];
 
     protected $casts = [
-        'mulai' => 'datetime',
-        'selesai' => 'datetime',
+        'waktu_mulai' => 'datetime',
+        'waktu_selesai' => 'datetime',
+        'ronde_ke' => 'integer',
         'jumlah_benar' => 'integer',
         'jumlah_salah' => 'integer',
-        'nyawa' => 'integer',
+        'sisa_nyawa' => 'integer',
         'lantai_tertinggi' => 'integer',
         'skor_dungeon' => 'integer',
-        'multiplier_akhir' => 'float',
+        'pengali_akhir' => 'float',
         'poin_profil_didapat' => 'integer',
         'poin_sudah_diberikan' => 'boolean',
-        'is_uji_coba' => 'boolean',
+        'status_uji_coba' => 'boolean',
     ];
 
     public function user(): BelongsTo
     {
-        return $this->belongsTo(User::class, 'id_user', 'id_user');
+        return $this->belongsTo(User::class, 'id_pengguna', 'id_pengguna');
     }
 
     public function jenjang(): BelongsTo
     {
-        return $this->belongsTo(Jenjang::class, 'id_jenjang', 'id_jenjang');
+        return $this->belongsTo(MasterReferensi::class, 'kode_jenjang', 'kode_referensi');
     }
 
     public function mapel(): BelongsTo
     {
-        return $this->belongsTo(Mapel::class, 'id_mapel', 'id_mapel');
+        return $this->belongsTo(Mapel::class, 'kode_mapel', 'kode_mapel');
     }
 
     public function sesiSoal(): HasMany
     {
-        return $this->hasMany(DungeonSesiSoal::class, 'id_sesi', 'id');
+        return $this->hasMany(DungeonSesiSoal::class, 'id_sesi_dungeon', 'id_sesi_dungeon');
     }
 
     public function isAktif(): bool
     {
-        return $this->selesai === null && $this->kunci_aktif !== null;
+        return $this->waktu_selesai === null && $this->kunci_aktif !== null;
     }
 }

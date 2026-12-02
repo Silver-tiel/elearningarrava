@@ -2,44 +2,46 @@
 
 namespace Tests\Feature;
 
+use App\Models\MasterReferensi;
 use App\Models\Quiz;
-use Illuminate\Database\Schema\Blueprint;
-use Illuminate\Support\Facades\Schema;
+use Database\Seeders\MasterDataSeeder;
+use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
 class QuizExpiryTest extends TestCase
 {
+    use RefreshDatabase;
+
     protected function setUp(): void
     {
         parent::setUp();
-
-        Schema::create('quiz', function (Blueprint $table) {
-            $table->increments('id_quiz');
-            $table->string('kode_quiz')->nullable();
-            $table->string('judul');
-            $table->dateTime('waktu_kadaluarsa')->nullable();
-            $table->string('mode_pengerjaan')->nullable();
-            $table->integer('durasi_total_menit')->nullable();
-            $table->timestamps();
-        });
+        $this->seed(MasterDataSeeder::class);
     }
 
     public function test_expired_quiz_is_not_available_for_selection(): void
     {
         $activeQuiz = Quiz::create([
-            'judul' => 'Quiz Aktif',
+            'judul_kuis' => 'Quiz Aktif',
+            'kode_jenjang' => MasterReferensi::JENJANG_SMP,
+            'kode_tipe_kuis' => MasterReferensi::KUIS_HARIAN,
+            'kode_tingkat_kuis' => MasterReferensi::TINGKAT_MUDAH,
+            'status_kuis' => 'Tersedia',
             'waktu_kadaluarsa' => now()->addHour(),
         ]);
 
         $expiredQuiz = Quiz::create([
-            'judul' => 'Quiz Kadaluarsa',
+            'judul_kuis' => 'Quiz Kadaluarsa',
+            'kode_jenjang' => MasterReferensi::JENJANG_SMP,
+            'kode_tipe_kuis' => MasterReferensi::KUIS_HARIAN,
+            'kode_tingkat_kuis' => MasterReferensi::TINGKAT_MUDAH,
+            'status_kuis' => 'Tersedia',
             'waktu_kadaluarsa' => now()->subHour(),
         ]);
 
         $this->assertFalse($activeQuiz->sudahKadaluarsa());
         $this->assertTrue($expiredQuiz->sudahKadaluarsa());
 
-        $available = Quiz::belumKadaluarsa()->pluck('judul')->all();
+        $available = Quiz::belumKadaluarsa()->pluck('judul_kuis')->all();
 
         $this->assertContains('Quiz Aktif', $available);
         $this->assertNotContains('Quiz Kadaluarsa', $available);

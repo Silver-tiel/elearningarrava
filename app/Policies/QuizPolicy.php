@@ -17,7 +17,6 @@ class QuizPolicy
         return $user->isAdmin() || $user->isGuru();
     }
 
-    /** Dipakai juga untuk pratinjau dan pengelolaan soal di dalam quiz. */
     public function update(User $user, Quiz $quiz): bool
     {
         if ($user->isAdmin()) {
@@ -25,11 +24,10 @@ class QuizPolicy
         }
 
         if ($user->isGuru()) {
-            // Guru boleh mengelola dan menambahkan soal ke kuis Dungeon
             if ($quiz->isDungeon()) {
                 return true;
             }
-            return $quiz->id_pembuat !== null && (int) $quiz->id_pembuat === (int) $user->id_user;
+            return $quiz->id_pembuat !== null && (string) $quiz->id_pembuat === (string) $user->id_pengguna;
         }
 
         return false;
@@ -37,7 +35,6 @@ class QuizPolicy
 
     public function delete(User $user, Quiz $quiz): bool
     {
-        // Kuis dungeon adalah milik sistem dan tidak boleh dihapus
         if ($quiz->isDungeon()) {
             return false;
         }
@@ -45,7 +42,6 @@ class QuizPolicy
         return $this->update($user, $quiz);
     }
 
-    /** Guru dan admin boleh menambahkan soal ke kuis Dungeon atau kuis miliknya sendiri */
     public function addSoal(User $user, Quiz $quiz): bool
     {
         if ($user->isAdmin()) {

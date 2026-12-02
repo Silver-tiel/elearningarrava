@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class PilihanSoal extends Model
 {
@@ -11,20 +12,20 @@ class PilihanSoal extends Model
     public $timestamps = true;
 
     protected $fillable = [
-        'id_soal',
-        'label',
+        'kode_soal',
+        'label_pilihan',
         'teks_pilihan',
-        'is_correct',
+        'status_benar',
         'tetap_di_bawah',
     ];
 
     protected $casts = [
-        'is_correct' => 'boolean',
+        'status_benar' => 'boolean',
         'tetap_di_bawah' => 'boolean',
     ];
 
-    public function soal()
+    public function soal(): BelongsTo
     {
-        return $this->belongsTo(Soal::class, 'id_soal', 'id_soal');
+        return $this->belongsTo(Soal::class, 'kode_soal', 'kode_soal');
     }
 }

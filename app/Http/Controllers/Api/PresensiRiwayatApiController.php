@@ -11,10 +11,6 @@ use Illuminate\Support\Facades\Gate;
 
 /**
  * Riwayat sesi presensi siswa untuk aplikasi mobile (padanan "Riwayat" di web).
- *
- * Query: rentang = minggu (default; Senin s.d. kemarin) | bulan (30 hari terakhir)
- *        hari    = 1..7 (Senin..Minggu), kosong = semua hari
- * Guru hanya melihat sesi miliknya; admin melihat semua.
  */
 class PresensiRiwayatApiController extends Controller
 {
@@ -33,46 +29,55 @@ class PresensiRiwayatApiController extends Controller
             ? now()->subDays(30)->toDateString()
             : now()->startOfWeek(Carbon::MONDAY)->toDateString();
 
-        $sesiQuery = SesiPresensi::with(['jenjang', 'tingkatKelas', 'mapel'])
+        $sesiQuery = SesiPresensi::siswaSessions()
+            ->with(['jenjang', 'tingkatKelas', 'mapel'])
             ->withCount([
-                'presensiSiswa as total_siswa',
-                'presensiSiswa as hadir_count' => fn ($query) => $query->where('status', 'hadir'),
+                'presensi as total_siswa',
+                'presensi as hadir_count' => fn ($query) => $query->where('status_kehadiran', 'hadir'),
             ])
-            ->whereDate('tanggal', '>=', $mulai)
-            ->whereDate('tanggal', '<', $hariIni)
-            ->whereNotNull('id_jenjang')
-            ->whereNotNull('id_tingkat_kelas')
-            ->whereNotNull('id_mapel');
+            ->whereDate('tanggal_sesi', '>=', $mulai)
+            ->whereDate('tanggal_sesi', '<', $hariIni)
+            ->whereNotNull('kode_jenjang')
+            ->whereNotNull('kode_tingkat_kelas')
+            ->whereNotNull('kode_mapel');
 
         if ($user->isGuru()) {
-            $sesiQuery->where('id_guru', $user->id_user);
+            $sesiQuery->where(function ($q) use ($user) {
+                $q->where(function ($qKelas) use ($user) {
+                    $qKelas->whereNotNull('kode_kelas')
+                        ->whereHas('kelas.guru', fn ($g) => $g->where('pengguna.id_pengguna', $user->id_pengguna));
+                })->orWhere(function ($qMandiri) use ($user) {
+                    $qMandiri->whereNull('kode_kelas')
+                        ->where('id_guru', $user->id_pengguna);
+                });
+            });
         }
 
         $sesi = $sesiQuery
-            ->orderByDesc('tanggal')
-            ->orderByDesc('id_sesi')
+            ->orderByDesc('tanggal_sesi')
+            ->orderByDesc('kode_sesi')
             ->limit(300)
             ->get();
 
         if ($hari !== null) {
-            $sesi = $sesi->filter(fn (SesiPresensi $s) => $s->tanggal->dayOfWeekIso === $hari)->values();
+            $sesi = $sesi->filter(fn (SesiPresensi $s) => $s->tanggal_sesi->dayOfWeekIso === $hari)->values();
         }
 
         $groups = $sesi
-            ->groupBy(fn (SesiPresensi $s) => $s->tanggal->toDateString())
+            ->groupBy(fn (SesiPresensi $s) => $s->tanggal_sesi->toDateString())
             ->map(fn ($items, $tanggal) => [
                 'tanggal' => $tanggal,
                 'label' => Carbon::parse($tanggal)->locale('id')->translatedFormat('l, d F Y'),
                 'sesi' => $items->map(fn (SesiPresensi $s) => [
-                    'id_sesi' => (int) $s->id_sesi,
-                    'judul' => $s->judul,
+                    'kode_sesi' => $s->kode_sesi,
+                    'judul_sesi' => $s->judul_sesi,
                     'status' => $s->statusTampil(),
                     'presensi_count' => (int) $s->hadir_count,
                     'total_siswa' => (int) $s->total_siswa,
                     'mapel' => $s->mapel?->nama_mapel,
                     'kelas' => [
-                        'nama' => $s->tingkatKelas?->nama,
-                        'jenjang' => $s->jenjang?->nama_tipe,
+                        'nama' => $s->tingkatKelas?->nama_tingkat_kelas,
+                        'jenjang' => $s->jenjang?->nama_referensi,
                     ],
                 ])->values(),
             ])

@@ -2,38 +2,26 @@
 
 namespace Tests\Feature;
 
+use App\Models\MasterReferensi;
+use App\Models\TingkatKelas;
 use App\Models\User;
-use Illuminate\Database\Schema\Blueprint;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Schema;
+use Database\Seeders\MasterDataSeeder;
+use Database\Seeders\TingkatKelasSeeder;
+use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
 class PendaftaranFormTest extends TestCase
 {
+    use RefreshDatabase;
+
+    private string $kodeTingkatSd;
+
     protected function setUp(): void
     {
         parent::setUp();
-
-        Schema::create('jenjang', function (Blueprint $table) {
-            $table->increments('id_jenjang');
-            $table->string('nama_tipe');
-        });
-
-        Schema::create('user', function (Blueprint $table) {
-            $table->increments('id_user');
-            $table->string('nama')->unique();
-            $table->string('email')->unique();
-            $table->string('nisn')->nullable()->unique();
-            $table->string('nomor_hp')->nullable();
-            $table->string('password');
-            $table->unsignedInteger('id_jenjang')->nullable();
-            $table->unsignedInteger('id_tipeuser');
-            $table->char('qr_token', 36)->nullable()->unique();
-            $table->timestamp('qr_dibuat_pada')->nullable();
-            $table->timestamps();
-        });
-
-        DB::table('jenjang')->insert(['nama_tipe' => 'SD']);
+        $this->seed(MasterDataSeeder::class);
+        $this->seed(TingkatKelasSeeder::class);
+        $this->kodeTingkatSd = TingkatKelas::where('kode_jenjang', MasterReferensi::JENJANG_SD)->firstOrFail()->kode_tingkat_kelas;
     }
 
     private function dataValid(array $ubah = []): array
@@ -45,7 +33,8 @@ class PendaftaranFormTest extends TestCase
             'nomor_handphone' => '081234567890',
             'password' => 'password123',
             'password_confirmation' => 'password123',
-            'id_jenjang' => 1,
+            'id_jenjang' => MasterReferensi::JENJANG_SD,
+            'id_tingkat_kelas' => $this->kodeTingkatSd,
         ], $ubah);
     }
 
@@ -67,17 +56,17 @@ class PendaftaranFormTest extends TestCase
         $this->post('/pendaftaran', $this->dataValid())
             ->assertSessionHasNoErrors()
             ->assertRedirect(route('pendaftaran.otp'));
-        $this->assertDatabaseCount('user', 0);
+        $this->assertDatabaseCount('pengguna', 0);
         $this->post(route('pendaftaran.otp.verify'), ['code' => $this->latestRegistrationCode()])
             ->assertRedirect('/login');
 
         $siswa = User::where('email', 'budi@example.com')->firstOrFail();
 
-        $this->assertSame(3, (int) $siswa->id_tipeuser);
+        $this->assertSame(MasterReferensi::PERAN_SISWA, $siswa->kode_tipe_pengguna);
         $this->assertSame('081234567890', $siswa->nomor_hp);
-        $this->assertNotEmpty($siswa->qr_token);
-        $this->assertSame(36, strlen($siswa->qr_token));
-        $this->assertNotNull($siswa->qr_dibuat_pada);
+        $this->assertNotEmpty($siswa->token_qr);
+        $this->assertSame(36, strlen($siswa->token_qr));
+        $this->assertNotNull($siswa->waktu_buat_qr);
     }
 
     public function test_kode_bisa_dikirim_ulang_setelah_satu_menit_dan_membatalkan_kode_lama(): void
@@ -97,12 +86,12 @@ class PendaftaranFormTest extends TestCase
         $this->post(route('pendaftaran.otp.resend'))->assertSessionHas('status', 'Kode baru sudah dikirim.');
         $this->get(route('pendaftaran.otp'))->assertSee('data-wait="60"', false);
         $this->post(route('pendaftaran.otp.verify'), ['code' => $firstCode])->assertSessionHasErrors('code');
-        $this->assertDatabaseCount('user', 0);
+        $this->assertDatabaseCount('pengguna', 0);
 
         $payload = ['code' => $this->latestRegistrationCode()];
         $this->post(route('pendaftaran.otp.verify'), $payload)->assertRedirect('/login');
         $this->post(route('pendaftaran.otp.verify'), $payload)->assertRedirect(route('pendaftaran'));
-        $this->assertDatabaseCount('user', 1);
+        $this->assertDatabaseCount('pengguna', 1);
     }
 
     public function test_kode_kedaluwarsa_tidak_membuat_akun(): void
@@ -111,7 +100,7 @@ class PendaftaranFormTest extends TestCase
         $this->travel(5)->minutes();
         $this->post(route('pendaftaran.otp.verify'), ['code' => $this->latestRegistrationCode()])
             ->assertSessionHasErrors('code');
-        $this->assertDatabaseCount('user', 0);
+        $this->assertDatabaseCount('pengguna', 0);
     }
 
     public function test_nomor_handphone_kosong_ditolak(): void

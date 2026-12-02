@@ -4,11 +4,12 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\Achievement;
-use App\Models\Guru;
 use App\Models\HasilQuizModul;
+use App\Models\MasterReferensi;
 use App\Models\Modul;
 use App\Models\OrangtuaSiswa;
 use App\Models\PencapaianUser;
+use App\Models\ProgresModulSiswa;
 use App\Models\Quiz;
 use App\Models\User;
 use Illuminate\Http\Request;
@@ -17,13 +18,22 @@ use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 
-/**
- * Class DashboardController
- *
- * @suppress PHP0416, PHP6613, PHP0448, PHP0407
- */
 class DashboardController extends Controller
 {
+    private function resolveJenjangKode($raw): ?string
+    {
+        if ($raw === null || $raw === '' || $raw === 'all' || $raw === '0') {
+            return null;
+        }
+        $str = strtoupper(trim((string) $raw));
+        return match ($str) {
+            '1', 'SD', MasterReferensi::JENJANG_SD => MasterReferensi::JENJANG_SD,
+            '2', 'SMP', MasterReferensi::JENJANG_SMP => MasterReferensi::JENJANG_SMP,
+            '3', 'SMA', MasterReferensi::JENJANG_SMA => MasterReferensi::JENJANG_SMA,
+            default => (string) $raw,
+        };
+    }
+
     private function resolvePhotoUrl(?string $foto): ?string
     {
         if (empty($foto)) {
@@ -33,7 +43,7 @@ class DashboardController extends Controller
             return $foto;
         }
 
-        return url('api/storage/'.ltrim($foto, '/'));
+        return url('api/storage/' . ltrim($foto, '/'));
     }
 
     /**
@@ -47,46 +57,47 @@ class DashboardController extends Controller
             $user->refresh()->load('jenjang');
         }
 
-        $idJenjang = $user->id_jenjang ?? null;
+        $kodeJenjang = $user->kode_jenjang ?? null;
 
         $modulQuery = Modul::published();
-        $quizQuery = Quiz::published()->belumKadaluarsa();
+        $quizQuery = Quiz::published()->belumKadaluarsa()->bukanDungeon();
 
-        if ($idJenjang) {
-            $modulQuery->where('id_jenjang', $idJenjang);
-            $quizQuery->where('id_jenjang', $idJenjang);
+        if ($kodeJenjang) {
+            $modulQuery->where(function ($q) use ($kodeJenjang) {
+                $q->whereNull('kode_jenjang')->orWhere('kode_jenjang', $kodeJenjang);
+            });
+            $quizQuery->where(function ($q) use ($kodeJenjang) {
+                $q->whereNull('kode_jenjang')->orWhere('kode_jenjang', $kodeJenjang);
+            });
         }
 
         $totalModul = $modulQuery->count();
         $totalQuiz = $quizQuery->count();
 
-        // Kuis yang sudah lulus
-        $kuisLulus = HasilQuizModul::where('id_user', $user->id_user)
-            ->where('is_lulus', true)
-            ->distinct('id_quiz')
-            ->count('id_quiz');
+        $kuisLulus = HasilQuizModul::where('id_pengguna', $user->id_pengguna)
+            ->where('status_lulus', true)
+            ->distinct('kode_kuis')
+            ->count('kode_kuis');
 
         $progressPercent = $totalQuiz > 0 ? round(($kuisLulus / $totalQuiz) * 100) : 0;
 
-        // Modul terbaru untuk jenjang siswa
         $latestModuls = $modulQuery->with(['tipeModul', 'jenjang'])
             ->latest()
             ->take(6)
             ->get()
             ->map(function ($m) {
                 return [
-                    'id_modul' => $m->id_modul,
+                    'kode_modul' => $m->kode_modul,
                     'judul_modul' => $m->judul_modul,
-                    'deskripsi' => $m->deskripsi,
-                    'tipe' => $m->tipeModul->nama_tipe ?? 'Umum',
-                    'jenjang' => $m->jenjang->nama_jenjang ?? 'Semua',
-                    'cover_url' => $m->cover_url ?? null,
+                    'deskripsi' => $m->berkas_materi,
+                    'tipe' => $m->tipeModul->nama_referensi ?? 'Umum',
+                    'jenjang' => $m->jenjang->nama_referensi ?? 'Semua',
+                    'cover_url' => $m->foto_modul ? $this->resolvePhotoUrl($m->foto_modul) : null,
                 ];
             });
 
-        // Riwayat pengerjaan kuis terbaru siswa
-        $riwayatKuis = HasilQuizModul::where('id_user', $user->id_user)
-            ->with('quiz:id_quiz,judul')
+        $riwayatKuis = HasilQuizModul::where('id_pengguna', $user->id_pengguna)
+            ->with('quiz:kode_kuis,judul_kuis')
             ->orderByDesc('id_hasil')
             ->take(5)
             ->get()
@@ -95,28 +106,30 @@ class DashboardController extends Controller
 
                 return [
                     'id_hasil' => $h->id_hasil,
-                    'id_quiz' => $h->id_quiz,
-                    'judul' => $h->quiz->judul ?? 'Kuis Pembelajaran',
+                    'kode_kuis' => $h->kode_kuis,
+                    'judul_kuis' => $h->quiz->judul_kuis ?? 'Kuis Pembelajaran',
                     'skor' => $nilai,
                     'poin_didapat' => (int) $h->poin_didapat,
                     'total_poin' => (int) $h->total_poin,
-                    'is_lulus' => (bool) $h->is_lulus,
-                    'tanggal' => $h->waktu_dapat ? $h->waktu_dapat->diffForHumans() : $h->created_at->diffForHumans(),
+                    'status_lulus' => (bool) $h->status_lulus,
+                    'tanggal' => $h->waktu_pengerjaan ? $h->waktu_pengerjaan->diffForHumans() : $h->created_at?->diffForHumans(),
                 ];
             });
+
+        $totalXp = (int) ($user->total_poin ?? 0);
 
         return response()->json([
             'success' => true,
             'data' => [
                 'user' => [
-                    'id_user' => $user->id_user,
-                    'nama' => $user->nama,
+                    'id_pengguna' => $user->id_pengguna,
+                    'nama_pengguna' => $user->nama_pengguna,
                     'email' => $user->email,
                     'nisn' => $user->nisn,
-                    'jenjang' => $user->jenjang->nama_jenjang ?? 'Umum',
-                    'total_xp' => (int) ($user->total_poin ?? 0),
+                    'jenjang' => $user->jenjang->nama_referensi ?? 'Umum',
+                    'total_xp' => $totalXp,
                     'foto_profil' => $this->resolvePhotoUrl($user->foto_profil),
-                    'hero_theme' => $user->resolvedHeroTheme(),
+                    'tema_tampilan' => $user->resolvedHeroTheme(),
                     'rank_tier' => $user->rank_tier,
                 ],
                 'stats' => [
@@ -124,7 +137,7 @@ class DashboardController extends Controller
                     'total_quiz' => $totalQuiz,
                     'kuis_lulus' => $kuisLulus,
                     'progress_percent' => $progressPercent,
-                    'total_xp' => (int) ($user->total_poin ?? 0),
+                    'total_xp' => $totalXp,
                 ],
                 'materi_terbaru' => $latestModuls,
                 'riwayat_belajar' => $riwayatKuis,
@@ -133,7 +146,7 @@ class DashboardController extends Controller
     }
 
     /**
-     * Dashboard data khusus Admin (Mobile)
+     * Dashboard data khusus Admin / Guru (Mobile)
      */
     public function adminDashboard(Request $request)
     {
@@ -142,28 +155,29 @@ class DashboardController extends Controller
 
         $modulQuery = Modul::query();
         if ($isGuru && Schema::hasColumn('modul', 'id_pembuat')) {
-            $modulQuery->where('id_pembuat', $user->id_user);
+            $modulQuery->where('id_pembuat', $user->id_pengguna);
         }
 
         $quizQuery = Quiz::query();
-        if ($isGuru && Schema::hasColumn('quiz', 'id_pembuat')) {
-            $quizQuery->where('id_pembuat', $user->id_user);
+        if ($isGuru && Schema::hasColumn('kuis', 'id_pembuat')) {
+            $quizQuery->where('id_pembuat', $user->id_pengguna);
         }
 
-        $totalSiswa = User::where('id_tipeuser', 3)->count();
-        $totalGuru = Guru::count();
+        $totalSiswa = User::where('kode_tipe_pengguna', MasterReferensi::PERAN_SISWA)->count();
+        $totalGuru = User::where('kode_tipe_pengguna', MasterReferensi::PERAN_GURU)->count();
         $totalModul = (clone $modulQuery)->count();
         $totalQuiz = (clone $quizQuery)->count();
         $totalAchievement = Achievement::count();
 
-        $siswaTerbaru = User::where('id_tipeuser', 3)
-            ->latest('id_user')
+        $siswaTerbaru = User::where('kode_tipe_pengguna', MasterReferensi::PERAN_SISWA)
+            ->orderByDesc('created_at')
+            ->orderByDesc('id_pengguna')
             ->take(5)
             ->get()
             ->map(function ($s) {
                 return [
-                    'id_user' => $s->id_user,
-                    'nama' => $s->nama,
+                    'id_pengguna' => $s->id_pengguna,
+                    'nama_pengguna' => $s->nama_pengguna,
                     'email' => $s->email,
                     'foto_profil' => $this->resolvePhotoUrl($s->foto_profil),
                     'created_at' => $s->created_at ? $s->created_at->diffForHumans() : '-',
@@ -172,17 +186,18 @@ class DashboardController extends Controller
 
         $recentModules = (clone $modulQuery)
             ->with(['tipeModul', 'jenjang'])
-            ->latest('id_modul')
+            ->orderByDesc('created_at')
+            ->orderByDesc('kode_modul')
             ->take(5)
             ->get()
             ->map(function ($m) {
                 return [
-                    'id_modul' => $m->id_modul,
+                    'kode_modul' => $m->kode_modul,
                     'judul_modul' => $m->judul_modul,
-                    'deskripsi' => $m->deskripsi,
-                    'status' => $m->progressModul ?? 'Tersedia',
-                    'tipe' => $m->tipeModul->nama_tipe ?? 'Umum',
-                    'jenjang' => $m->jenjang->nama_jenjang ?? $m->jenjang->nama_tipe ?? 'Semua Jenjang',
+                    'deskripsi' => $m->berkas_materi,
+                    'status' => $m->status_modul ?? 'Tersedia',
+                    'tipe' => $m->tipeModul->nama_referensi ?? 'Umum',
+                    'jenjang' => $m->jenjang->nama_referensi ?? 'Semua Jenjang',
                     'foto_modul' => $this->resolvePhotoUrl($m->foto_modul),
                     'youtube_id' => $m->youtube_id,
                     'created_at' => $m->created_at ? $m->created_at->diffForHumans() : '-',
@@ -193,10 +208,10 @@ class DashboardController extends Controller
             'success' => true,
             'data' => [
                 'user' => [
-                    'id_user' => $user->id_user,
-                    'nama' => $user->nama,
+                    'id_pengguna' => $user->id_pengguna,
+                    'nama_pengguna' => $user->nama_pengguna,
                     'email' => $user->email,
-                    'id_tipeuser' => $user->id_tipeuser,
+                    'kode_tipe_pengguna' => $user->kode_tipe_pengguna,
                     'role_label' => $isGuru ? 'Guru' : 'Administrator',
                     'foto_profil' => $this->resolvePhotoUrl($user->foto_profil),
                 ],
@@ -218,13 +233,15 @@ class DashboardController extends Controller
      */
     public function teachers()
     {
-        $guruQuery = Guru::with('user')->latest('id_guru');
+        $guruQuery = User::where('kode_tipe_pengguna', MasterReferensi::PERAN_GURU)
+            ->orderByDesc('created_at')
+            ->orderBy('nama_pengguna');
 
         $withCounts = [];
-        if (Schema::hasTable('modul') && Schema::hasColumn('modul', 'id_pembuat') && Schema::hasTable('user')) {
+        if (Schema::hasTable('modul') && Schema::hasColumn('modul', 'id_pembuat')) {
             $withCounts[] = 'moduls';
         }
-        if (Schema::hasTable('quiz') && Schema::hasColumn('quiz', 'id_pembuat') && Schema::hasTable('user')) {
+        if (Schema::hasTable('kuis') && Schema::hasColumn('kuis', 'id_pembuat')) {
             $withCounts[] = 'quizzes';
         }
         if (! empty($withCounts)) {
@@ -232,17 +249,13 @@ class DashboardController extends Controller
         }
 
         $teachers = $guruQuery->get()->map(function ($g) {
-            $status = $g->user
-                ? ($g->user->status_akun ?? 'Aktif')
-                : 'Tanpa Akun';
-
             return [
-                'id_guru' => $g->id_guru,
-                'nama' => $g->nama,
+                'id_pengguna' => $g->id_pengguna,
+                'nama_pengguna' => $g->nama_pengguna,
                 'nik' => $g->nik,
-                'no_telepon' => $g->no_telepon,
-                'email' => $g->user?->email,
-                'status' => $status,
+                'nomor_hp' => $g->nomor_hp,
+                'email' => $g->email,
+                'status' => $g->status_akun ?? 'Aktif',
                 'jumlah_modul' => (int) ($g->moduls_count ?? 0),
                 'jumlah_quiz' => (int) ($g->quizzes_count ?? 0),
             ];
@@ -259,26 +272,30 @@ class DashboardController extends Controller
      */
     public function students(Request $request)
     {
-        $query = User::where('id_tipeuser', 3)->with('jenjang');
+        $query = User::where('kode_tipe_pengguna', MasterReferensi::PERAN_SISWA)
+            ->withTotalPoin()
+            ->with(['jenjang', 'tingkatKelas']);
 
         if ($request->filled('search')) {
             $search = $request->search;
             $query->where(function ($q) use ($search) {
-                $q->where('nama', 'like', "%{$search}%")
-                    ->orWhere('nisn', 'like', "%{$search}%")
-                    ->orWhere('email', 'like', "%{$search}%");
+                $q->where('pengguna.nama_pengguna', 'like', "%{$search}%")
+                    ->orWhere('pengguna.nisn', 'like', "%{$search}%")
+                    ->orWhere('pengguna.email', 'like', "%{$search}%");
             });
         }
 
-        $students = $query->latest('id_user')->get()->map(function ($s) {
+        $students = $query->orderByDesc('pengguna.created_at')->get()->map(function ($s) {
             return [
-                'id_user' => $s->id_user,
-                'nama' => $s->nama,
+                'id_pengguna' => $s->id_pengguna,
+                'nama_pengguna' => $s->nama_pengguna,
                 'nisn' => $s->nisn,
                 'email' => $s->email,
                 'foto_profil' => $this->resolvePhotoUrl($s->foto_profil),
-                'kelas' => $s->kelas,
-                'jenjang' => $s->jenjang->nama_jenjang ?? 'Umum',
+                'tingkat_kelas' => $s->tingkatKelas?->nama_tingkat_kelas,
+                'kode_tingkat_kelas' => $s->kode_tingkat_kelas,
+                'jenjang' => $s->jenjang->nama_referensi ?? 'Umum',
+                'kode_jenjang' => $s->kode_jenjang,
                 'status' => $s->status_akun ?? 'Aktif',
                 'total_poin' => (int) ($s->total_poin ?? 0),
             ];
@@ -303,14 +320,14 @@ class DashboardController extends Controller
         Achievement::syncForUser($user);
         $user->refresh()->load(['jenjang', 'tingkatKelas']);
 
-        // Return only the parents linked to the authenticated student's account.
         $orangTua = $user->orangtuaList()
-            ->whereHas('orangtua', fn ($query) => $query->where('id_tipeuser', 4))
-            ->with('orangtua:id_user,nama,nomor_hp,email')
-            ->orderBy('id')
+            ->whereHas('orangtua', fn ($query) => $query->where('kode_tipe_pengguna', MasterReferensi::PERAN_ORTU))
+            ->with('orangtua:id_pengguna,nama_pengguna,nomor_hp,email')
+            ->orderBy('id_orangtua')
             ->get()
             ->map(fn ($relasi) => [
-                'nama' => $relasi->orangtua->nama,
+                'id_pengguna' => $relasi->orangtua->id_pengguna,
+                'nama_pengguna' => $relasi->orangtua->nama_pengguna,
                 'nomor_hp' => $relasi->orangtua->nomor_hp,
                 'email' => $relasi->orangtua->email,
             ])
@@ -319,17 +336,12 @@ class DashboardController extends Controller
         $rankTier = $user->rank_tier;
         $qrPayload = method_exists($user, 'qrPayload') ? $user->qrPayload() : null;
 
-        $hasIsLulus = Schema::hasColumn('hasilquizmodul', 'is_lulus');
-        $kuisLulusExpr = $hasIsLulus
-            ? 'COUNT(DISTINCT CASE WHEN is_lulus = 1 THEN id_quiz END) as kuis_lulus'
-            : 'COUNT(DISTINCT id_quiz) as kuis_lulus';
-
-        $scoreSummary = HasilQuizModul::where('id_user', $user->id_user)
-            ->selectRaw("COUNT(*) as total_percobaan, {$kuisLulusExpr}, COUNT(DISTINCT id_quiz) as jumlah_kuis, COALESCE(SUM(total_poin), 0) as total_poin_maks, COALESCE(SUM(poin_didapat), 0) as total_poin_didapat")
+        $scoreSummary = HasilQuizModul::where('id_pengguna', $user->id_pengguna)
+            ->selectRaw('COUNT(*) as total_percobaan, COUNT(DISTINCT CASE WHEN status_lulus = 1 THEN kode_kuis END) as kuis_lulus, COUNT(DISTINCT kode_kuis) as jumlah_kuis, COALESCE(SUM(total_poin), 0) as total_poin_maks, COALESCE(SUM(poin_didapat), 0) as total_poin_didapat')
             ->first();
 
-        $quizResults = HasilQuizModul::where('id_user', $user->id_user)
-            ->with('quiz:id_quiz,judul')
+        $quizResults = HasilQuizModul::where('id_pengguna', $user->id_pengguna)
+            ->with('quiz:kode_kuis,judul_kuis')
             ->latest('id_hasil')
             ->take(10)
             ->get()
@@ -340,18 +352,18 @@ class DashboardController extends Controller
 
                 return [
                     'id_hasil' => (int) $hasil->id_hasil,
-                    'id_quiz' => (int) $hasil->id_quiz,
-                    'judul_quiz' => $hasil->quiz->judul ?? 'Kuis',
+                    'kode_kuis' => $hasil->kode_kuis,
+                    'judul_kuis' => $hasil->quiz->judul_kuis ?? 'Kuis',
                     'total_poin' => (int) $hasil->total_poin,
                     'poin_didapat' => (int) $hasil->poin_didapat,
                     'nilai' => $nilai,
-                    'is_lulus' => (bool) $hasil->is_lulus,
-                    'tanggal' => $hasil->waktu_dapat ? $hasil->waktu_dapat->format('d M Y, H:i') : ($hasil->created_at ? $hasil->created_at->format('d M Y, H:i') : '-'),
+                    'status_lulus' => (bool) $hasil->status_lulus,
+                    'tanggal' => $hasil->waktu_pengerjaan ? $hasil->waktu_pengerjaan->format('d M Y, H:i') : ($hasil->created_at ? $hasil->created_at->format('d M Y, H:i') : '-'),
                 ];
             });
 
         $achievements = PencapaianUser::with('achievement')
-            ->where('id_user', $user->id_user)
+            ->where('id_pengguna', $user->id_pengguna)
             ->orderByDesc('waktu_pencapaian')
             ->take(10)
             ->get()
@@ -360,9 +372,9 @@ class DashboardController extends Controller
                 $gambar = $ach?->gambar_url ? (filter_var($ach->gambar_url, FILTER_VALIDATE_URL) ? $ach->gambar_url : asset($ach->gambar_url)) : null;
 
                 return [
-                    'id_pencapaian' => (int) $p->id_pencapaian,
-                    'nama' => $p->nama ?? $ach?->nama_achivement ?? 'Penghargaan',
-                    'deskripsi' => $ach?->deskripsi ?? 'Capaian prestasi belajar',
+                    'kode_penghargaan' => $p->kode_penghargaan,
+                    'nama_penghargaan' => $ach?->nama_penghargaan ?? 'Penghargaan',
+                    'deskripsi' => $ach?->deskripsi_penghargaan ?? 'Capaian prestasi belajar',
                     'gambar_url' => $gambar,
                     'tanggal' => $p->waktu_pencapaian ? $p->waktu_pencapaian->format('d M Y') : ($p->created_at ? $p->created_at->format('d M Y') : '-'),
                 ];
@@ -374,21 +386,20 @@ class DashboardController extends Controller
             'success' => true,
             'data' => [
                 'user' => [
-                    'id_user' => (int) $user->id_user,
-                    'nama' => $user->nama,
-                    'username' => $user->username ?? $user->nama,
+                    'id_pengguna' => $user->id_pengguna,
+                    'nama_pengguna' => $user->nama_pengguna,
+                    'nama_akun' => $user->nama_akun ?? $user->nama_pengguna,
                     'email' => $user->email,
                     'nisn' => $user->nisn ?? '-',
                     'nomor_hp' => $user->nomor_hp ?? '-',
                     'asal_sekolah' => $user->asal_sekolah ?? '-',
-                    'kelas' => $user->kelas ?? '-',
-                    'id_tingkat_kelas' => $user->id_tingkat_kelas ? (int) $user->id_tingkat_kelas : null,
-                    'nama_tingkat_kelas' => $user->tingkatKelas->nama ?? null,
-                    'id_jenjang' => $user->id_jenjang ? (int) $user->id_jenjang : null,
-                    'nama_jenjang' => $user->jenjang->nama_tipe ?? $user->jenjang->nama_jenjang ?? '-',
+                    'kode_tingkat_kelas' => $user->kode_tingkat_kelas,
+                    'nama_tingkat_kelas' => $user->tingkatKelas->nama_tingkat_kelas ?? null,
+                    'kode_jenjang' => $user->kode_jenjang,
+                    'nama_jenjang' => $user->jenjang->nama_referensi ?? '-',
                     'total_poin' => (int) ($user->total_poin ?? 0),
                     'foto_profil' => $fotoUrl,
-                    'hero_theme' => $user->resolvedHeroTheme(),
+                    'tema_tampilan' => $user->resolvedHeroTheme(),
                     'qr_payload' => $qrPayload,
                 ],
                 'orang_tua' => $orangTua,
@@ -424,23 +435,29 @@ class DashboardController extends Controller
             return response()->json(['success' => false, 'message' => 'Unauthenticated.'], 401);
         }
 
+        $request->merge([
+            'nama_akun' => $request->input('nama_akun') ?? $request->input('username'),
+            'kode_tingkat_kelas' => $request->input('kode_tingkat_kelas') ?? $request->input('id_tingkat_kelas'),
+            'tema_tampilan' => $request->input('tema_tampilan') ?? $request->input('hero_theme'),
+        ]);
+
         $validated = $request->validate([
-            'username' => ['nullable', 'string', 'max:50'],
+            'nama_akun' => ['nullable', 'string', 'max:50'],
             'nomor_hp' => ['nullable', 'string', 'max:20'],
             'asal_sekolah' => ['nullable', 'string', 'max:255'],
             'password' => ['nullable', 'string', 'min:6'],
             'foto_profil' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:2048'],
-            'id_tingkat_kelas' => [
+            'kode_tingkat_kelas' => [
                 'nullable',
-                'integer',
-                Rule::exists('tingkat_kelas', 'id_tingkat')
-                    ->where(fn ($query) => $query->where('id_jenjang', $user->id_jenjang)),
+                'string',
+                Rule::exists('tingkat_kelas', 'kode_tingkat_kelas')
+                    ->where(fn ($query) => $query->where('kode_jenjang', $user->kode_jenjang)),
             ],
-            'hero_theme' => ['nullable', 'string', Rule::in(array_keys(User::HERO_THEMES))],
+            'tema_tampilan' => ['nullable', 'string', Rule::in(array_keys(User::HERO_THEMES))],
         ]);
 
-        if (! empty($validated['username'])) {
-            $user->username = $validated['username'];
+        if (! empty($validated['nama_akun'])) {
+            $user->nama_akun = $validated['nama_akun'];
         }
         if (array_key_exists('nomor_hp', $validated)) {
             $user->nomor_hp = $validated['nomor_hp'];
@@ -448,14 +465,14 @@ class DashboardController extends Controller
         if (array_key_exists('asal_sekolah', $validated)) {
             $user->asal_sekolah = $validated['asal_sekolah'];
         }
-        if (array_key_exists('id_tingkat_kelas', $validated)) {
-            $user->id_tingkat_kelas = $validated['id_tingkat_kelas'] ?: null;
+        if (array_key_exists('kode_tingkat_kelas', $validated)) {
+            $user->kode_tingkat_kelas = $validated['kode_tingkat_kelas'] ?: null;
         }
         if (! empty($validated['password'])) {
             $user->password = bcrypt($validated['password']);
         }
-        if (! empty($validated['hero_theme']) && Schema::hasColumn('user', 'hero_theme')) {
-            $user->hero_theme = $validated['hero_theme'];
+        if (! empty($validated['tema_tampilan']) && Schema::hasColumn('pengguna', 'tema_tampilan')) {
+            $user->tema_tampilan = $validated['tema_tampilan'];
         }
 
         if ($request->hasFile('foto_profil')) {
@@ -474,13 +491,14 @@ class DashboardController extends Controller
             'success' => true,
             'message' => 'Profil berhasil diperbarui.',
             'user' => [
-                'nama' => $user->nama,
-                'username' => $user->username,
+                'id_pengguna' => $user->id_pengguna,
+                'nama_pengguna' => $user->nama_pengguna,
+                'nama_akun' => $user->nama_akun,
                 'email' => $user->email,
                 'nomor_hp' => $user->nomor_hp,
                 'asal_sekolah' => $user->asal_sekolah,
                 'foto_profil' => $fotoUrl,
-                'hero_theme' => $user->resolvedHeroTheme(),
+                'tema_tampilan' => $user->resolvedHeroTheme(),
             ],
         ]);
     }
@@ -495,20 +513,24 @@ class DashboardController extends Controller
             return response()->json(['success' => false, 'message' => 'Unauthenticated.'], 401);
         }
 
-        $validated = $request->validate([
-            'hero_theme' => ['required', 'string', Rule::in(array_keys(User::HERO_THEMES))],
+        $request->merge([
+            'tema_tampilan' => $request->input('tema_tampilan') ?? $request->input('hero_theme'),
         ]);
 
-        $theme = $validated['hero_theme'];
+        $validated = $request->validate([
+            'tema_tampilan' => ['required', 'string', Rule::in(array_keys(User::HERO_THEMES))],
+        ]);
 
-        if (! Schema::hasColumn('user', 'hero_theme')) {
+        $theme = $validated['tema_tampilan'];
+
+        if (! Schema::hasColumn('pengguna', 'tema_tampilan')) {
             return response()->json([
                 'success' => false,
-                'message' => 'Kolom hero_theme belum tersedia di database. Jalankan php artisan migrate.',
+                'message' => 'Kolom tema_tampilan belum tersedia di database.',
             ], 500);
         }
 
-        $user->hero_theme = $theme;
+        $user->tema_tampilan = $theme;
         $user->save();
 
         $savedTheme = $user->resolvedHeroTheme();
@@ -518,7 +540,7 @@ class DashboardController extends Controller
             'success' => true,
             'message' => "Tema hero dashboard berhasil diganti ke {$label}.",
             'data' => [
-                'hero_theme' => $savedTheme,
+                'tema_tampilan' => $savedTheme,
                 'label' => $label,
             ],
         ]);
@@ -534,22 +556,21 @@ class DashboardController extends Controller
             return response()->json(['success' => false, 'message' => 'Unauthenticated.'], 401);
         }
 
-        // Ambil daftar ID siswa yang terhubung dengan orang tua ini
-        $siswaIds = OrangtuaSiswa::where('id_orangtua', $user->id_user)
+        $siswaIds = OrangtuaSiswa::where('id_orangtua', $user->id_pengguna)
             ->pluck('id_siswa')
             ->toArray();
 
-        // Ambil daftar data anak lengkap
-        $children = User::whereIn('id_user', $siswaIds)
+        $children = User::whereIn('id_pengguna', $siswaIds)
+            ->withTotalPoin()
             ->with('jenjang')
             ->get()
             ->map(function ($s) {
                 return [
-                    'id_user' => $s->id_user,
-                    'nama' => $s->nama,
+                    'id_pengguna' => $s->id_pengguna,
+                    'nama_pengguna' => $s->nama_pengguna,
                     'nisn' => $s->nisn,
-                    'jenjang' => $s->jenjang->nama_jenjang ?? 'SD',
-                    'id_jenjang' => $s->id_jenjang,
+                    'jenjang' => $s->jenjang->nama_referensi ?? 'SD',
+                    'kode_jenjang' => $s->kode_jenjang,
                     'total_poin' => (int) ($s->total_poin ?? 0),
                     'foto_profil' => $this->resolvePhotoUrl($s->foto_profil),
                 ];
@@ -560,7 +581,8 @@ class DashboardController extends Controller
                 'success' => true,
                 'data' => [
                     'parent' => [
-                        'nama' => $user->nama,
+                        'id_pengguna' => $user->id_pengguna,
+                        'nama_pengguna' => $user->nama_pengguna,
                         'email' => $user->email,
                     ],
                     'selected_student' => null,
@@ -582,10 +604,9 @@ class DashboardController extends Controller
             ]);
         }
 
-        // Tentukan siswa terpilih: dari query string ?siswa_id=... atau default anak pertama
-        $activeSiswaId = (int) $request->input('siswa_id', $siswaIds[0]);
-        if (! in_array($activeSiswaId, $siswaIds)) {
-            $activeSiswaId = $siswaIds[0];
+        $activeSiswaId = (string) $request->input('siswa_id', $siswaIds[0]);
+        if (! in_array($activeSiswaId, $siswaIds, true)) {
+            $activeSiswaId = (string) $siswaIds[0];
         }
 
         $selectedStudent = User::with('jenjang')->find($activeSiswaId);
@@ -594,16 +615,17 @@ class DashboardController extends Controller
             $selectedStudent->refresh();
         }
 
-        // Hitung statistik anak terpilih
-        $hasilList = HasilQuizModul::where('id_user', $activeSiswaId)
+        $hasilList = HasilQuizModul::where('id_pengguna', $activeSiswaId)
             ->with('quiz')
-            ->orderByDesc('waktu_dapat')
+            ->orderByDesc('waktu_pengerjaan')
             ->get();
 
         $totalQuizDikerjakan = $hasilList->count();
-        $totalQuizTersedia = Quiz::where('id_jenjang', $selectedStudent->id_jenjang ?? null)->count();
+        $totalQuizTersedia = Quiz::bukanDungeon()
+            ->when($selectedStudent?->kode_jenjang, fn ($q) => $q->where('kode_jenjang', $selectedStudent->kode_jenjang))
+            ->count();
         if ($totalQuizTersedia === 0) {
-            $totalQuizTersedia = Quiz::count();
+            $totalQuizTersedia = Quiz::bukanDungeon()->count();
         }
 
         $avgNilai = 0;
@@ -615,24 +637,26 @@ class DashboardController extends Controller
             });
         }
 
-        $modulSelesai = HasilQuizModul::where('id_user', $activeSiswaId)
-            ->where('is_lulus', true)
-            ->distinct('id_quiz')
-            ->count('id_quiz');
+        $modulSelesai = Schema::hasTable('progres_modul_siswa')
+            ? ProgresModulSiswa::where('id_siswa', $activeSiswaId)->where('status_tuntas', true)->count()
+            : 0;
 
-        $totalModul = Modul::where('id_jenjang', $selectedStudent->id_jenjang ?? null)->count();
+        $totalModul = Modul::published()
+            ->when($selectedStudent?->kode_jenjang, fn ($q) => $q->where('kode_jenjang', $selectedStudent->kode_jenjang))
+            ->count();
         if ($totalModul === 0) {
-            $totalModul = Modul::count();
+            $totalModul = Modul::published()->count();
         }
 
         $kkm = 75;
         $statusEval = $avgNilai >= $kkm ? 'Tuntas Mandiri' : 'Perlu Bimbingan';
 
         $totalPoin = (int) ($selectedStudent->total_poin ?? 0);
-        $rankKelas = DB::table('user')
-            ->where('id_tipeuser', 3)
-            ->where('id_jenjang', $selectedStudent->id_jenjang)
-            ->where('total_poin', '>', $totalPoin)
+        $rankKelas = DB::table('pengguna as u')
+            ->leftJoin('v_total_poin_pengguna as vtp', 'vtp.id_pengguna', '=', 'u.id_pengguna')
+            ->where('u.kode_tipe_pengguna', MasterReferensi::PERAN_SISWA)
+            ->where('u.kode_jenjang', $selectedStudent->kode_jenjang)
+            ->whereRaw('COALESCE(vtp.total_poin, 0) > ?', [$totalPoin])
             ->count() + 1;
 
         $stats = [
@@ -647,7 +671,6 @@ class DashboardController extends Controller
             'rank_kelas' => $rankKelas,
         ];
 
-        // Aktivitas terbaru (8 aktivitas kuis terakhir)
         $recentActivities = $hasilList->take(8)->map(function ($h) {
             $nilai = $h->total_poin > 0
                 ? round(($h->poin_didapat / $h->total_poin) * 100, 1)
@@ -655,25 +678,24 @@ class DashboardController extends Controller
 
             return [
                 'id_hasil' => $h->id_hasil,
-                'judul' => $h->quiz?->judul ?? 'Kuis Belajar',
+                'judul' => $h->quiz?->judul_kuis ?? 'Kuis Belajar',
                 'nilai' => $nilai,
                 'skor' => "{$h->poin_didapat} / {$h->total_poin} Poin",
-                'is_lulus' => (bool) $h->is_lulus,
-                'tanggal' => $h->waktu_dapat ? date('d M Y, H:i', strtotime($h->waktu_dapat)) : '-',
+                'status_lulus' => (bool) $h->status_lulus,
+                'tanggal' => $h->waktu_pengerjaan ? $h->waktu_pengerjaan->format('d M Y, H:i') : '-',
             ];
         })->values();
 
-        // Pencapaian terbaru
-        $achievements = PencapaianUser::where('id_user', $activeSiswaId)
+        $achievements = PencapaianUser::where('id_pengguna', $activeSiswaId)
             ->with('achievement')
             ->orderByDesc('waktu_pencapaian')
             ->take(5)
             ->get()
             ->map(function ($p) {
                 return [
-                    'id_pencapaian' => $p->id_pencapaian,
-                    'judul' => $p->achievement?->nama_achivement ?? ($p->nama ?? 'Prestasi Belajar'),
-                    'deskripsi' => $p->achievement?->deskripsi ?? 'Capaian istimewa ananda',
+                    'kode_penghargaan' => $p->kode_penghargaan,
+                    'judul' => $p->achievement?->nama_penghargaan ?? 'Prestasi Belajar',
+                    'deskripsi' => $p->achievement?->deskripsi_penghargaan ?? 'Capaian istimewa ananda',
                     'gambar_url' => $p->achievement?->gambar_url ?? null,
                     'tanggal' => $p->waktu_pencapaian ? $p->waktu_pencapaian->format('d M Y') : '-',
                 ];
@@ -683,15 +705,16 @@ class DashboardController extends Controller
             'success' => true,
             'data' => [
                 'parent' => [
-                    'nama' => $user->nama,
+                    'id_pengguna' => $user->id_pengguna,
+                    'nama_pengguna' => $user->nama_pengguna,
                     'email' => $user->email,
                 ],
                 'selected_student' => [
-                    'id_user' => $selectedStudent->id_user,
-                    'nama' => $selectedStudent->nama,
+                    'id_pengguna' => $selectedStudent->id_pengguna,
+                    'nama_pengguna' => $selectedStudent->nama_pengguna,
                     'nisn' => $selectedStudent->nisn,
-                    'jenjang' => $selectedStudent->jenjang->nama_jenjang ?? 'SD',
-                    'id_jenjang' => $selectedStudent->id_jenjang,
+                    'jenjang' => $selectedStudent->jenjang->nama_referensi ?? 'SD',
+                    'kode_jenjang' => $selectedStudent->kode_jenjang,
                     'total_poin' => $totalPoin,
                 ],
                 'children' => $children,
@@ -712,26 +735,26 @@ class DashboardController extends Controller
             return response()->json(['success' => false, 'message' => 'Unauthenticated.'], 401);
         }
 
-        // Tentukan jenjang aktif
         $rawJenjang = $request->input('jenjang');
-        $activeJenjangId = null;
+        $activeJenjangKode = null;
 
         if ($rawJenjang !== null && $rawJenjang !== '' && $rawJenjang !== 'all' && $rawJenjang !== '0') {
-            $activeJenjangId = (int) $rawJenjang;
-        } elseif ($rawJenjang === null && $user->isSiswa() && $user->id_jenjang) {
-            $activeJenjangId = (int) $user->id_jenjang;
+            $activeJenjangKode = $this->resolveJenjangKode($rawJenjang);
+        } elseif ($rawJenjang === null && $user->isSiswa() && $user->kode_jenjang) {
+            $activeJenjangKode = (string) $user->kode_jenjang;
         }
 
-        $query = User::where('id_tipeuser', 3)
+        $query = User::where('kode_tipe_pengguna', MasterReferensi::PERAN_SISWA)
             ->where(function ($q) {
-                $q->whereNull('status_akun')->orWhere('status_akun', '!=', 'Nonaktif');
+                $q->whereNull('pengguna.status_akun')->orWhere('pengguna.status_akun', '!=', 'Nonaktif');
             })
+            ->withTotalPoin()
             ->with('jenjang')
             ->orderByDesc('total_poin')
-            ->orderBy('nama');
+            ->orderBy('pengguna.nama_pengguna');
 
-        if ($activeJenjangId !== null && $activeJenjangId > 0) {
-            $query->where('id_jenjang', $activeJenjangId);
+        if ($activeJenjangKode !== null && $activeJenjangKode !== '') {
+            $query->where('pengguna.kode_jenjang', $activeJenjangKode);
         }
 
         $limit = min(max((int) $request->input('limit', 50), 10), 100);
@@ -757,57 +780,60 @@ class DashboardController extends Controller
 
             return [
                 'rank' => $rankCounter++,
-                'id_user' => $s->id_user,
-                'nama' => $s->nama,
-                'username' => $s->username,
-                'jenjang' => $s->jenjang->nama_jenjang ?? 'SD',
-                'id_jenjang' => $s->id_jenjang,
+                'id_pengguna' => $s->id_pengguna,
+                'nama_pengguna' => $s->nama_pengguna,
+                'nama_akun' => $s->nama_akun,
+                'jenjang' => $s->jenjang->nama_referensi ?? 'SD',
+                'kode_jenjang' => $s->kode_jenjang,
                 'total_poin' => $pts,
                 'tier' => $tierResolver($pts),
                 'foto_profil' => $foto,
             ];
         })->values();
 
-        // Hitung peringkat user yang login (jika siswa)
         $myRank = null;
         if ($user->isSiswa()) {
             $myPoints = (int) ($user->total_poin ?? 0);
-            $betterCount = User::where('id_tipeuser', 3)
+            $betterCount = DB::table('pengguna as u')
+                ->leftJoin('v_total_poin_pengguna as vtp', 'vtp.id_pengguna', '=', 'u.id_pengguna')
+                ->where('u.kode_tipe_pengguna', MasterReferensi::PERAN_SISWA)
                 ->where(function ($q) {
-                    $q->whereNull('status_akun')->orWhere('status_akun', '!=', 'Nonaktif');
+                    $q->whereNull('u.status_akun')->orWhere('u.status_akun', '!=', 'Nonaktif');
                 })
-                ->when($activeJenjangId !== null && $activeJenjangId > 0, fn ($q) => $q->where('id_jenjang', $activeJenjangId))
-                ->where('total_poin', '>', $myPoints)
+                ->when($activeJenjangKode !== null && $activeJenjangKode !== '', fn ($q) => $q->where('u.kode_jenjang', $activeJenjangKode))
+                ->whereRaw('COALESCE(vtp.total_poin, 0) > ?', [$myPoints])
                 ->count();
 
             $myFoto = $this->resolvePhotoUrl($user->foto_profil);
 
             $myRank = [
                 'rank' => $betterCount + 1,
-                'id_user' => $user->id_user,
-                'nama' => $user->nama,
-                'username' => $user->username,
-                'jenjang' => $user->jenjang->nama_jenjang ?? 'SD',
-                'id_jenjang' => $user->id_jenjang,
+                'id_pengguna' => $user->id_pengguna,
+                'nama_pengguna' => $user->nama_pengguna,
+                'nama_akun' => $user->nama_akun,
+                'jenjang' => $user->jenjang->nama_referensi ?? 'SD',
+                'kode_jenjang' => $user->kode_jenjang,
                 'total_poin' => $myPoints,
                 'tier' => $tierResolver($myPoints),
                 'foto_profil' => $myFoto,
             ];
         }
 
-        $jenjangOptions = [
-            ['id' => 0, 'nama' => 'Semua'],
-            ['id' => 1, 'nama' => 'SD'],
-            ['id' => 2, 'nama' => 'SMP'],
-            ['id' => 3, 'nama' => 'SMA'],
-        ];
+        $jenjangOptions = collect([['kode' => 'all', 'nama' => 'Semua']])
+            ->concat(
+                MasterReferensi::jenjang()->get()->map(fn ($j) => [
+                    'kode' => $j->kode_referensi,
+                    'nama' => $j->nama_referensi,
+                ])
+            )
+            ->values();
 
         return response()->json([
             'success' => true,
             'data' => [
                 'leaderboard' => $leaderboard,
                 'my_rank' => $myRank,
-                'active_jenjang_id' => $activeJenjangId ?? 0,
+                'active_jenjang' => $activeJenjangKode ?? 'all',
                 'jenjang_options' => $jenjangOptions,
             ],
         ]);

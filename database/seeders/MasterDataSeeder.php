@@ -4,6 +4,7 @@ namespace Database\Seeders;
 
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 class MasterDataSeeder extends Seeder
 {
@@ -11,42 +12,28 @@ class MasterDataSeeder extends Seeder
     {
         $now = now();
 
-        DB::table('jenjang')->insertOrIgnore([
-            ['id_jenjang' => 1, 'nama_tipe' => 'SD', 'created_at' => $now, 'updated_at' => $now],
-            ['id_jenjang' => 2, 'nama_tipe' => 'SMP', 'created_at' => $now, 'updated_at' => $now],
-            ['id_jenjang' => 3, 'nama_tipe' => 'SMA', 'created_at' => $now, 'updated_at' => $now],
+        DB::table('master_referensi')->insertOrIgnore([
+            ['kode_referensi' => 'JNJ-SD', 'grup_referensi' => 'jenjang', 'nama_referensi' => 'SD', 'urutan' => 1, 'status_aktif' => 1, 'created_at' => $now, 'updated_at' => $now],
+            ['kode_referensi' => 'JNJ-SMP', 'grup_referensi' => 'jenjang', 'nama_referensi' => 'SMP', 'urutan' => 2, 'status_aktif' => 1, 'created_at' => $now, 'updated_at' => $now],
+            ['kode_referensi' => 'JNJ-SMA', 'grup_referensi' => 'jenjang', 'nama_referensi' => 'SMA', 'urutan' => 3, 'status_aktif' => 1, 'created_at' => $now, 'updated_at' => $now],
+            ['kode_referensi' => 'PERAN-ADMIN', 'grup_referensi' => 'tipe_pengguna', 'nama_referensi' => 'admin', 'urutan' => 1, 'status_aktif' => 1, 'created_at' => $now, 'updated_at' => $now],
+            ['kode_referensi' => 'PERAN-GURU', 'grup_referensi' => 'tipe_pengguna', 'nama_referensi' => 'guru', 'urutan' => 2, 'status_aktif' => 1, 'created_at' => $now, 'updated_at' => $now],
+            ['kode_referensi' => 'PERAN-SISWA', 'grup_referensi' => 'tipe_pengguna', 'nama_referensi' => 'siswa', 'urutan' => 3, 'status_aktif' => 1, 'created_at' => $now, 'updated_at' => $now],
+            ['kode_referensi' => 'PERAN-ORTU', 'grup_referensi' => 'tipe_pengguna', 'nama_referensi' => 'orangtua', 'urutan' => 4, 'status_aktif' => 1, 'created_at' => $now, 'updated_at' => $now],
+            ['kode_referensi' => 'MDL-VIDEO', 'grup_referensi' => 'tipe_modul', 'nama_referensi' => 'Video', 'urutan' => 1, 'status_aktif' => 1, 'created_at' => $now, 'updated_at' => $now],
+            ['kode_referensi' => 'MDL-PDF', 'grup_referensi' => 'tipe_modul', 'nama_referensi' => 'PDF', 'urutan' => 2, 'status_aktif' => 1, 'created_at' => $now, 'updated_at' => $now],
+            ['kode_referensi' => 'KUIS-HARIAN', 'grup_referensi' => 'tipe_kuis', 'nama_referensi' => 'Harian', 'urutan' => 1, 'status_aktif' => 1, 'created_at' => $now, 'updated_at' => $now],
+            ['kode_referensi' => 'KUIS-ULANGAN', 'grup_referensi' => 'tipe_kuis', 'nama_referensi' => 'Ulangan', 'urutan' => 2, 'status_aktif' => 1, 'created_at' => $now, 'updated_at' => $now],
+            ['kode_referensi' => 'KUIS-DUNGEON', 'grup_referensi' => 'tipe_kuis', 'nama_referensi' => 'Dungeon', 'urutan' => 3, 'status_aktif' => 1, 'created_at' => $now, 'updated_at' => $now],
+            ['kode_referensi' => 'TKT-MUDAH', 'grup_referensi' => 'tingkat_kuis', 'nama_referensi' => 'Mudah', 'urutan' => 1, 'status_aktif' => 1, 'created_at' => $now, 'updated_at' => $now],
+            ['kode_referensi' => 'TKT-SEDANG', 'grup_referensi' => 'tingkat_kuis', 'nama_referensi' => 'Sedang', 'urutan' => 2, 'status_aktif' => 1, 'created_at' => $now, 'updated_at' => $now],
+            ['kode_referensi' => 'TKT-SULIT', 'grup_referensi' => 'tingkat_kuis', 'nama_referensi' => 'Sulit', 'urutan' => 3, 'status_aktif' => 1, 'created_at' => $now, 'updated_at' => $now],
+            ['kode_referensi' => 'SOAL-PG', 'grup_referensi' => 'jenis_soal', 'nama_referensi' => 'Pilihan Ganda', 'urutan' => 1, 'status_aktif' => 1, 'created_at' => $now, 'updated_at' => $now],
+            ['kode_referensi' => 'SOAL-ESAI', 'grup_referensi' => 'jenis_soal', 'nama_referensi' => 'Essay', 'urutan' => 2, 'status_aktif' => 1, 'created_at' => $now, 'updated_at' => $now],
+            ['kode_referensi' => 'SOAL-BS', 'grup_referensi' => 'jenis_soal', 'nama_referensi' => 'Benar/Salah', 'urutan' => 3, 'status_aktif' => 1, 'created_at' => $now, 'updated_at' => $now],
         ]);
 
-        DB::table('tipeuser')->insertOrIgnore([
-            ['id_tipeUser' => 1, 'nama_tipe' => 'admin', 'created_at' => $now, 'updated_at' => $now],
-            ['id_tipeUser' => 2, 'nama_tipe' => 'guru', 'created_at' => $now, 'updated_at' => $now],
-            ['id_tipeUser' => 3, 'nama_tipe' => 'siswa', 'created_at' => $now, 'updated_at' => $now],
-        ]);
-
-        DB::table('tipemodul')->insertOrIgnore([
-            ['id_tipemodul' => 1, 'nama_tipe' => 'Video', 'created_at' => $now, 'updated_at' => $now],
-            ['id_tipemodul' => 2, 'nama_tipe' => 'PDF', 'created_at' => $now, 'updated_at' => $now],
-        ]);
-
-        DB::table('tipequiz')->insertOrIgnore([
-            ['id_tipequiz' => 1, 'nama_tipe' => 'Harian', 'created_at' => $now, 'updated_at' => $now],
-            ['id_tipequiz' => 2, 'nama_tipe' => 'Ulangan', 'created_at' => $now, 'updated_at' => $now],
-            ['id_tipequiz' => 3, 'nama_tipe' => 'Dungeon', 'created_at' => $now, 'updated_at' => $now],
-        ]);
-
-        DB::table('tingkatquiz')->insertOrIgnore([
-            ['id_tingkatquiz' => 1, 'nama_tingkat' => 'Mudah', 'created_at' => $now, 'updated_at' => $now],
-            ['id_tingkatquiz' => 2, 'nama_tingkat' => 'Sedang', 'created_at' => $now, 'updated_at' => $now],
-            ['id_tingkatquiz' => 3, 'nama_tingkat' => 'Sulit', 'created_at' => $now, 'updated_at' => $now],
-        ]);
-
-        DB::table('jenis_soal')->insertOrIgnore([
-            ['id_jenis_soal' => 1, 'nama_jenis_soal' => 'Pilihan Ganda', 'created_at' => $now, 'updated_at' => $now],
-            ['id_jenis_soal' => 2, 'nama_jenis_soal' => 'Essay', 'created_at' => $now, 'updated_at' => $now],
-            ['id_jenis_soal' => 3, 'nama_jenis_soal' => 'Benar/Salah', 'created_at' => $now, 'updated_at' => $now],
-        ]);
-
-        if (\Illuminate\Support\Facades\Schema::hasTable('mapel')) {
+        if (Schema::hasTable('mapel')) {
             $this->call(MapelSeeder::class);
         }
     }

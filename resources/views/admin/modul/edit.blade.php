@@ -56,7 +56,7 @@
                 </div>
             @endif
 
-            <form id="formModulEdit" action="{{ route('admin.modul.update', $module->id_modul) }}" method="POST" enctype="multipart/form-data" class="space-y-6">
+            <form id="formModulEdit" action="{{ route('admin.modul.update', $module->kode_modul) }}" method="POST" enctype="multipart/form-data" class="space-y-6">
                 @csrf
                 @method('PUT')
                 <input type="hidden" name="action_type" id="input-action-type" value="{{ $module->isDraft() ? 'draft' : 'publish' }}">
@@ -84,7 +84,7 @@
                     <select id="id_tipemodul" name="id_tipemodul" onchange="toggleInputType(); updatePreview();" required
                         class="w-full px-4 py-2.5 rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent text-sm transition">
                         @foreach ($tipeModul as $tipe)
-                            <option value="{{ $tipe->id_tipemodul }}" {{ old('id_tipemodul', $module->id_tipemodul) == $tipe->id_tipemodul ? 'selected' : '' }}>{{ $tipe->nama_tipe }}</option>
+                            <option value="{{ $tipe->kode_referensi }}" data-name="{{ $tipe->nama_referensi }}" {{ old('id_tipemodul', $module->kode_tipe_modul) == $tipe->kode_referensi ? 'selected' : '' }}>{{ $tipe->nama_referensi }}</option>
                         @endforeach
                     </select>
                 </div>
@@ -96,7 +96,7 @@
                     <select id="id_jenjang" name="id_jenjang" onchange="updatePreview(); filterAndSortQuizzes()" required
                         class="w-full px-4 py-2.5 rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent text-sm transition">
                         @foreach ($jenjang as $j)
-                            <option value="{{ $j->id_jenjang }}" data-name="{{ $j->nama_tipe }}" {{ old('id_jenjang', $module->id_jenjang) == $j->id_jenjang ? 'selected' : '' }}>{{ $j->nama_tipe }}</option>
+                            <option value="{{ $j->kode_referensi }}" data-name="{{ $j->nama_referensi }}" {{ old('id_jenjang', $module->kode_jenjang) == $j->kode_referensi ? 'selected' : '' }}>{{ $j->nama_referensi }}</option>
                         @endforeach
                     </select>
                 </div>
@@ -108,16 +108,16 @@
                     </label>
                     <select id="id_tingkat_kelas" name="id_tingkat_kelas" required
                         class="w-full px-4 py-2.5 rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent text-sm transition">
-                        <option value="" disabled {{ old('id_tingkat_kelas', $module->id_tingkat_kelas) ? '' : 'selected' }}>-- Pilih Tingkat Kelas --</option>
+                        <option value="" disabled {{ old('id_tingkat_kelas', $module->kode_tingkat_kelas) ? '' : 'selected' }}>-- Pilih Tingkat Kelas --</option>
                         @if(isset($tingkatKelasList))
                             @foreach ($tingkatKelasList as $tk)
-                                <option value="{{ $tk->id_tingkat }}" data-jenjang="{{ $tk->id_jenjang }}" {{ old('id_tingkat_kelas', $module->id_tingkat_kelas) == $tk->id_tingkat ? 'selected' : '' }}>
-                                    {{ $tk->nama }}
+                                <option value="{{ $tk->kode_tingkat_kelas }}" data-jenjang="{{ $tk->kode_jenjang }}" {{ old('id_tingkat_kelas', $module->kode_tingkat_kelas) == $tk->kode_tingkat_kelas ? 'selected' : '' }}>
+                                    {{ $tk->nama_tingkat_kelas }}
                                 </option>
                             @endforeach
                         @endif
                     </select>
-                    @if(!$module->id_tingkat_kelas)
+                    @if(!$module->kode_tingkat_kelas)
                         <p class="mt-1 text-xs font-medium text-amber-700">Modul lama ini belum memiliki tingkat kelas. Pilih kelas yang sesuai sebelum menyimpan.</p>
                     @endif
                 </div>
@@ -132,8 +132,8 @@
                         <option value="">-- Pilih Mata Pelajaran --</option>
                         @if(isset($mapelList))
                             @foreach ($mapelList as $m)
-                                <option value="{{ $m->id_mapel }}" data-jenjang="{{ $m->id_jenjang ?? '' }}" data-name="{{ $m->nama_mapel }}" {{ old('id_mapel', $module->id_mapel) == $m->id_mapel ? 'selected' : '' }}>
-                                    {{ $m->nama_mapel }}{{ $m->jenjang ? ' (' . $m->jenjang->nama_tipe . ')' : '' }}
+                                <option value="{{ $m->kode_mapel }}" data-label="{{ $m->nama_mapel }}" data-jenjang="{{ $m->kode_jenjang ?? '' }}" data-name="{{ $m->nama_mapel }}" {{ old('id_mapel', $module->kode_mapel) == $m->kode_mapel ? 'selected' : '' }}>
+                                    {{ $m->nama_mapel }}{{ $m->jenjang ? ' (' . $m->jenjang->nama_referensi . ')' : '' }}
                                 </option>
                             @endforeach
                         @endif
@@ -149,8 +149,8 @@
                             class="w-full px-4 py-2.5 rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent text-sm transition">
                             <option value="">-- Umum / Tanpa Pemilik Guru --</option>
                             @foreach ($guruUsers as $gUser)
-                                <option value="{{ $gUser->id_user }}" {{ old('id_pembuat', $module->id_pembuat) == $gUser->id_user ? 'selected' : '' }}>
-                                    {{ $gUser->nama }} ({{ $gUser->email }})
+                                <option value="{{ $gUser->id_pengguna }}" {{ old('id_pembuat', $module->id_pembuat) == $gUser->id_pengguna ? 'selected' : '' }}>
+                                    {{ $gUser->nama_pengguna }} ({{ $gUser->email }})
                                 </option>
                             @endforeach
                         </select>
@@ -192,7 +192,7 @@
                                 Nilai KKM Kuis Evaluasi (0 - 100) <span class="text-indigo-600 font-normal">(Default: 70)</span>
                             </label>
                             <div class="relative">
-                                <input type="number" id="kkm_quiz" name="kkm_quiz" min="0" max="100" value="{{ old('kkm_quiz', $module->kkm_quiz ?? 70) }}"
+                                <input type="number" id="kkm_quiz" name="kkm_quiz" min="0" max="100" value="{{ old('kkm_quiz', $module->kkm_kuis ?? 70) }}"
                                     class="w-full pl-9 pr-3 py-2 rounded-lg border border-slate-300 bg-white text-sm font-semibold text-slate-800 focus:ring-2 focus:ring-indigo-500 focus:outline-none transition">
                                 <span class="absolute left-3 top-2 text-indigo-600 text-sm">🎯</span>
                             </div>
@@ -270,15 +270,15 @@
                             class="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent text-xs transition font-medium">
                             <option value="" data-jenjang="" data-judul="" data-nama="">-- Tanpa Kuis Eksternal --</option>
                             @foreach ($quizzes as $quiz)
-                                <option value="{{ $quiz->id_quiz }}"
-                                    data-jenjang="{{ $quiz->id_jenjang }}"
-                                    data-judul="{{ strtolower($quiz->judul) }}"
-                                    data-nama="{{ $quiz->judul }}"
+                                <option value="{{ $quiz->kode_kuis }}"
+                                    data-jenjang="{{ $quiz->kode_jenjang }}"
+                                    data-judul="{{ strtolower($quiz->judul_kuis) }}"
+                                    data-nama="{{ $quiz->judul_kuis }}"
                                     data-draft="{{ $quiz->isDraft() ? '1' : '0' }}"
                                     data-created="{{ $quiz->created_at ? $quiz->created_at->timestamp : 0 }}"
-                                    data-jenjang-nama="{{ $quiz->jenjang->nama_tipe ?? '-' }}"
-                                    {{ old('id_quiz', $module->id_quiz) == $quiz->id_quiz ? 'selected' : '' }}>
-                                    [{{ $quiz->jenjang->nama_tipe ?? 'Umum' }}] {{ $quiz->judul }}{{ $quiz->isDraft() ? ' (Draf)' : '' }}
+                                    data-jenjang-nama="{{ $quiz->jenjang->nama_referensi ?? '-' }}"
+                                    {{ old('id_quiz', $module->kode_kuis) == $quiz->kode_kuis ? 'selected' : '' }}>
+                                    [{{ $quiz->jenjang->nama_referensi ?? 'Umum' }}] {{ $quiz->judul_kuis }}{{ $quiz->isDraft() ? ' (Draf)' : '' }}
                                 </option>
                             @endforeach
                         </select>
@@ -293,7 +293,7 @@
                         Unggah PDF Baru <span class="text-red-500">*</span>
                     </label>
                     <input type="file" id="file_upload" name="file_upload" accept=".pdf,application/pdf" onchange="validatePdfUpload(this); updatePreview()"
-                        data-existing-pdf="{{ $module->id_tipemodul == 2 && strtolower((string) $module->tipe_file) === 'pdf' && $module->file_materi && !filter_var($module->file_materi, FILTER_VALIDATE_URL) ? '1' : '0' }}"
+                        data-existing-pdf="{{ $module->kode_tipe_modul === \App\Models\MasterReferensi::MODUL_PDF && strtolower((string) $module->tipe_berkas) === 'pdf' && $module->berkas_materi && !filter_var($module->berkas_materi, FILTER_VALIDATE_URL) ? '1' : '0' }}"
                         class="w-full">
                     <p class="mt-1 text-xs text-slate-500">PDF baru maksimal 2MB.</p>
                     <div id="pdf_size_warning" role="alert" aria-live="assertive" class="hidden mt-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-800"></div>
@@ -303,8 +303,8 @@
                             {{ $message }}
                         </p>
                     @enderror
-                    @if($module->file_materi && $module->tipe_file != 'link')
-                        <p class="text-xs mt-1 text-slate-500">File saat ini: <a href="{{ Storage::url($module->file_materi) }}" target="_blank" class="text-blue-500 underline">Lihat File</a></p>
+                    @if($module->berkas_materi && $module->tipe_berkas != 'tautan')
+                        <p class="text-xs mt-1 text-slate-500">File saat ini: <a href="{{ Storage::url($module->berkas_materi) }}" target="_blank" class="text-blue-500 underline">Lihat File</a></p>
                     @endif
                 </div>
                 <!-- 5. Input Link Eksternal -->
@@ -312,7 +312,7 @@
                     <label for="file_link" class="block text-sm font-medium text-slate-700 mb-1">
                         Tautan Video <span class="text-red-500">*</span>
                     </label>
-                    <input type="url" id="file_link" name="file_link" value="{{ old('file_link', $module->tipe_file == 'link' ? $module->file_materi : '') }}"
+                    <input type="url" id="file_link" name="file_link" value="{{ old('file_link', $module->tipe_berkas == 'tautan' ? $module->berkas_materi : '') }}"
                         placeholder="https://www.youtube.com/watch?v=..."
                         oninput="previewYoutubeEdit(this.value); updatePreview()"
                         class="w-full px-4 py-2.5 rounded-lg border @error('file_link') border-rose-500 ring-1 ring-rose-500 @else border-slate-300 @enderror focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent text-sm transition">
@@ -402,8 +402,8 @@
                     </div>
                     <div class="pt-3 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500">
                         <span id="preview_file_status" class="flex items-center gap-1.5 text-slate-400">
-                            @if($module->file_materi)
-                                {{ $module->tipe_file === 'link' ? 'Tautan video tersimpan' : 'PDF tersimpan' }}
+                            @if($module->berkas_materi)
+                                {{ $module->tipe_berkas === 'tautan' ? 'Tautan video tersimpan' : 'PDF tersimpan' }}
                             @else
                                 Belum ada berkas/link
                             @endif
@@ -418,12 +418,12 @@
                     <span class="text-xs font-semibold uppercase tracking-wider">Live Preview Materi</span>
                 </div>
                 <div id="inline_preview_container" class="p-4 bg-slate-50 min-h-[300px] flex items-center justify-center">
-                    <div id="inline_preview_placeholder" class="text-center p-6 text-slate-400 @if($module->id_tipemodul == 2 && $module->file_materi && $module->tipe_file !== 'link') hidden @endif">
+                    <div id="inline_preview_placeholder" class="text-center p-6 text-slate-400 @if($module->kode_tipe_modul === \App\Models\MasterReferensi::MODUL_PDF && $module->berkas_materi && $module->tipe_berkas !== 'tautan') hidden @endif">
                         <svg class="mx-auto h-12 w-12 text-slate-300 mb-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a2 2 0 01.707.293l5.414 5.414a2 2 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>
                         <p class="text-xs font-medium text-slate-500">Pratinjau PDF atau video akan tampil di sini.</p>
                     </div>
-                    @if($module->id_tipemodul == 2 && $module->file_materi && $module->tipe_file !== 'link')
-                        <iframe id="inline_pdf_iframe" src="{{ Storage::url($module->file_materi) }}" class="w-full h-[450px] rounded-lg border border-slate-200 bg-white" frameborder="0"></iframe>
+                    @if($module->kode_tipe_modul === \App\Models\MasterReferensi::MODUL_PDF && $module->berkas_materi && $module->tipe_berkas !== 'tautan')
+                        <iframe id="inline_pdf_iframe" src="{{ Storage::url($module->berkas_materi) }}" class="w-full h-[450px] rounded-lg border border-slate-200 bg-white" frameborder="0"></iframe>
                     @else
                         <iframe id="inline_pdf_iframe" src="" class="w-full h-[450px] rounded-lg border border-slate-200 hidden bg-white" frameborder="0"></iframe>
                     @endif
@@ -504,7 +504,8 @@
             mapelBadge.textContent = mapelLabel;
             mapelBadge.classList.toggle('hidden', !mapelSelect.value || !mapelLabel);
 
-            if (tipeSelect.value == 1) {
+            const tipeName = selectedTipe ? (selectedTipe.getAttribute('data-name') || selectedTipe.text || '').toLowerCase() : '';
+            if (tipeSelect.value === 'MDL-VIDEO' || tipeName.includes('video') || tipeName.includes('link')) {
                 fileStatus.textContent = videoUrl ? 'Tautan video tersedia' : 'Belum ada tautan video';
                 previewYoutubeEdit(videoUrl);
             } else {
@@ -572,12 +573,15 @@
         }
 
         function toggleInputType() {
-            const tipe = document.getElementById('id_tipemodul').value;
+            const tipeSelect = document.getElementById('id_tipemodul');
+            const selectedTipe = tipeSelect.options[tipeSelect.selectedIndex];
+            const tipeName = selectedTipe ? (selectedTipe.getAttribute('data-name') || selectedTipe.text || '').toLowerCase() : '';
+            const tipe = tipeSelect.value;
             const containerLink = document.getElementById('container_link');
             const containerFile = document.getElementById('container_file');
             const fileUpload = document.getElementById('file_upload');
             const fileLink = document.getElementById('file_link');
-            if (tipe == 1) { 
+            if (tipe === 'MDL-VIDEO' || tipeName.includes('video') || tipeName.includes('link')) { 
                 containerLink.classList.remove('hidden');
                 if (containerFile) containerFile.classList.add('hidden');
                 fileLink.required = true;
@@ -621,30 +625,30 @@
 
         function applyJenjangMapelFilter(jenjangSelect, mapelSelect) {
             if (!jenjangSelect || !mapelSelect) return;
-            const jenjangId = parseInt(jenjangSelect.value) || 0;
+            const jenjangCode = (jenjangSelect.value || '').trim().toUpperCase();
             const currentVal = mapelSelect.value;
             let currentValid = false;
-            const smaOnlyIds = [11, 12, 13];
-            const ipaUmumId = 4;
+            const smaOnlyCodes = ['FIS', 'KIM', 'BIO'];
+            const ipaIpsCodes = ['IPA', 'IPS'];
 
             Array.from(mapelSelect.options).forEach(opt => {
                 if (!opt.value) {
                     opt.hidden = false;
                     return;
                 }
-                const mapelId = parseInt(opt.value);
-                const mapelJenjang = opt.getAttribute('data-jenjang') ? parseInt(opt.getAttribute('data-jenjang')) : null;
+                const mapelCode = opt.value.trim().toUpperCase();
+                const mapelJenjang = (opt.getAttribute('data-jenjang') || '').trim().toUpperCase();
                 const mapelName = (opt.getAttribute('data-name') || opt.text || '').toLowerCase();
                 let visible = true;
 
-                const isSmaOnly = mapelJenjang === 3 || smaOnlyIds.includes(mapelId) ||
+                const isSmaOnly = mapelJenjang === 'JNJ-SMA' || smaOnlyCodes.includes(mapelCode) ||
                     mapelName.includes('fisika') || mapelName.includes('kimia') || mapelName.includes('biologi');
-                const isIpaIpsUmum = mapelId === 4 || mapelId === 5 ||
+                const isIpaIpsUmum = ipaIpsCodes.includes(mapelCode) ||
                     mapelName.includes('ilmu pengetahuan alam') || mapelName.includes('ilmu pengetahuan sosial');
 
-                if (jenjangId === 1 || jenjangId === 2) {
+                if (jenjangCode === 'JNJ-SD' || jenjangCode === 'JNJ-SMP') {
                     if (isSmaOnly) visible = false;
-                } else if (jenjangId === 3) {
+                } else if (jenjangCode === 'JNJ-SMA') {
                     if (isIpaIpsUmum) visible = false;
                 }
 
@@ -664,7 +668,7 @@
         // Filter Tingkat Kelas berdasarkan Jenjang
         function applyJenjangTingkatKelasFilter(jenjangSelect, tingkatSelect) {
             if (!jenjangSelect || !tingkatSelect) return;
-            const jenjangId = parseInt(jenjangSelect.value) || 0;
+            const jenjangCode = (jenjangSelect.value || '').trim().toUpperCase();
             const currentVal = tingkatSelect.value;
             let currentValid = false;
 
@@ -673,8 +677,8 @@
                     opt.hidden = false;
                     return;
                 }
-                const optJenjang = opt.getAttribute('data-jenjang') ? parseInt(opt.getAttribute('data-jenjang')) : null;
-                const visible = (jenjangId === 0) || (optJenjang === jenjangId);
+                const optJenjang = (opt.getAttribute('data-jenjang') || '').trim().toUpperCase();
+                const visible = (!jenjangCode) || (optJenjang === jenjangCode);
                 opt.hidden = !visible;
                 opt.disabled = !visible;
                 if (opt.value === currentVal && visible) {
@@ -769,12 +773,12 @@
             $pilihanArray = [];
             foreach ($s->pilihan as $idx => $p) {
                 $pilihanArray[] = ['teks' => $p->teks_pilihan];
-                if ($p->is_benar) {
+                if ($p->status_benar) {
                     $kunciIdx = $idx;
                 }
             }
             return [
-                'pertanyaan' => $s->pertanyaan,
+                'pertanyaan' => $s->teks_pertanyaan,
                 'kunci' => $kunciIdx,
                 'pilihan' => $pilihanArray,
             ];

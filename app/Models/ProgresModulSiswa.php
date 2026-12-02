@@ -2,47 +2,56 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\MemilikiCompositeKey;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class ProgresModulSiswa extends Model
 {
+    use MemilikiCompositeKey;
+
     protected $table = 'progres_modul_siswa';
-    protected $primaryKey = 'id_progres';
+    protected $primaryKey = 'id_siswa';
     public $timestamps = true;
 
     protected $fillable = [
-        'id_user',
-        'id_modul',
+        'id_siswa',
+        'kode_modul',
         'materi_selesai',
-        'quiz_selesai',
-        'quiz_lulus',
-        'nilai_quiz',
-        'is_tuntas',
+        'kuis_selesai',
+        'kuis_lulus',
+        'nilai_kuis',
+        'status_tuntas',
         'poin_didapat',
         'waktu_materi_selesai',
-        'waktu_quiz_selesai',
+        'waktu_kuis_selesai',
         'waktu_tuntas',
     ];
 
     protected $casts = [
         'materi_selesai' => 'boolean',
-        'quiz_selesai' => 'boolean',
-        'quiz_lulus' => 'boolean',
-        'is_tuntas' => 'boolean',
+        'kuis_selesai' => 'boolean',
+        'kuis_lulus' => 'boolean',
+        'nilai_kuis' => 'integer',
+        'status_tuntas' => 'boolean',
+        'poin_didapat' => 'integer',
         'waktu_materi_selesai' => 'datetime',
-        'waktu_quiz_selesai' => 'datetime',
+        'waktu_kuis_selesai' => 'datetime',
         'waktu_tuntas' => 'datetime',
     ];
 
-    public function user(): BelongsTo
+    protected function compositeKeys(): array
     {
-        return $this->belongsTo(User::class, 'id_user', 'id_user');
+        return ['id_siswa', 'kode_modul'];
     }
 
     public function modul(): BelongsTo
     {
-        return $this->belongsTo(Modul::class, 'id_modul', 'id_modul');
+        return $this->belongsTo(Modul::class, 'kode_modul', 'kode_modul');
+    }
+
+    public function user(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'id_siswa', 'id_pengguna');
     }
 }
-

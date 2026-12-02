@@ -2,7 +2,7 @@
 
 namespace Tests\Feature;
 
-use App\Models\Guru;
+use App\Models\MasterReferensi;
 use App\Models\Modul;
 use App\Models\Quiz;
 use App\Models\TingkatKelas;
@@ -10,7 +10,6 @@ use App\Models\User;
 use Database\Seeders\MasterDataSeeder;
 use Database\Seeders\ModulSeeder;
 use Database\Seeders\QuizSeeder;
-use Database\Seeders\TingkatKelasSeeder;
 use Database\Seeders\UserAwalSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
@@ -24,38 +23,27 @@ class GuruModulQuizOwnershipAndMapelTest extends TestCase
     {
         parent::setUp();
         $this->seed(MasterDataSeeder::class);
-        $this->seed(TingkatKelasSeeder::class);
     }
 
-    private function gradeId(int $jenjangId): int
+    private function gradeCode(string $kodeJenjang): string
     {
-        return (int) TingkatKelas::where('id_jenjang', $jenjangId)
-            ->orderBy('urutan')
+        return (string) TingkatKelas::where('kode_jenjang', $kodeJenjang)
+            ->orderBy('urutan_tingkat')
             ->firstOrFail()
-            ->id_tingkat;
+            ->kode_tingkat_kelas;
     }
 
-    private function createUserWithRole(int $tipeUser, string $nama, string $email, string $nisn, ?int $jenjang = 1): User
+    private function createUserWithRole(string $tipeUser, string $nama, string $email, string $nisn, ?string $jenjang = MasterReferensi::JENJANG_SD): User
     {
-        $user = User::create([
-            'nama' => $nama,
+        return User::create([
+            'nama_pengguna' => $nama,
             'email' => $email,
             'password' => Hash::make('password'),
             'nisn' => $nisn,
-            'id_tipeuser' => $tipeUser,
-            'id_jenjang' => $jenjang,
+            'kode_tipe_pengguna' => $tipeUser,
+            'kode_jenjang' => $jenjang,
             'status_akun' => 'Aktif',
         ]);
-
-        if ($tipeUser === 2) {
-            Guru::create([
-                'nama' => $nama,
-                'nik' => $nisn,
-                'no_telepon' => '081234567890',
-            ]);
-        }
-
-        return $user;
     }
 
     public function test_seeder_modul_memiliki_mapel_dan_terhubung_ke_akun_guru(): void
@@ -64,46 +52,45 @@ class GuruModulQuizOwnershipAndMapelTest extends TestCase
         $this->seed(QuizSeeder::class);
         $this->seed(ModulSeeder::class);
 
-        $guruUser = User::where('id_tipeuser', 2)->firstOrFail();
+        $guruUser = User::where('kode_tipe_pengguna', MasterReferensi::PERAN_GURU)->firstOrFail();
 
         $modulSd = Modul::where('judul_modul', 'Dasar-Dasar Matematika SD')->firstOrFail();
         $modulSmp = Modul::where('judul_modul', 'Ilmu Pengetahuan Alam SMP: Ekosistem')->firstOrFail();
         $modulSma = Modul::where('judul_modul', 'Fisika SMA: Kinematika Gerak Lurus')->firstOrFail();
 
-        $this->assertSame(1, (int) $modulSd->id_mapel);
-        $this->assertSame(4, (int) $modulSmp->id_mapel);
-        $this->assertSame(11, (int) $modulSma->id_mapel);
+        $this->assertSame('MTK', $modulSd->kode_mapel);
+        $this->assertSame('IPA', $modulSmp->kode_mapel);
+        $this->assertSame('FIS', $modulSma->kode_mapel);
         $this->assertSame(
-            (int) TingkatKelas::where('id_jenjang', 1)->where('urutan', 4)->value('id_tingkat'),
-            (int) $modulSd->id_tingkat_kelas
+            TingkatKelas::where('kode_jenjang', MasterReferensi::JENJANG_SD)->where('urutan_tingkat', 4)->value('kode_tingkat_kelas'),
+            $modulSd->kode_tingkat_kelas
         );
-        $this->assertSame($this->gradeId(2), (int) $modulSmp->id_tingkat_kelas);
-        $this->assertSame($this->gradeId(3), (int) $modulSma->id_tingkat_kelas);
+        $this->assertSame($this->gradeCode(MasterReferensi::JENJANG_SMP), $modulSmp->kode_tingkat_kelas);
+        $this->assertSame($this->gradeCode(MasterReferensi::JENJANG_SMA), $modulSma->kode_tingkat_kelas);
         foreach ([$modulSd, $modulSmp, $modulSma] as $modul) {
-            $quizTerkait = Quiz::findOrFail($modul->id_quiz);
-            $this->assertSame((int) $modul->id_jenjang, (int) $quizTerkait->id_jenjang);
-            $this->assertSame((int) $modul->id_tingkat_kelas, (int) $quizTerkait->id_tingkat_kelas);
-            $this->assertSame((int) $modul->id_mapel, (int) $quizTerkait->id_mapel);
+            $quizTerkait = Quiz::findOrFail($modul->kode_kuis);
+            $this->assertSame($modul->kode_jenjang, $quizTerkait->kode_jenjang);
+            $this->assertSame($modul->kode_tingkat_kelas, $quizTerkait->kode_tingkat_kelas);
+            $this->assertSame($modul->kode_mapel, $quizTerkait->kode_mapel);
         }
 
-        $this->assertSame((int) $guruUser->id_user, (int) $modulSd->id_pembuat);
-        $this->assertSame((int) $guruUser->id_user, (int) $modulSmp->id_pembuat);
-        $this->assertSame((int) $guruUser->id_user, (int) $modulSma->id_pembuat);
+        $this->assertSame($guruUser->id_pengguna, $modulSd->id_pembuat);
+        $this->assertSame($guruUser->id_pengguna, $modulSmp->id_pembuat);
+        $this->assertSame($guruUser->id_pengguna, $modulSma->id_pembuat);
 
-        $this->assertTrue(Quiz::where('id_pembuat', $guruUser->id_user)->exists());
-        $this->assertSame(3, $guruUser->modulsDibuat()->count());
-        $this->assertSame(3, $guruUser->guru->moduls()->count());
+        $this->assertTrue(Quiz::where('id_pembuat', $guruUser->id_pengguna)->exists());
+        $this->assertSame(3, $guruUser->moduls()->count());
 
-        $modulSd->update(['id_tingkat_kelas' => $this->gradeId(1)]);
+        $modulSd->update(['kode_tingkat_kelas' => $this->gradeCode(MasterReferensi::JENJANG_SD)]);
         $this->seed(ModulSeeder::class);
         $this->assertSame(
-            (int) TingkatKelas::where('id_jenjang', 1)->where('urutan', 4)->value('id_tingkat'),
-            (int) $modulSd->fresh()->id_tingkat_kelas,
+            TingkatKelas::where('kode_jenjang', MasterReferensi::JENJANG_SD)->where('urutan_tingkat', 4)->value('kode_tingkat_kelas'),
+            $modulSd->fresh()->kode_tingkat_kelas,
             'Seeder harus menerapkan ulang cakupan kelas yang ditetapkan untuk modul contoh'
         );
 
-        $siswaSd = User::where('id_tipeuser', 3)->where('id_jenjang', 1)->firstOrFail();
-        $siswaSd->update(['id_tingkat_kelas' => $modulSd->fresh()->id_tingkat_kelas]);
+        $siswaSd = User::where('kode_tipe_pengguna', MasterReferensi::PERAN_SISWA)->where('kode_jenjang', MasterReferensi::JENJANG_SD)->firstOrFail();
+        $siswaSd->update(['kode_tingkat_kelas' => $modulSd->fresh()->kode_tingkat_kelas]);
         $siswaPage = $this->actingAs($siswaSd)->get(route('siswa.modul'));
         $siswaPage->assertOk();
         $siswaPage->assertSee('Matematika');
@@ -112,44 +99,44 @@ class GuruModulQuizOwnershipAndMapelTest extends TestCase
 
     public function test_guru_membuat_modul_dan_quiz_otomatis_tersambung_dan_terisolasi_per_guru(): void
     {
-        $guruA = $this->createUserWithRole(2, 'Guru Alpha', 'alpha@arrava.test', '3201000000000101');
-        $guruB = $this->createUserWithRole(2, 'Guru Beta', 'beta@arrava.test', '3201000000000102');
+        $guruA = $this->createUserWithRole(MasterReferensi::PERAN_GURU, 'Guru Alpha', 'alpha@arrava.test', '3201000000000101');
+        $guruB = $this->createUserWithRole(MasterReferensi::PERAN_GURU, 'Guru Beta', 'beta@arrava.test', '3201000000000102');
 
         $this->actingAs($guruA)->post(route('admin.modul.store'), [
             'judul_modul' => 'Modul Milik Alpha',
-            'id_tipemodul' => 1,
-            'id_jenjang' => 1,
-            'id_tingkat_kelas' => $this->gradeId(1),
-            'id_mapel' => 1,
+            'kode_tipe_modul' => MasterReferensi::MODUL_VIDEO,
+            'kode_jenjang' => MasterReferensi::JENJANG_SD,
+            'kode_tingkat_kelas' => $this->gradeCode(MasterReferensi::JENJANG_SD),
+            'kode_mapel' => 'MTK',
             'file_link' => 'https://youtu.be/dQw4w9WgXcQ',
             'action_type' => 'publish',
         ])->assertRedirect(route('admin.modul'));
 
         $this->actingAs($guruA)->post(route('admin.quiz.store'), [
-            'judul' => 'Quiz Milik Alpha',
-            'id_jenjang' => 1,
-            'id_tingkat_kelas' => $this->gradeId(1),
-            'id_mapel' => 1,
-            'id_tingkatquiz' => 1,
+            'judul_kuis' => 'Quiz Milik Alpha',
+            'kode_jenjang' => MasterReferensi::JENJANG_SD,
+            'kode_tingkat_kelas' => $this->gradeCode(MasterReferensi::JENJANG_SD),
+            'kode_mapel' => 'MTK',
+            'kode_tingkat_kuis' => MasterReferensi::TINGKAT_MUDAH,
             'mode_pengerjaan' => 'wayground',
             'action_type' => 'draft',
         ])->assertRedirect(route('admin.quiz'));
 
         $modulAlpha = Modul::where('judul_modul', 'Modul Milik Alpha')->firstOrFail();
-        $quizAlpha = Quiz::where('judul', 'Quiz Milik Alpha')->firstOrFail();
+        $quizAlpha = Quiz::where('judul_kuis', 'Quiz Milik Alpha')->firstOrFail();
 
-        $this->assertSame((int) $guruA->id_user, (int) $modulAlpha->id_pembuat);
-        $this->assertSame((int) $guruA->id_user, (int) $quizAlpha->id_pembuat);
+        $this->assertSame($guruA->id_pengguna, $modulAlpha->id_pembuat);
+        $this->assertSame($guruA->id_pengguna, $quizAlpha->id_pembuat);
 
         // Modul milik Beta untuk uji isolasi
         $modulBeta = Modul::create([
             'judul_modul' => 'Modul Milik Beta',
-            'id_tipemodul' => 1,
-            'id_jenjang' => 1,
-            'id_tingkat_kelas' => $this->gradeId(1),
-            'id_mapel' => 1,
-            'id_pembuat' => $guruB->id_user,
-            'progressModul' => 'Tersedia',
+            'kode_tipe_modul' => MasterReferensi::MODUL_VIDEO,
+            'kode_jenjang' => MasterReferensi::JENJANG_SD,
+            'kode_tingkat_kelas' => $this->gradeCode(MasterReferensi::JENJANG_SD),
+            'kode_mapel' => 'MTK',
+            'id_pembuat' => $guruB->id_pengguna,
+            'status_modul' => 'Tersedia',
         ]);
 
         // Guru Alpha melihat modul & quiz miliknya sendiri, tidak melihat milik Beta
@@ -171,32 +158,32 @@ class GuruModulQuizOwnershipAndMapelTest extends TestCase
         $dashboardAlpha->assertViewHas('quizCount', 1);
 
         // Guru Alpha tidak boleh mengedit modul milik Beta
-        $this->actingAs($guruA)->get(route('admin.modul.edit', $modulBeta->id_modul))->assertForbidden();
+        $this->actingAs($guruA)->get(route('admin.modul.edit', $modulBeta->kode_modul))->assertForbidden();
     }
 
     public function test_admin_dapat_menugaskan_pembuat_guru_dan_halaman_guru_menampilkan_jumlah_konten(): void
     {
-        $admin = $this->createUserWithRole(1, 'Admin Utama', 'admin.owner@arrava.test', 'ADM-OWN-001', null);
-        $guru = $this->createUserWithRole(2, 'Guru Assigned', 'assigned@arrava.test', '3201000000000201');
+        $admin = $this->createUserWithRole(MasterReferensi::PERAN_ADMIN, 'Admin Utama', 'admin.owner@arrava.test', 'ADM-OWN-001', null);
+        $guru = $this->createUserWithRole(MasterReferensi::PERAN_GURU, 'Guru Assigned', 'assigned@arrava.test', '3201000000000201');
 
         $this->actingAs($admin)->post(route('admin.modul.store'), [
             'judul_modul' => 'Modul Penugasan Admin',
-            'id_tipemodul' => 1,
-            'id_jenjang' => 1,
-            'id_tingkat_kelas' => $this->gradeId(1),
-            'id_mapel' => 1,
-            'id_pembuat' => $guru->id_user,
+            'kode_tipe_modul' => MasterReferensi::MODUL_VIDEO,
+            'kode_jenjang' => MasterReferensi::JENJANG_SD,
+            'kode_tingkat_kelas' => $this->gradeCode(MasterReferensi::JENJANG_SD),
+            'kode_mapel' => 'MTK',
+            'id_pembuat' => $guru->id_pengguna,
             'file_link' => 'https://youtu.be/9bZkp7q19f0',
             'action_type' => 'publish',
         ])->assertRedirect(route('admin.modul'));
 
         $this->actingAs($admin)->post(route('admin.quiz.store'), [
-            'judul' => 'Quiz Penugasan Admin',
-            'id_jenjang' => 1,
-            'id_tingkat_kelas' => $this->gradeId(1),
-            'id_mapel' => 1,
-            'id_tingkatquiz' => 1,
-            'id_pembuat' => $guru->id_user,
+            'judul_kuis' => 'Quiz Penugasan Admin',
+            'kode_jenjang' => MasterReferensi::JENJANG_SD,
+            'kode_tingkat_kelas' => $this->gradeCode(MasterReferensi::JENJANG_SD),
+            'kode_mapel' => 'MTK',
+            'kode_tingkat_kuis' => MasterReferensi::TINGKAT_MUDAH,
+            'id_pembuat' => $guru->id_pengguna,
             'mode_pengerjaan' => 'wayground',
             'action_type' => 'draft',
         ])->assertRedirect(route('admin.quiz'));
@@ -208,7 +195,7 @@ class GuruModulQuizOwnershipAndMapelTest extends TestCase
         $apiTeachers = $this->actingAs($admin, 'sanctum')->getJson('/api/teachers');
         $apiTeachers->assertOk()
             ->assertJsonFragment([
-                'nama' => 'Guru Assigned',
+                'nama_pengguna' => 'Guru Assigned',
                 'jumlah_modul' => 1,
                 'jumlah_quiz' => 1,
             ]);

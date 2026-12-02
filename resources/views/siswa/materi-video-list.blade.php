@@ -18,7 +18,7 @@
 
     <div class="grid grid-cols-1 gap-6 md:grid-cols-2 xl:grid-cols-3">
         @forelse($moduls as $modul)
-            <a href="{{ route('siswa.modul.materi', $modul->id_modul) }}"
+            <a href="{{ route('siswa.modul.materi', $modul->kode_modul) }}"
                class="group overflow-hidden rounded-2xl border border-[#dfe6ef] bg-white transition hover:-translate-y-0.5 hover:shadow-md">
                 <div class="relative h-44 overflow-hidden bg-[#eef2f7]">
                     @if($modul->foto_modul)
@@ -33,12 +33,12 @@
                 </div>
                 <div class="p-5">
                     <span class="inline-flex rounded-md bg-[#eaf9f2] px-2 py-1 text-[11px] font-semibold text-[#20a978]">
-                        {{ $modul->tipeModul->nama_tipe ?? 'Video' }}
+                        {{ $modul->tipeModul->nama_referensi ?? 'Video' }}
                     </span>
                     <h2 class="mt-3 text-[16px] font-bold leading-snug text-[#172033]">{{ $modul->judul_modul }}</h2>
                     <p class="mt-1.5 text-[13px] font-semibold text-[#687892]">
-                        {{ $modul->id_tingkat_kelas && $modul->tingkatKelas
-                            ? ($modul->jenjang->nama_tipe ?? $modul->jenjang->nama_jenjang ?? 'Jenjang') . ' • ' . $modul->tingkatKelas->nama
+                        {{ $modul->kode_tingkat_kelas && $modul->tingkatKelas
+                            ? ($modul->jenjang->nama_referensi ?? 'Jenjang') . ' • ' . $modul->tingkatKelas->nama_tingkat_kelas
                             : 'Semua kelas / belum diatur' }}
                     </p>
                 </div>

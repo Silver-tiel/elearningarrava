@@ -63,7 +63,7 @@
         <div id="qrGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
             @foreach($siswa as $s)
                 <div class="qr-card bg-white rounded-2xl border border-gray-100 shadow-xs hover:shadow-md transition-all duration-200 overflow-hidden flex flex-col group"
-                     data-nama="{{ strtolower($s->nama) }}"
+                     data-nama="{{ strtolower($s->nama_pengguna) }}"
                      data-email="{{ strtolower($s->email ?? '') }}"
                      data-nisn="{{ $s->nisn ?? '' }}">
 
@@ -73,10 +73,10 @@
                             <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 14l9-5-9-5-9 5 9 5z"/>
                             </svg>
-                            <span>{{ $s->jenjang->nama_tipe ?? 'Siswa' }}</span>
+                            <span>{{ $s->jenjang->nama_referensi ?? 'Siswa' }}</span>
                         </span>
 
-                        @if($s->qr_dibuat_pada)
+                        @if($s->waktu_buat_qr)
                             <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-500/90 text-white shadow-2xs">
                                 <span class="w-1.5 h-1.5 rounded-full bg-white animate-pulse"></span>
                                 <span>QR Aktif</span>
@@ -93,15 +93,15 @@
                         <div class="-mt-12 flex justify-center">
                             <div class="w-24 h-24 rounded-2xl ring-4 ring-white shadow-md bg-white overflow-hidden flex items-center justify-center shrink-0">
                                 <img class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                                     src="{{ !empty($s->foto_profil) ? \Illuminate\Support\Facades\Storage::url($s->foto_profil) : 'https://ui-avatars.com/api/?name=' . urlencode($s->nama) . '&background=EFF6FF&color=2563EB' }}"
-                                     alt="{{ $s->nama }}">
+                                     src="{{ !empty($s->foto_profil) ? \Illuminate\Support\Facades\Storage::url($s->foto_profil) : 'https://ui-avatars.com/api/?name=' . urlencode($s->nama_pengguna) . '&background=EFF6FF&color=2563EB' }}"
+                                     alt="{{ $s->nama_pengguna }}">
                             </div>
                         </div>
 
                         <!-- IDENTITAS SISWA -->
                         <div class="text-center mt-3">
-                            <h3 class="text-base font-bold text-slate-800 group-hover:text-blue-600 transition truncate" title="{{ $s->nama }}">
-                                {{ $s->nama }}
+                            <h3 class="text-base font-bold text-slate-800 group-hover:text-blue-600 transition truncate" title="{{ $s->nama_pengguna }}">
+                                {{ $s->nama_pengguna }}
                             </h3>
                             <p class="text-xs text-slate-500 flex items-center justify-center gap-1.5 mt-0.5 truncate" title="{{ $s->email }}">
                                 <svg class="w-3.5 h-3.5 text-slate-400 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -120,8 +120,8 @@
 
                             <div class="bg-slate-50 rounded-xl px-3 py-2 text-xs flex items-center justify-between border border-slate-100">
                                 <span class="text-slate-400 font-medium">QR Dibuat</span>
-                                <span class="text-slate-700 font-medium" title="{{ $s->qr_dibuat_pada ? $s->qr_dibuat_pada->format('d M Y H:i:s') : '' }}">
-                                    {{ $s->qr_dibuat_pada ? $s->qr_dibuat_pada->format('d M Y H:i') : 'Belum dibuat' }}
+                                <span class="text-slate-700 font-medium" title="{{ $s->waktu_buat_qr ? $s->waktu_buat_qr->format('d M Y H:i:s') : '' }}">
+                                    {{ $s->waktu_buat_qr ? $s->waktu_buat_qr->format('d M Y H:i') : 'Belum dibuat' }}
                                 </span>
                             </div>
 
@@ -136,8 +136,8 @@
 
                     <!-- FOOTER AKSI TOMBOL BUAT ULANG QR -->
                     <div class="mt-auto px-4 py-3 bg-slate-50/70 border-t border-slate-100 flex items-center gap-2">
-                        <form method="POST" action="{{ route('admin.qr.regenerate', $s->id_user) }}"
-                              data-nama="{{ $s->nama }}"
+                        <form method="POST" action="{{ route('admin.qr.regenerate', $s->id_pengguna) }}"
+                              data-nama="{{ $s->nama_pengguna }}"
                               onsubmit="return confirm('Buat ulang QR untuk ' + this.dataset.nama + '? QR lama tidak akan berlaku lagi.')"
                               class="w-full">
                             @csrf

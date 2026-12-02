@@ -3,27 +3,30 @@
 namespace Database\Seeders;
 
 use App\Models\DungeonPengaturan;
-use App\Models\JenisSoal;
-use App\Models\Jenjang;
 use App\Models\Mapel;
+use App\Models\MasterReferensi;
 use App\Models\PilihanSoal;
 use App\Models\Quiz;
 use App\Models\Soal;
-use App\Models\TipeQuiz;
-use App\Models\TingkatQuiz;
 use App\Models\User;
 use Illuminate\Database\Seeder;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 
 class DungeonSeeder extends Seeder
 {
-    /**
-     * Run the database seeds.
-     */
+    private const LEGACY_MAPEL_MAP = [
+        1 => 'MTK',
+        2 => 'BIN',
+        3 => 'BIG',
+        4 => 'IPA',
+        5 => 'IPS',
+        11 => 'FIS',
+        12 => 'KIM',
+        13 => 'BIO',
+    ];
+
     public function run(): void
     {
-        // 1. Seed Pengaturan Bawaan Dungeon
         $pengaturanAwal = [
             'nyawa_awal' => 3,
             'toleransi_jaringan' => 2,
@@ -48,153 +51,115 @@ class DungeonSeeder extends Seeder
             DungeonPengaturan::setNilai($kunci, $nilai);
         }
 
-        // 2. Pastikan TipeQuiz "Dungeon" ada
-        $tipeDungeon = TipeQuiz::firstOrCreate(['nama_tipe' => 'Dungeon']);
-        $tingkatUmum = TingkatQuiz::first() ?? TingkatQuiz::create(['nama_tingkat' => 'Semua Tingkat']);
+        $kodeTipeDungeon = MasterReferensi::KUIS_DUNGEON;
+        $kodeTingkatUmum = MasterReferensi::TINGKAT_MUDAH;
 
-        // 3. Cari / Buat Akun Sistem/Admin sebagai pemilik
-        $admin = User::where('id_tipeuser', 1)->first();
+        $admin = User::where('kode_tipe_pengguna', MasterReferensi::PERAN_ADMIN)->first();
         if (!$admin) {
             $admin = User::create([
-                'nama' => 'Sistem Dungeon',
+                'nama_pengguna' => 'Sistem Dungeon',
                 'email' => 'dungeon-system@arrava.id',
-                'nisn' => 'SYS999999',
+                'kode_identitas_lain' => 'SYS999999',
                 'password' => Hash::make('secret_dungeon_system'),
-                'id_tipeuser' => 1,
+                'kode_tipe_pengguna' => MasterReferensi::PERAN_ADMIN,
                 'status_akun' => 'Aktif',
             ]);
         }
 
-        // 4. Pastikan jenjang ada (SD=1, SMP=2, SMA=3)
-        $jenjangList = Jenjang::orderBy('id_jenjang')->get();
+        $jenjangList = MasterReferensi::jenjang()->orderBy('urutan')->get();
         if ($jenjangList->isEmpty()) {
             $jenjangList = collect([
-                Jenjang::create(['id_jenjang' => 1, 'nama_tipe' => 'SD']),
-                Jenjang::create(['id_jenjang' => 2, 'nama_tipe' => 'SMP']),
-                Jenjang::create(['id_jenjang' => 3, 'nama_tipe' => 'SMA']),
+                MasterReferensi::create(['kode_referensi' => MasterReferensi::JENJANG_SD, 'grup_referensi' => 'jenjang', 'nama_referensi' => 'SD', 'urutan' => 1]),
+                MasterReferensi::create(['kode_referensi' => MasterReferensi::JENJANG_SMP, 'grup_referensi' => 'jenjang', 'nama_referensi' => 'SMP', 'urutan' => 2]),
+                MasterReferensi::create(['kode_referensi' => MasterReferensi::JENJANG_SMA, 'grup_referensi' => 'jenjang', 'nama_referensi' => 'SMA', 'urutan' => 3]),
             ]);
         }
 
-        $allMapels = Mapel::orderBy('id_mapel')->get();
-
-        $dungeonQuizzesCreated = 0;
+        $allMapels = Mapel::orderBy('kode_mapel')->get();
 
         foreach ($allMapels as $mapel) {
-            // Tentukan target jenjang:
-            // Jika id_jenjang = null -> berlaku untuk SD(1), SMP(2), SMA(3)
-            // Jika id_jenjang diisi -> hanya untuk jenjang tersebut (misal peminatan SMA = 3)
-            $targetJenjangIds = $mapel->id_jenjang
-                ? [(int) $mapel->id_jenjang]
-                : $jenjangList->pluck('id_jenjang')->toArray();
+            $targetJenjangKodes = $mapel->kode_jenjang
+                ? [$mapel->kode_jenjang]
+                : $jenjangList->pluck('kode_referensi')->toArray();
 
-            foreach ($targetJenjangIds as $jId) {
-                // IPA (4) & IPS (5) tidak digunakan di SMA (3) karena dipecah menjadi Fisika, Kimia, Biologi
-                if ((int) $jId === 3 && in_array((int) $mapel->id_mapel, [4, 5], true)) {
+            foreach ($targetJenjangKodes as $kodeJenjang) {
+                if ($kodeJenjang === MasterReferensi::JENJANG_SMA && in_array($mapel->kode_mapel, ['IPA', 'IPS'], true)) {
                     continue;
                 }
 
-                $jenjangObj = $jenjangList->firstWhere('id_jenjang', $jId);
-                $namaJenjang = $jenjangObj ? ($jenjangObj->nama_tipe ?? $jenjangObj->nama_jenjang ?? "Jenjang {$jId}") : "Jenjang {$jId}";
+                $jenjangObj = $jenjangList->firstWhere('kode_referensi', $kodeJenjang);
+                $namaJenjang = $jenjangObj ? $jenjangObj->nama_referensi : $kodeJenjang;
 
-                $quiz = Quiz::firstOrCreate(
+                Quiz::firstOrCreate(
                     [
-                        'id_mapel' => $mapel->id_mapel,
-                        'id_jenjang' => $jId,
-                        'id_tipequiz' => $tipeDungeon->id_tipequiz,
+                        'kode_mapel' => $mapel->kode_mapel,
+                        'kode_jenjang' => $kodeJenjang,
+                        'kode_tipe_kuis' => $kodeTipeDungeon,
                     ],
                     [
-                        'judul' => "Dungeon {$mapel->nama_mapel} ({$namaJenjang})",
-                        'deskripsi' => "Dungeon Soal tanpa batas untuk mata pelajaran {$mapel->nama_mapel} jenjang {$namaJenjang}.",
-                        'id_tingkatquiz' => $tingkatUmum->id_tingkatquiz,
-                        'id_pembuat' => $admin->id_user,
+                        'judul_kuis' => "Dungeon {$mapel->nama_mapel} ({$namaJenjang})",
+                        'deskripsi_kuis' => "Dungeon Soal tanpa batas untuk mata pelajaran {$mapel->nama_mapel} jenjang {$namaJenjang}.",
+                        'kode_tingkat_kuis' => $kodeTingkatUmum,
+                        'id_pembuat' => $admin->id_pengguna,
                         'durasi_total_menit' => 0,
-                        'proggressQuiz' => 'Tersedia',
+                        'status_kuis' => 'Tersedia',
                     ]
                 );
-
-                $dungeonQuizzesCreated++;
             }
         }
 
-        // 5. Inisialisasi Bank Soal Awal 2X lebih banyak (60 soal per mapel: 20 mudah, 20 sedang, 20 sulit)
-        // Disediakan untuk Matematika SD (id_mapel=1) dan IPA SD (id_mapel=4) agar langsung terbuka & siap dicoba.
-        $this->seedSampleQuestions($admin->id_user);
-
-        // 6. Inisialisasi Bank Soal untuk SEMUA Mapel & Jenjang Lainnya (SD, SMP, SMA)
-        // Memastikan seluruh 39 dungeon memiliki minimal 30 soal aktif (10 Mudah, 10 Sedang, 10 Sulit)
-        // sehingga seluruh dungeon di semua jenjang langsung terbuka dan siap digunakan.
-        $this->seedAllDungeonQuestions($admin->id_user);
-
-        // 7. Sinkronisasi soal dari kuis biasa jika ada di database
-        $this->importFromRegularQuizzes($admin->id_user);
+        $this->seedSampleQuestions($admin->id_pengguna);
+        $this->seedAllDungeonQuestions($admin->id_pengguna);
+        $this->importFromRegularQuizzes($admin->id_pengguna);
     }
 
-    /**
-     * Seed bank soal untuk seluruh jenjang (SD, SMP, SMA) sehingga seluruh 39 dungeon
-     * memenuhi syarat minimal (>= 30 soal aktif, >= 8 mudah, >= 8 sedang, >= 8 sulit).
-     */
-    protected function seedAllDungeonQuestions(int $idAdmin): void
+    protected function seedAllDungeonQuestions(string $idAdmin): void
     {
         require_once __DIR__ . '/dungeon/DungeonQuestionDatasetSd.php';
         require_once __DIR__ . '/dungeon/DungeonQuestionDatasetSmp.php';
         require_once __DIR__ . '/dungeon/DungeonQuestionDatasetSma.php';
 
-        $jenisPG = JenisSoal::where('id_jenis_soal', 1)->first() ?? JenisSoal::first();
-        $jenisBS = JenisSoal::where('id_jenis_soal', 3)->first();
+        $datasets = [
+            MasterReferensi::JENJANG_SD => \Database\Seeders\Dungeon\DungeonQuestionDatasetSd::getQuestionsByMapel(),
+            MasterReferensi::JENJANG_SMP => \Database\Seeders\Dungeon\DungeonQuestionDatasetSmp::getQuestionsByMapel(),
+            MasterReferensi::JENJANG_SMA => \Database\Seeders\Dungeon\DungeonQuestionDatasetSma::getQuestionsByMapel(),
+        ];
 
-        // 1. SD (Mapel selain Matematika dan IPA yang sudah di-seed di atas)
-        $soalSd = \Database\Seeders\Dungeon\DungeonQuestionDatasetSd::getQuestionsByMapel();
-        foreach ($soalSd as $idMapel => $listSoal) {
-            $quiz = Quiz::where('id_mapel', $idMapel)
-                ->where('id_jenjang', 1)
-                ->whereHas('tipeQuiz', fn($q) => $q->whereRaw("LOWER(COALESCE(nama_tipe, '')) = 'dungeon'"))
-                ->first();
-            if ($quiz) {
-                $this->seedSoalList($quiz->id_quiz, 1, $idAdmin, $listSoal, $jenisPG, $jenisBS);
-            }
-        }
+        foreach ($datasets as $kodeJenjang => $byMapel) {
+            foreach ($byMapel as $legacyMapelId => $listSoal) {
+                $kodeMapel = self::LEGACY_MAPEL_MAP[(int) $legacyMapelId] ?? null;
+                if (!$kodeMapel) {
+                    continue;
+                }
 
-        // 2. SMP (11 Mapel)
-        $soalSmp = \Database\Seeders\Dungeon\DungeonQuestionDatasetSmp::getQuestionsByMapel();
-        foreach ($soalSmp as $idMapel => $listSoal) {
-            $quiz = Quiz::where('id_mapel', $idMapel)
-                ->where('id_jenjang', 2)
-                ->whereHas('tipeQuiz', fn($q) => $q->whereRaw("LOWER(COALESCE(nama_tipe, '')) = 'dungeon'"))
-                ->first();
-            if ($quiz) {
-                $this->seedSoalList($quiz->id_quiz, 2, $idAdmin, $listSoal, $jenisPG, $jenisBS);
-            }
-        }
+                $quiz = Quiz::where('kode_mapel', $kodeMapel)
+                    ->where('kode_jenjang', $kodeJenjang)
+                    ->where('kode_tipe_kuis', MasterReferensi::KUIS_DUNGEON)
+                    ->first();
 
-        // 3. SMA (17 Mapel: 11 Umum + 6 Peminatan)
-        $soalSma = \Database\Seeders\Dungeon\DungeonQuestionDatasetSma::getQuestionsByMapel();
-        foreach ($soalSma as $idMapel => $listSoal) {
-            $quiz = Quiz::where('id_mapel', $idMapel)
-                ->where('id_jenjang', 3)
-                ->whereHas('tipeQuiz', fn($q) => $q->whereRaw("LOWER(COALESCE(nama_tipe, '')) = 'dungeon'"))
-                ->first();
-            if ($quiz) {
-                $this->seedSoalList($quiz->id_quiz, 3, $idAdmin, $listSoal, $jenisPG, $jenisBS);
+                if ($quiz) {
+                    $this->seedSoalList($quiz->kode_kuis, $kodeJenjang, $kodeMapel, $idAdmin, $listSoal);
+                }
             }
         }
     }
 
-    /**
-     * Sinkronisasi soal dari kuis biasa jika tersedia di database.
-     */
-    protected function importFromRegularQuizzes(int $idAdmin): void
+    protected function importFromRegularQuizzes(string $idAdmin): void
     {
         $regularQuizzes = Quiz::bukanDungeon()
-            ->with(['soal.pilihanSoal', 'tingkatQuiz'])
-            ->whereNotNull('id_mapel')
+            ->with(['soal.pilihanSoal'])
+            ->whereNotNull('kode_mapel')
             ->get();
 
         foreach ($regularQuizzes as $regQuiz) {
-            $targetJenjang = $regQuiz->id_jenjang ? [(int) $regQuiz->id_jenjang] : [1, 2, 3];
-            foreach ($targetJenjang as $jId) {
-                $dungeonQuiz = Quiz::where('id_mapel', $regQuiz->id_mapel)
-                    ->where('id_jenjang', $jId)
-                    ->whereHas('tipeQuiz', fn($q) => $q->whereRaw("LOWER(COALESCE(nama_tipe, '')) = 'dungeon'"))
+            $targetJenjang = $regQuiz->kode_jenjang
+                ? [$regQuiz->kode_jenjang]
+                : [MasterReferensi::JENJANG_SD, MasterReferensi::JENJANG_SMP, MasterReferensi::JENJANG_SMA];
+
+            foreach ($targetJenjang as $kodeJenjang) {
+                $dungeonQuiz = Quiz::where('kode_mapel', $regQuiz->kode_mapel)
+                    ->where('kode_jenjang', $kodeJenjang)
+                    ->where('kode_tipe_kuis', MasterReferensi::KUIS_DUNGEON)
                     ->first();
 
                 if (!$dungeonQuiz) {
@@ -202,43 +167,45 @@ class DungeonSeeder extends Seeder
                 }
 
                 foreach ($regQuiz->soal as $soalAsal) {
-                    $pertanyaan = trim((string) $soalAsal->pertanyaan);
+                    $pertanyaan = trim((string) $soalAsal->teks_pertanyaan);
                     if ($pertanyaan === '') {
                         continue;
                     }
 
-                    if (Soal::where('id_quiz', $dungeonQuiz->id_quiz)->where('pertanyaan', $pertanyaan)->exists()) {
+                    if (Soal::where('kode_kuis', $dungeonQuiz->kode_kuis)->where('teks_pertanyaan', $pertanyaan)->exists()) {
                         continue;
                     }
 
-                    $tingkat = match ((int) ($regQuiz->id_tingkatquiz ?? 1)) {
-                        1 => 'mudah',
-                        3 => 'sulit',
+                    $tingkat = match ($regQuiz->kode_tingkat_kuis) {
+                        MasterReferensi::TINGKAT_MUDAH => 'mudah',
+                        MasterReferensi::TINGKAT_SULIT => 'sulit',
                         default => 'sedang',
                     };
-                    if ((int) $soalAsal->id_jenis_soal === 3) {
+                    if ($soalAsal->kode_jenis_soal === MasterReferensi::SOAL_BS) {
                         $tingkat = 'mudah';
                     }
 
                     $newSoal = Soal::create([
-                        'id_quiz' => $dungeonQuiz->id_quiz,
-                        'id_jenjang' => $jId,
-                        'id_jenis_soal' => $soalAsal->id_jenis_soal,
-                        'pertanyaan' => $pertanyaan,
+                        'kode_kuis' => $dungeonQuiz->kode_kuis,
+                        'kode_mapel' => $regQuiz->kode_mapel,
+                        'kode_jenjang' => $kodeJenjang,
+                        'kode_jenis_soal' => $soalAsal->kode_jenis_soal,
                         'tingkat_soal' => $tingkat,
+                        'kategori_bank' => 'dungeon',
+                        'teks_pertanyaan' => $pertanyaan,
                         'jawaban_benar' => $soalAsal->jawaban_benar,
                         'id_penulis' => $idAdmin,
-                        'aktif' => true,
-                        'poin' => 10,
+                        'status_aktif' => true,
+                        'poin_soal' => 10,
                         'durasi_detik' => $soalAsal->durasi_detik ?: 20,
                     ]);
 
                     foreach ($soalAsal->pilihanSoal as $pil) {
                         PilihanSoal::create([
-                            'id_soal' => $newSoal->id_soal,
-                            'label' => $pil->label,
+                            'kode_soal' => $newSoal->kode_soal,
+                            'label_pilihan' => $pil->label_pilihan,
                             'teks_pilihan' => $pil->teks_pilihan,
-                            'is_correct' => (bool) $pil->is_correct,
+                            'status_benar' => (bool) $pil->status_benar,
                             'tetap_di_bawah' => (bool) ($pil->tetap_di_bawah ?? false),
                         ]);
                     }
@@ -247,58 +214,49 @@ class DungeonSeeder extends Seeder
         }
     }
 
-    /**
-     * Seed soal awal berkualitas 2X lebih banyak (60 soal per mapel: 20 mudah, 20 sedang, 20 sulit)
-     * sehingga langsung bisa dimainkan dan diuji tanpa cepat kehabisan bank soal.
-     */
-    protected function seedSampleQuestions(int $idAdmin): void
+    protected function seedSampleQuestions(string $idAdmin): void
     {
-        $jenisPG = JenisSoal::where('id_jenis_soal', 1)->first() ?? JenisSoal::first();
-        $jenisBS = JenisSoal::where('id_jenis_soal', 3)->first();
-
-        // --- 1. MATEMATIKA SD (id_mapel=1, id_jenjang=1) ---
-        $dungeonMatematika = Quiz::where('id_mapel', 1)
-            ->where('id_jenjang', 1)
-            ->whereHas('tipeQuiz', fn($q) => $q->whereRaw("LOWER(COALESCE(nama_tipe, '')) = 'dungeon'"))
+        $dungeonMatematika = Quiz::where('kode_mapel', 'MTK')
+            ->where('kode_jenjang', MasterReferensi::JENJANG_SD)
+            ->where('kode_tipe_kuis', MasterReferensi::KUIS_DUNGEON)
             ->first();
 
         if ($dungeonMatematika) {
-            $this->seedSoalList($dungeonMatematika->id_quiz, 1, $idAdmin, $this->getSoalMatematikaSd(), $jenisPG, $jenisBS);
+            $this->seedSoalList($dungeonMatematika->kode_kuis, MasterReferensi::JENJANG_SD, 'MTK', $idAdmin, $this->getSoalMatematikaSd());
         }
 
-        // --- 2. IPA SD (id_mapel=4, id_jenjang=1) ---
-        $dungeonIpa = Quiz::where('id_mapel', 4)
-            ->where('id_jenjang', 1)
-            ->whereHas('tipeQuiz', fn($q) => $q->whereRaw("LOWER(COALESCE(nama_tipe, '')) = 'dungeon'"))
+        $dungeonIpa = Quiz::where('kode_mapel', 'IPA')
+            ->where('kode_jenjang', MasterReferensi::JENJANG_SD)
+            ->where('kode_tipe_kuis', MasterReferensi::KUIS_DUNGEON)
             ->first();
 
         if ($dungeonIpa) {
-            $this->seedSoalList($dungeonIpa->id_quiz, 1, $idAdmin, $this->getSoalIpaSd(), $jenisPG, $jenisBS);
+            $this->seedSoalList($dungeonIpa->kode_kuis, MasterReferensi::JENJANG_SD, 'IPA', $idAdmin, $this->getSoalIpaSd());
         }
     }
 
-    /**
-     * Masukkan daftar soal ke kuis dungeon secara idempoten (firstOrCreate).
-     */
-    protected function seedSoalList(int $idQuiz, int $idJenjang, int $idAdmin, array $soalList, $jenisPG, $jenisBS): void
+    protected function seedSoalList(string $kodeQuiz, string $kodeJenjang, string $kodeMapel, string $idAdmin, array $soalList): void
     {
-        foreach ($soalList as $s) {
-            $isBs = !empty($s['bs']) && $jenisBS;
-            $jId = $isBs ? $jenisBS->id_jenis_soal : $jenisPG->id_jenis_soal;
+        foreach ($soalList as $idx => $s) {
+            $isBs = !empty($s['bs']);
+            $kodeJenis = $isBs ? MasterReferensi::SOAL_BS : MasterReferensi::SOAL_PG;
 
             $soal = Soal::firstOrCreate(
                 [
-                    'id_quiz' => $idQuiz,
-                    'pertanyaan' => $s['q'],
+                    'kode_kuis' => $kodeQuiz,
+                    'teks_pertanyaan' => $s['q'],
                 ],
                 [
-                    'id_jenjang' => $idJenjang,
-                    'id_jenis_soal' => $jId,
+                    'kode_jenjang' => $kodeJenjang,
+                    'kode_mapel' => $kodeMapel,
+                    'kode_jenis_soal' => $kodeJenis,
                     'tingkat_soal' => $s['t'],
+                    'kategori_bank' => 'dungeon',
+                    'urutan_soal' => $idx + 1,
                     'jawaban_benar' => $s['ans'],
                     'id_penulis' => $idAdmin,
-                    'aktif' => true,
-                    'poin' => 10,
+                    'status_aktif' => true,
+                    'poin_soal' => 10,
                     'durasi_detik' => match ($s['t']) {
                         'sulit' => 60,
                         'sedang' => 30,
@@ -307,17 +265,16 @@ class DungeonSeeder extends Seeder
                 ]
             );
 
-            // Buat pilihan soal jika belum ada
-            if ($soal->wasRecentlyCreated || PilihanSoal::where('id_soal', $soal->id_soal)->count() === 0) {
-                foreach ($s['opts'] as $idx => $optText) {
+            if ($soal->wasRecentlyCreated || PilihanSoal::where('kode_soal', $soal->kode_soal)->count() === 0) {
+                foreach ($s['opts'] as $optIdx => $optText) {
                     PilihanSoal::firstOrCreate(
                         [
-                            'id_soal' => $soal->id_soal,
-                            'label' => chr(65 + $idx),
+                            'kode_soal' => $soal->kode_soal,
+                            'label_pilihan' => chr(65 + $optIdx),
                         ],
                         [
                             'teks_pilihan' => $optText,
-                            'is_correct' => ($optText === $s['ans']),
+                            'status_benar' => ($optText === $s['ans']),
                             'tetap_di_bawah' => false,
                         ]
                     );

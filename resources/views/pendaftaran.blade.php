@@ -180,9 +180,9 @@
                         <option value="">Pilih jenjang</option>
                         @foreach ($jenjang as $tipe_jenjang)
                         <option
-                            value="{{ $tipe_jenjang->id_jenjang }}"
-                            {{ old('id_jenjang') == $tipe_jenjang->id_jenjang ? 'selected' : '' }}>
-                            {{ $tipe_jenjang->nama_tipe }}
+                            value="{{ $tipe_jenjang->kode_referensi }}"
+                            {{ old('id_jenjang') == $tipe_jenjang->kode_referensi ? 'selected' : '' }}>
+                            {{ $tipe_jenjang->nama_referensi }}
                         </option>
                         @endforeach
                     </select>
@@ -206,10 +206,10 @@
                     @foreach ($jenjang as $tipe_jenjang)
                         @foreach ($tipe_jenjang->tingkatKelas as $tingkat_kelas)
                             <option
-                                value="{{ $tingkat_kelas->id_tingkat }}"
-                                data-jenjang="{{ $tipe_jenjang->id_jenjang }}"
-                                {{ old('id_tingkat_kelas') == $tingkat_kelas->id_tingkat ? 'selected' : '' }}>
-                                {{ $tingkat_kelas->nama }}
+                                value="{{ $tingkat_kelas->kode_tingkat_kelas }}"
+                                data-jenjang="{{ $tipe_jenjang->kode_referensi }}"
+                                {{ old('id_tingkat_kelas') == $tingkat_kelas->kode_tingkat_kelas ? 'selected' : '' }}>
+                                {{ $tingkat_kelas->nama_tingkat_kelas }}
                             </option>
                         @endforeach
                     @endforeach

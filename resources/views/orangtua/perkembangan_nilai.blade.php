@@ -26,15 +26,15 @@
             <input type="hidden" name="status"  value="{{ $statusAktif }}">
             <div class="flex items-center gap-2 bg-white border border-slate-200 rounded-xl px-3 py-2 shadow-sm min-w-[260px]">
                 <div class="w-8 h-8 rounded-full bg-indigo-600 flex items-center justify-center text-white font-bold text-sm shrink-0">
-                    {{ strtoupper(substr($siswa->nama, 0, 1)) }}
+                    {{ strtoupper(substr($siswa->nama_pengguna, 0, 1)) }}
                 </div>
                 <div class="flex-1 min-w-0">
                     <p class="text-[11px] font-semibold text-slate-400 uppercase tracking-wider leading-none mb-0.5">Siswa Terpilih</p>
                     <select name="siswa_id" onchange="document.getElementById('siswaForm').submit()"
                             class="w-full text-sm font-semibold text-slate-800 border-0 bg-transparent p-0 focus:ring-0 cursor-pointer">
                         @foreach($siswaList as $s)
-                            <option value="{{ $s->id_user }}" {{ $s->id_user == $siswa->id_user ? 'selected' : '' }}>
-                                {{ $s->nama }} (Kelas {{ $s->kelas ?? '-' }})
+                            <option value="{{ $s->id_pengguna }}" {{ (string) $s->id_pengguna === (string) $siswa->id_pengguna ? 'selected' : '' }}>
+                                {{ $s->nama_pengguna }} ({{ $s->tingkatKelas?->nama_tingkat_kelas ?? ($s->jenjang?->nama_referensi ?? '-') }})
                             </option>
                         @endforeach
                     </select>
@@ -162,7 +162,7 @@
         {{-- Tabs rentang waktu --}}
         <div class="flex items-center gap-1">
             @foreach([['7','7 Hari'],['30','30 Hari'],['90','90 Hari'],['semua','Semua Data']] as [$val, $label])
-            <a href="{{ route('orangtua.perkembangan-nilai', array_merge(request()->except('rentang'), ['siswa_id' => $siswa->id_user, 'rentang' => $val])) }}"
+            <a href="{{ route('orangtua.perkembangan-nilai', array_merge(request()->except('rentang'), ['siswa_id' => $siswa->id_pengguna, 'rentang' => $val])) }}"
                class="px-3 py-1.5 rounded-lg text-xs font-semibold transition
                       {{ $rentangAktif === $val ? 'bg-indigo-600 text-white shadow-sm' : 'text-slate-500 hover:bg-slate-50 hover:text-slate-700' }}">
                 {{ $label }}
@@ -173,7 +173,7 @@
         {{-- Filter kanan --}}
         <div class="flex items-center gap-2">
             <form method="GET" action="{{ route('orangtua.perkembangan-nilai') }}" id="filterForm" class="flex items-center gap-2">
-                <input type="hidden" name="siswa_id" value="{{ $siswa->id_user }}">
+                <input type="hidden" name="siswa_id" value="{{ $siswa->id_pengguna }}">
                 <input type="hidden" name="rentang"  value="{{ $rentangAktif }}">
 
                 <select name="mapel" onchange="document.getElementById('filterForm').submit()"
@@ -191,7 +191,7 @@
                     <option value="remedial" {{ $statusAktif === 'remedial' ? 'selected' : '' }}>Remedial</option>
                 </select>
 
-                <a href="{{ route('orangtua.perkembangan-nilai', ['siswa_id' => $siswa->id_user]) }}"
+                <a href="{{ route('orangtua.perkembangan-nilai', ['siswa_id' => $siswa->id_pengguna]) }}"
                    title="Reset Filter"
                    class="flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 text-slate-400 hover:bg-slate-50 hover:text-slate-600 transition">
                     <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -282,8 +282,8 @@
                 <tbody class="divide-y divide-slate-50">
                     @foreach($hasilList as $h)
                     @php
-                        $tgl   = \Carbon\Carbon::parse($h->waktu_dapat)->translatedFormat('D, d M Y · H:i');
-                        $badge = $h->is_lulus
+                        $tgl   = \Carbon\Carbon::parse($h->waktu_pengerjaan)->translatedFormat('D, d M Y · H:i');
+                        $badge = $h->status_lulus
                             ? 'bg-emerald-50 text-emerald-700'
                             : 'bg-red-50 text-red-700';
                     @endphp
@@ -292,10 +292,10 @@
                             <p class="text-[12px] text-slate-500">{{ $tgl }}</p>
                         </td>
                         <td class="py-3 pr-4 max-w-[200px]">
-                            <p class="text-[13px] font-medium text-slate-800 truncate">{{ $h->quiz?->judul ?? '-' }}</p>
+                            <p class="text-[13px] font-medium text-slate-800 truncate">{{ $h->quiz?->judul_kuis ?? '-' }}</p>
                         </td>
                         <td class="py-3 pr-4">
-                            <p class="text-[12px] text-slate-400">{{ $h->quiz?->tipeQuiz?->nama_tipe ?? '-' }}</p>
+                            <p class="text-[12px] text-slate-400">{{ $h->quiz?->tipeQuiz?->nama_referensi ?? '-' }}</p>
                         </td>
                         <td class="py-3 pr-4 text-right">
                             <p class="font-bold text-slate-900 text-[15px]">{{ number_format($h->nilai, 1) }}</p>
@@ -305,7 +305,7 @@
                         </td>
                         <td class="py-3 text-center">
                             <span class="inline-block px-2.5 py-0.5 rounded-full text-[11px] font-semibold {{ $badge }}">
-                                {{ $h->is_lulus ? 'Tuntas' : 'Remedial' }}
+                                {{ $h->status_lulus ? 'Tuntas' : 'Remedial' }}
                             </span>
                         </td>
                     </tr>

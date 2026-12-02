@@ -4,15 +4,6 @@ use App\Http\Controllers\Admin\AttendanceSessionController;
 use App\Http\Controllers\AttendanceCheckInController;
 use Illuminate\Support\Facades\Route;
 
-/*
-|--------------------------------------------------------------------------
-| Absensi Mentor/Guru dengan QR (dibuat Admin)
-|--------------------------------------------------------------------------
-| Dimuat dari routes/web.php (group `web`: session + CSRF aktif).
-| Pengguna yang belum login dialihkan ke /login oleh middleware `auth`, lalu
-| kembali ke halaman check-in setelah login (url.intended).
-*/
-
 // ADMIN: kelola sesi, QR, rekap.
 Route::prefix('admin/attendance')
     ->name('admin.attendance.')
@@ -21,10 +12,10 @@ Route::prefix('admin/attendance')
         Route::get('/', [AttendanceSessionController::class, 'index'])->name('index');
         Route::get('/create', [AttendanceSessionController::class, 'create'])->name('create');
         Route::post('/', [AttendanceSessionController::class, 'store'])->name('store');
-        Route::get('/{attendanceSession}/qr', [AttendanceSessionController::class, 'qr'])->whereNumber('attendanceSession')->name('qr');
-        Route::get('/{attendanceSession}/report', [AttendanceSessionController::class, 'report'])->whereNumber('attendanceSession')->name('report');
-        Route::get('/{attendanceSession}/export', [AttendanceSessionController::class, 'export'])->whereNumber('attendanceSession')->name('export');
-        Route::patch('/{attendanceSession}/close', [AttendanceSessionController::class, 'close'])->whereNumber('attendanceSession')->name('close');
+        Route::get('/{attendanceSession}/qr', [AttendanceSessionController::class, 'qr'])->name('qr');
+        Route::get('/{attendanceSession}/report', [AttendanceSessionController::class, 'report'])->name('report');
+        Route::get('/{attendanceSession}/export', [AttendanceSessionController::class, 'export'])->name('export');
+        Route::patch('/{attendanceSession}/close', [AttendanceSessionController::class, 'close'])->name('close');
     });
 
 // MENTOR/GURU: scan QR atau input token, check-in untuk diri sendiri.

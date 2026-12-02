@@ -35,15 +35,15 @@
             <input type="hidden" name="q"        value="{{ $searchQuery }}">
             <div class="flex items-center gap-2 bg-white border border-slate-200 rounded-xl px-3 py-2.5 shadow-sm min-w-[240px] hover:border-indigo-300 transition cursor-pointer">
                 <div class="w-9 h-9 rounded-full bg-indigo-600 flex items-center justify-center text-white font-bold text-sm shrink-0">
-                    {{ strtoupper(substr($siswa->nama, 0, 2)) }}
+                    {{ strtoupper(substr($siswa->nama_pengguna, 0, 2)) }}
                 </div>
                 <div class="flex-1 min-w-0">
                     <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest leading-none mb-0.5">Ananda</p>
                     <select name="siswa_id" onchange="document.getElementById('siswaForm').submit()"
                             class="w-full text-sm font-semibold text-slate-800 border-0 bg-transparent p-0 focus:ring-0 cursor-pointer">
                         @foreach($siswaList as $s)
-                        <option value="{{ $s->id_user }}" {{ $s->id_user == $siswa->id_user ? 'selected' : '' }}>
-                            {{ $s->nama }} ({{ $s->jenjang->nama_tipe ?? '-' }})
+                        <option value="{{ $s->id_pengguna }}" {{ (string) $s->id_pengguna === (string) $siswa->id_pengguna ? 'selected' : '' }}>
+                            {{ $s->nama_pengguna }} ({{ $s->jenjang->nama_referensi ?? '-' }})
                         </option>
                         @endforeach
                     </select>
@@ -179,7 +179,7 @@
     ================================================================ --}}
     <div class="bg-white rounded-xl border border-slate-100 p-4 mb-5">
         <form method="GET" action="{{ route('orangtua.pencapaian') }}" id="filterForm" class="flex flex-col sm:flex-row gap-3 items-start sm:items-center">
-            <input type="hidden" name="siswa_id" value="{{ $siswa->id_user }}">
+            <input type="hidden" name="siswa_id" value="{{ $siswa->id_pengguna }}">
 
             {{-- Tabs --}}
             <div class="flex items-center gap-1 bg-slate-100 rounded-xl p-1 shrink-0">
@@ -213,7 +213,7 @@
                 </div>
 
                 {{-- Reset --}}
-                <a href="{{ route('orangtua.pencapaian', ['siswa_id' => $siswa->id_user]) }}"
+                <a href="{{ route('orangtua.pencapaian', ['siswa_id' => $siswa->id_pengguna]) }}"
                    class="flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 text-slate-400 hover:bg-slate-50 hover:text-slate-600 transition shrink-0"
                    title="Reset Filter">
                     <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">

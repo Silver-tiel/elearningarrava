@@ -2,57 +2,31 @@
 
 namespace Tests\Feature;
 
+use App\Models\MasterReferensi;
 use App\Models\User;
-use Illuminate\Database\Schema\Blueprint;
+use Database\Seeders\MasterDataSeeder;
+use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Schema;
 use Tests\TestCase;
 
 class LogoutTest extends TestCase
 {
+    use RefreshDatabase;
+
     protected function setUp(): void
     {
         parent::setUp();
-
-        Schema::create('jenjang', function (Blueprint $table) {
-            $table->increments('id_jenjang');
-            $table->string('nama_tipe');
-        });
-
-        Schema::create('tipeuser', function (Blueprint $table) {
-            $table->increments('id_tipeUser');
-            $table->string('nama_tipe');
-            $table->timestamps();
-        });
-
-        Schema::create('user', function (Blueprint $table) {
-            $table->increments('id_user');
-            $table->string('nama');
-            $table->string('email')->unique();
-            $table->string('password');
-            $table->string('nisn')->nullable();
-            $table->string('nomor_hp')->nullable();
-            $table->unsignedInteger('id_jenjang')->nullable();
-            $table->unsignedInteger('id_tipeuser')->default(3);
-            $table->string('status_akun')->default('Aktif');
-            $table->integer('total_poin')->default(0);
-            $table->rememberToken();
-            $table->timestamps();
-        });
-
-        DB::table('jenjang')->insert(['nama_tipe' => 'SMA']);
-        DB::table('tipeuser')->insert(['nama_tipe' => 'siswa']);
+        $this->seed(MasterDataSeeder::class);
     }
 
     public function test_logout_via_post_berhasil_dan_redirect_ke_login(): void
     {
         $user = User::create([
-            'nama' => 'Test User',
+            'nama_pengguna' => 'Test User',
             'email' => 'user@example.com',
             'password' => bcrypt('password123'),
-            'id_jenjang' => 1,
-            'id_tipeuser' => 3,
+            'kode_jenjang' => MasterReferensi::JENJANG_SMA,
+            'kode_tipe_pengguna' => MasterReferensi::PERAN_SISWA,
         ]);
 
         $this->actingAs($user);
@@ -67,11 +41,11 @@ class LogoutTest extends TestCase
     public function test_logout_via_get_berhasil_dan_redirect_ke_login(): void
     {
         $user = User::create([
-            'nama' => 'Test User 2',
+            'nama_pengguna' => 'Test User 2',
             'email' => 'user2@example.com',
             'password' => bcrypt('password123'),
-            'id_jenjang' => 1,
-            'id_tipeuser' => 3,
+            'kode_jenjang' => MasterReferensi::JENJANG_SMA,
+            'kode_tipe_pengguna' => MasterReferensi::PERAN_SISWA,
         ]);
 
         $this->actingAs($user);

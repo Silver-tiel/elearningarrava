@@ -1,7 +1,7 @@
 @php
     $activeTab = $activeTab ?? 'overview';
     $soalCount = isset($modul->soalModul) ? $modul->soalModul->count() : 0;
-    $isQuizLulus = isset($progres) && $progres->quiz_lulus;
+    $isQuizLulus = isset($progres) && $progres->kuis_lulus;
 @endphp
 <div class="mt-5 border-b border-[#dce4ed]">
     <div class="flex gap-7">

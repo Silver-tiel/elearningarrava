@@ -2,144 +2,57 @@
 
 namespace Tests\Feature;
 
+use App\Models\MasterReferensi;
 use App\Models\PilihanSoal;
 use App\Models\Quiz;
 use App\Models\Soal;
 use App\Models\User;
-use Illuminate\Database\Schema\Blueprint;
-use Illuminate\Support\Facades\Schema;
+use Database\Seeders\MasterDataSeeder;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
 class QuizManagementTest extends TestCase
 {
+    use RefreshDatabase;
+
     protected function setUp(): void
     {
         parent::setUp();
         $this->withoutMiddleware();
-
-        Schema::create('user', function (Blueprint $table) {
-            $table->increments('id_user');
-            $table->string('nama');
-            $table->string('email')->unique();
-            $table->string('password');
-            $table->unsignedInteger('id_tipeuser')->nullable();
-            $table->unsignedInteger('id_jenjang')->nullable();
-            $table->unsignedInteger('id_tingkat_kelas')->nullable();
-            $table->integer('total_poin')->default(0);
-            $table->timestamps();
-        });
-        Schema::create('jenjang', function (Blueprint $table) {
-            $table->increments('id_jenjang');
-            $table->string('nama_tipe');
-        });
-        Schema::create('tingkat_kelas', function (Blueprint $table) {
-            $table->increments('id_tingkat');
-            $table->unsignedInteger('id_jenjang');
-            $table->string('nama');
-            $table->integer('urutan')->default(1);
-            $table->boolean('aktif')->default(true);
-            $table->timestamps();
-        });
-        Schema::create('tipequiz', function (Blueprint $table) {
-            $table->increments('id_tipequiz');
-            $table->string('nama_tipe');
-        });
-        Schema::create('tingkatquiz', function (Blueprint $table) {
-            $table->increments('id_tingkatquiz');
-            $table->string('nama_tingkat');
-        });
-        Schema::create('jenis_soal', function (Blueprint $table) {
-            $table->increments('id_jenis_soal');
-            $table->string('nama_jenis');
-            $table->timestamps();
-        });
-        Schema::create('quiz', function (Blueprint $table) {
-            $table->increments('id_quiz');
-            $table->string('kode_quiz')->nullable();
-            $table->string('judul');
-            $table->text('deskripsi')->nullable();
-            $table->unsignedInteger('id_tipequiz')->default(1);
-            $table->unsignedInteger('id_tingkatquiz')->default(1);
-            $table->unsignedInteger('id_jenjang')->nullable();
-            $table->unsignedInteger('id_tingkat_kelas')->nullable();
-            $table->dateTime('waktu_kadaluarsa')->nullable();
-            $table->string('mode_pengerjaan')->nullable();
-            $table->integer('durasi_total_menit')->nullable();
-            $table->string('token')->nullable();
-            $table->string('foto_quiz')->nullable();
-            $table->string('opsi_preview')->default('lengkap');
-            $table->string('proggressQuiz')->nullable();
-            $table->timestamps();
-        });
-        Schema::create('soal', function (Blueprint $table) {
-            $table->increments('id_soal');
-            $table->string('kode_soal')->nullable();
-            $table->unsignedInteger('id_quiz');
-            $table->unsignedInteger('id_mapel')->nullable();
-            $table->unsignedInteger('parent_soal_id')->nullable();
-            $table->unsignedInteger('id_jenjang')->nullable();
-            $table->unsignedInteger('id_jenis_soal')->nullable();
-            $table->text('pertanyaan');
-            $table->text('jawaban_benar');
-            $table->string('foto_soal')->nullable();
-            $table->integer('poin')->default(10);
-            $table->unsignedSmallInteger('durasi_detik')->default(20);
-            $table->timestamps();
-        });
-        Schema::create('pilihan_soal', function (Blueprint $table) {
-            $table->increments('id_pilihan');
-            $table->unsignedInteger('id_soal');
-            $table->string('label');
-            $table->text('teks_pilihan');
-            $table->boolean('is_correct')->default(false);
-            $table->timestamps();
-        });
-        Schema::create('hasilquizmodul', function (Blueprint $table) {
-            $table->increments('id_hasil');
-            $table->unsignedInteger('id_user');
-            $table->unsignedInteger('id_quiz');
-            $table->integer('total_poin')->default(0);
-            $table->integer('poin_didapat')->default(0);
-            $table->boolean('is_lulus')->default(false);
-            $table->dateTime('waktu_dapat')->nullable();
-            $table->timestamps();
-        });
-
-        \Illuminate\Support\Facades\DB::table('jenjang')->insert(['id_jenjang' => 1, 'nama_tipe' => 'SMA']);
-        \Illuminate\Support\Facades\DB::table('tingkat_kelas')->insert(['id_tingkat' => 1, 'id_jenjang' => 1, 'nama' => 'Kelas 10']);
-        \Illuminate\Support\Facades\DB::table('tipequiz')->insert(['id_tipequiz' => 1, 'nama_tipe' => 'Harian']);
-        \Illuminate\Support\Facades\DB::table('tingkatquiz')->insert(['id_tingkatquiz' => 1, 'nama_tingkat' => 'Mudah']);
+        $this->seed(MasterDataSeeder::class);
     }
 
     public function test_admin_can_edit_an_expired_quiz_and_its_questions(): void
     {
         $this->actingAs($this->makeAdmin());
         $quiz = Quiz::create([
-            'judul' => 'Quiz Lama',
-            'id_jenjang' => 1,
+            'judul_kuis' => 'Quiz Lama',
+            'kode_jenjang' => MasterReferensi::JENJANG_SMA,
             'waktu_kadaluarsa' => now()->subDay(),
             'mode_pengerjaan' => 'wayground',
-            'proggressQuiz' => 'Tersedia',
+            'status_kuis' => 'Tersedia',
         ]);
         Soal::create([
-            'id_quiz' => $quiz->id_quiz,
-            'id_jenjang' => 1,
-            'id_jenis_soal' => 1,
-            'pertanyaan' => 'Soal yang dapat diedit',
+            'kode_kuis' => $quiz->kode_kuis,
+            'kode_jenjang' => MasterReferensi::JENJANG_SMA,
+            'kode_jenis_soal' => MasterReferensi::SOAL_PG,
+            'teks_pertanyaan' => 'Soal yang dapat diedit',
             'jawaban_benar' => 'A',
         ]);
 
-        $this->get(route('admin.quiz.edit', $quiz->id_quiz))
+        $this->get(route('admin.quiz.edit', $quiz->kode_kuis))
             ->assertOk()
             ->assertSee('Quiz Lama')
             ->assertSee('Soal yang dapat diedit');
 
-        $this->put(route('admin.quiz.update', $quiz->id_quiz), [
-            'judul' => 'Quiz Diperbarui',
-            'id_jenjang' => 1,
-            'id_tingkat_kelas' => 1,
-            'id_tipequiz' => 1,
-            'id_tingkatquiz' => 1,
+        $this->put(route('admin.quiz.update', $quiz->kode_kuis), [
+            'judul_kuis' => 'Quiz Diperbarui',
+            'kode_jenjang' => MasterReferensi::JENJANG_SMA,
+            'kode_tingkat_kelas' => 'KLS-10',
+            'kode_tipe_kuis' => MasterReferensi::KUIS_HARIAN,
+            'kode_tingkat_kuis' => MasterReferensi::TINGKAT_MUDAH,
             'waktu_kadaluarsa' => now()->subDay()->format('Y-m-d H:i:s'),
             'mode_pengerjaan' => 'wayground',
             'soal' => [[
@@ -156,19 +69,19 @@ class QuizManagementTest extends TestCase
             ]],
         ])->assertRedirect(route('admin.quiz'));
 
-        $this->assertSame('Quiz Diperbarui', $quiz->fresh()->judul);
+        $this->assertSame('Quiz Diperbarui', $quiz->fresh()->judul_kuis);
         $this->assertTrue($quiz->fresh()->sudahKadaluarsa());
         $soal = $quiz->soal()->with('pilihanSoal')->firstOrFail();
-        $this->assertSame(3, $soal->id_jenis_soal);
+        $this->assertSame(MasterReferensi::SOAL_BS, $soal->kode_jenis_soal);
         $this->assertSame('A', $soal->jawaban_benar);
-        $this->assertSame(['A', 'B'], $soal->pilihanSoal->pluck('label')->all());
+        $this->assertSame(['A', 'B'], $soal->pilihanSoal->pluck('label_pilihan')->all());
     }
 
     public function test_admin_quiz_list_shows_expired_and_available_statuses(): void
     {
         $this->actingAs($this->makeAdmin());
-        Quiz::create(['judul' => 'Quiz Sudah Lewat', 'waktu_kadaluarsa' => now()->subMinute()]);
-        Quiz::create(['judul' => 'Quiz Masih Aktif', 'waktu_kadaluarsa' => now()->addHour()]);
+        Quiz::create(['judul_kuis' => 'Quiz Sudah Lewat', 'waktu_kadaluarsa' => now()->subMinute()]);
+        Quiz::create(['judul_kuis' => 'Quiz Masih Aktif', 'waktu_kadaluarsa' => now()->addHour()]);
 
         $this->get(route('admin.quiz'))
             ->assertOk()
@@ -181,24 +94,24 @@ class QuizManagementTest extends TestCase
     public function test_admin_can_delete_quiz_with_its_questions_and_choices(): void
     {
         $this->actingAs($this->makeAdmin());
-        $quiz = Quiz::create(['judul' => 'Quiz Untuk Dihapus']);
+        $quiz = Quiz::create(['judul_kuis' => 'Quiz Untuk Dihapus']);
         $soal = Soal::create([
-            'id_quiz' => $quiz->id_quiz,
-            'pertanyaan' => 'Soal untuk dihapus',
+            'kode_kuis' => $quiz->kode_kuis,
+            'teks_pertanyaan' => 'Soal untuk dihapus',
             'jawaban_benar' => 'A',
         ]);
         PilihanSoal::create([
-            'id_soal' => $soal->id_soal,
-            'label' => 'A',
+            'kode_soal' => $soal->kode_soal,
+            'label_pilihan' => 'A',
             'teks_pilihan' => 'Jawaban A',
-            'is_correct' => true,
+            'status_benar' => true,
         ]);
 
-        $this->delete(route('admin.quiz.destroy', $quiz->id_quiz))
+        $this->delete(route('admin.quiz.destroy', $quiz->kode_kuis))
             ->assertRedirect(route('admin.quiz'))
             ->assertSessionHas('success');
 
-        $this->assertDatabaseCount('quiz', 0);
+        $this->assertDatabaseCount('kuis', 0);
         $this->assertDatabaseCount('soal', 0);
         $this->assertDatabaseCount('pilihan_soal', 0);
     }
@@ -208,9 +121,9 @@ class QuizManagementTest extends TestCase
         $this->actingAs($this->makeAdmin());
 
         $this->from(route('admin.quiz.create'))->post(route('admin.quiz.store'), [
-            'judul' => '',
-            'id_jenjang' => 1,
-            'id_tingkat_kelas' => 1,
+            'judul_kuis' => '',
+            'kode_jenjang' => MasterReferensi::JENJANG_SMA,
+            'kode_tingkat_kelas' => 'KLS-10',
             'mode_pengerjaan' => 'wayground',
             'soal' => [[
                 'jenis_soal' => 'kuis',
@@ -223,9 +136,9 @@ class QuizManagementTest extends TestCase
                 ],
             ]],
         ])->assertRedirect(route('admin.quiz.create'))
-            ->assertSessionHasErrors('judul');
+            ->assertSessionHasErrors('judul_kuis');
 
-        $this->withViewErrors(['judul' => 'Judul quiz wajib diisi.'])
+        $this->withViewErrors(['judul_kuis' => 'Judul quiz wajib diisi.'])
             ->get(route('admin.quiz.create'))
             ->assertOk()
             ->assertSee('Input quiz belum valid. Periksa kembali:')
@@ -237,13 +150,13 @@ class QuizManagementTest extends TestCase
         $this->actingAs($this->makeAdmin());
 
         $this->post(route('admin.quiz.store'), [
-            'judul' => 'Quiz Berdeskripsi Dan Token',
-            'deskripsi' => 'Ini adalah petunjuk pengerjaan quiz lengkap.',
-            'id_jenjang' => 1,
-            'id_tingkat_kelas' => 1,
+            'judul_kuis' => 'Quiz Berdeskripsi Dan Token',
+            'deskripsi_kuis' => 'Ini adalah petunjuk pengerjaan quiz lengkap.',
+            'kode_jenjang' => MasterReferensi::JENJANG_SMA,
+            'kode_tingkat_kelas' => 'KLS-10',
             'mode_pengerjaan' => 'wayground',
             'use_token' => '1',
-            'token' => 'ARRAVA99',
+            'token_kuis' => 'ARRAVA99',
             'soal' => [[
                 'jenis_soal' => 'kuis',
                 'pertanyaan' => 'Pertanyaan uji coba token',
@@ -256,80 +169,80 @@ class QuizManagementTest extends TestCase
             ]],
         ])->assertRedirect(route('admin.quiz'));
 
-        $quiz = Quiz::where('judul', 'Quiz Berdeskripsi Dan Token')->firstOrFail();
-        $this->assertSame('Ini adalah petunjuk pengerjaan quiz lengkap.', $quiz->deskripsi);
-        $this->assertSame('ARRAVA99', $quiz->token);
+        $quiz = Quiz::where('judul_kuis', 'Quiz Berdeskripsi Dan Token')->firstOrFail();
+        $this->assertSame('Ini adalah petunjuk pengerjaan quiz lengkap.', $quiz->deskripsi_kuis);
+        $this->assertSame('ARRAVA99', $quiz->token_kuis);
         $this->assertTrue($quiz->perluToken());
     }
 
     public function test_siswa_sees_preview_and_must_submit_valid_token_before_taking_quiz(): void
     {
         $siswa = User::create([
-            'nama' => 'Siswa Test',
+            'nama_pengguna' => 'Siswa Test',
             'email' => 'siswa-' . uniqid() . '@example.com',
             'password' => bcrypt('password123'),
-            'id_tipeuser' => 3,
-            'id_jenjang' => 1,
-            'id_tingkat_kelas' => 1,
+            'kode_tipe_pengguna' => MasterReferensi::PERAN_SISWA,
+            'kode_jenjang' => MasterReferensi::JENJANG_SMA,
+            'kode_tingkat_kelas' => 'KLS-10',
         ]);
         $this->actingAs($siswa);
 
         $quiz = Quiz::create([
-            'judul' => 'Quiz Rahasia',
-            'deskripsi' => 'Harap kerjakan mandiri tanpa melihat buku.',
-            'id_jenjang' => 1,
+            'judul_kuis' => 'Quiz Rahasia',
+            'deskripsi_kuis' => 'Harap kerjakan mandiri tanpa melihat buku.',
+            'kode_jenjang' => MasterReferensi::JENJANG_SMA,
             'mode_pengerjaan' => 'wayground',
-            'token' => 'LULUS2026',
-            'proggressQuiz' => 'Tersedia',
+            'token_kuis' => 'LULUS2026',
+            'status_kuis' => 'Tersedia',
         ]);
         Soal::create([
-            'id_quiz' => $quiz->id_quiz,
-            'id_jenjang' => 1,
-            'id_jenis_soal' => 1,
-            'pertanyaan' => 'Pertanyaan rahasia?',
+            'kode_kuis' => $quiz->kode_kuis,
+            'kode_jenjang' => MasterReferensi::JENJANG_SMA,
+            'kode_jenis_soal' => MasterReferensi::SOAL_PG,
+            'teks_pertanyaan' => 'Pertanyaan rahasia?',
             'jawaban_benar' => 'A',
             'durasi_detik' => 20,
         ]);
 
         // Siswa can view preview/detail with description
-        $this->get(route('siswa.quiz.detail', $quiz->id_quiz))
+        $this->get(route('siswa.quiz.detail', $quiz->kode_kuis))
             ->assertOk()
             ->assertSee('Quiz Rahasia')
             ->assertSee('Harap kerjakan mandiri tanpa melihat buku.')
             ->assertSee('Masukkan Token Kuis');
 
         // Siswa attempting to access kerjakan directly without token verification gets redirected to detail
-        $this->get(route('siswa.quiz.kerjakan', $quiz->id_quiz))
-            ->assertRedirect(route('siswa.quiz.detail', $quiz->id_quiz))
+        $this->get(route('siswa.quiz.kerjakan', $quiz->kode_kuis))
+            ->assertRedirect(route('siswa.quiz.detail', $quiz->kode_kuis))
             ->assertSessionHasErrors('token');
 
         // Siswa submits wrong token
-        $this->post(route('siswa.quiz.mulai', $quiz->id_quiz), ['token' => 'SALAH123'])
+        $this->post(route('siswa.quiz.mulai', $quiz->kode_kuis), ['token' => 'SALAH123'])
             ->assertSessionHasErrors('token');
 
         // Siswa submits correct token (case-insensitive)
-        $this->post(route('siswa.quiz.mulai', $quiz->id_quiz), ['token' => 'lulus2026'])
-            ->assertRedirect(route('siswa.quiz.kerjakan', $quiz->id_quiz));
+        $this->post(route('siswa.quiz.mulai', $quiz->kode_kuis), ['token' => 'lulus2026'])
+            ->assertRedirect(route('siswa.quiz.kerjakan', $quiz->kode_kuis));
 
         // Now siswa can access the quiz solver room
-        $this->get(route('siswa.quiz.kerjakan', $quiz->id_quiz))
+        $this->get(route('siswa.quiz.kerjakan', $quiz->kode_kuis))
             ->assertOk()
             ->assertSee('Pertanyaan rahasia?');
     }
 
     public function test_admin_can_upload_and_update_quiz_cover_photo(): void
     {
-        \Illuminate\Support\Facades\Storage::fake('public');
+        Storage::fake('public');
         $this->actingAs($this->makeAdmin());
 
-        $file = \Illuminate\Http\UploadedFile::fake()->image('cover_test.jpg', 600, 400);
+        $file = UploadedFile::fake()->image('cover_test.jpg', 600, 400);
 
         $response = $this->post(route('admin.quiz.store'), [
-            'judul' => 'Quiz Bergambar',
-            'deskripsi' => 'Quiz dengan cover menarik.',
-            'id_jenjang' => 1,
-            'id_tingkat_kelas' => 1,
-            'id_tingkatquiz' => 1,
+            'judul_kuis' => 'Quiz Bergambar',
+            'deskripsi_kuis' => 'Quiz dengan cover menarik.',
+            'kode_jenjang' => MasterReferensi::JENJANG_SMA,
+            'kode_tingkat_kelas' => 'KLS-10',
+            'kode_tingkat_kuis' => MasterReferensi::TINGKAT_MUDAH,
             'mode_pengerjaan' => 'wayground',
             'foto_quiz' => $file,
             'soal' => [
@@ -349,35 +262,35 @@ class QuizManagementTest extends TestCase
         ]);
 
         $response->assertRedirect(route('admin.quiz'));
-        $quiz = Quiz::where('judul', 'Quiz Bergambar')->first();
+        $quiz = Quiz::where('judul_kuis', 'Quiz Bergambar')->first();
         $this->assertNotNull($quiz);
-        $this->assertNotNull($quiz->foto_quiz);
-        \Illuminate\Support\Facades\Storage::disk('public')->assertExists($quiz->foto_quiz);
+        $this->assertNotNull($quiz->foto_kuis);
+        Storage::disk('public')->assertExists($quiz->foto_kuis);
 
         // Siswa can view quiz with photo in list and detail
         $siswa = User::create([
-            'nama' => 'Siswa Pengamat',
+            'nama_pengguna' => 'Siswa Pengamat',
             'email' => 'siswa-cover@example.com',
             'password' => bcrypt('password123'),
-            'id_tipeuser' => 2,
-            'id_jenjang' => 1,
-            'id_tingkat_kelas' => 1,
+            'kode_tipe_pengguna' => MasterReferensi::PERAN_SISWA,
+            'kode_jenjang' => MasterReferensi::JENJANG_SMA,
+            'kode_tingkat_kelas' => 'KLS-10',
         ]);
         $this->actingAs($siswa);
         $this->get(route('siswa.quiz'))
             ->assertOk()
             ->assertSee('Quiz Bergambar')
-            ->assertSee($quiz->foto_quiz);
+            ->assertSee($quiz->foto_kuis);
 
-        $this->get(route('siswa.quiz.detail', $quiz->id_quiz))
+        $this->get(route('siswa.quiz.detail', $quiz->kode_kuis))
             ->assertOk()
             ->assertSee('Quiz Bergambar')
-            ->assertSee($quiz->foto_quiz);
+            ->assertSee($quiz->foto_kuis);
 
         // Quiz without custom photo uses default cover (latarQuizDefault.webp)
         $quizTanpaCover = Quiz::create([
-            'judul' => 'Quiz Standar Default',
-            'id_jenjang' => 1,
+            'judul_kuis' => 'Quiz Standar Default',
+            'kode_jenjang' => MasterReferensi::JENJANG_SMA,
             'mode_pengerjaan' => 'wayground',
         ]);
         $this->assertStringContainsString('assets/widget/latarQuizDefault.webp', $quizTanpaCover->cover_url);
@@ -390,10 +303,10 @@ class QuizManagementTest extends TestCase
     private function makeAdmin(): User
     {
         return User::create([
-            'nama' => 'Admin Kuis',
+            'nama_pengguna' => 'Admin Kuis',
             'email' => 'admin-' . uniqid() . '@example.com',
             'password' => bcrypt('password123'),
-            'id_tipeuser' => 1,
+            'kode_tipe_pengguna' => MasterReferensi::PERAN_ADMIN,
         ]);
     }
 }

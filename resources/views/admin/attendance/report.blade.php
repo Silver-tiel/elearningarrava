@@ -7,16 +7,21 @@
 @section('content')
 @php
     $st = $session->effectiveStatus();
-    $label = ['active' => 'Aktif', 'closed' => 'Ditutup', 'expired' => 'Berakhir'];
+    $label = [
+        \App\Models\SesiPresensi::STATUS_BUKA => 'Aktif',
+        \App\Models\SesiPresensi::STATUS_TUTUP => 'Ditutup',
+        \App\Models\SesiPresensi::STATUS_KADALUARSA => 'Berakhir',
+    ];
+    $aktif = $st === \App\Models\SesiPresensi::STATUS_BUKA;
 @endphp
 <div class="p-4 sm:p-8 max-w-4xl">
     @include('attendance._flash')
 
     <div class="flex flex-wrap items-start justify-between gap-3 mb-4">
         <div>
-            <h2 class="text-xl font-bold text-slate-800">Rekap: {{ $session->title }}</h2>
+            <h2 class="text-xl font-bold text-slate-800">Rekap: {{ $session->judul_sesi }}</h2>
             <p class="text-sm text-slate-500">
-                {{ $session->starts_at->format('d M Y, H:i') }} – {{ $session->expires_at->format('d M Y, H:i') }} · {{ $label[$st] }}
+                {{ $session->startsAt()->format('d M Y, H:i') }} – {{ $session->batas_kadaluarsa?->format('d M Y, H:i') }} · {{ $label[$st] ?? 'Berakhir' }}
             </p>
         </div>
         <div class="flex flex-wrap items-center gap-2">
@@ -24,7 +29,7 @@
                 <input type="checkbox" id="auto-muat" class="h-5 w-5 rounded border-slate-300"> Muat ulang otomatis (15 dtk)
             </label>
             <a href="{{ route('admin.attendance.export', $session) }}" class="h-11 px-4 inline-flex items-center rounded-xl border border-slate-300 text-slate-700 font-medium hover:bg-slate-50">Unduh CSV</a>
-            @if($st === 'active')
+            @if($aktif)
                 <a href="{{ route('admin.attendance.qr', $session) }}" class="h-11 px-4 inline-flex items-center rounded-xl bg-blue-600 text-white font-semibold">QR</a>
             @endif
         </div>
@@ -45,11 +50,11 @@
             <tbody class="divide-y divide-gray-100">
                 @forelse($records as $r)
                     <tr>
-                        <td class="px-4 py-3 font-medium text-slate-800">{{ $r->user->nama ?? '—' }}</td>
+                        <td class="px-4 py-3 font-medium text-slate-800">{{ $r->siswa->nama_pengguna ?? '—' }}</td>
                         <td class="px-4 py-3">
-                            <span class="inline-block px-2 py-1 rounded-full text-xs font-semibold {{ $r->status === 'terlambat' ? 'bg-amber-100 text-amber-800' : 'bg-green-100 text-green-800' }}">{{ $r->status === 'terlambat' ? 'Terlambat' : 'Hadir' }}</span>
+                            <span class="inline-block px-2 py-1 rounded-full text-xs font-semibold {{ $r->status_kehadiran === 'terlambat' ? 'bg-amber-100 text-amber-800' : 'bg-green-100 text-green-800' }}">{{ $r->status_kehadiran === 'terlambat' ? 'Terlambat' : 'Hadir' }}</span>
                         </td>
-                        <td class="px-4 py-3 text-slate-600">{{ $r->checked_in_at->format('d M Y H:i:s') }}</td>
+                        <td class="px-4 py-3 text-slate-600">{{ $r->waktu_scan?->format('d M Y H:i:s') }}</td>
                     </tr>
                 @empty
                     <tr><td colspan="3" class="px-4 py-8 text-center text-slate-500">Belum ada mentor/guru yang check-in.</td></tr>
@@ -63,7 +68,7 @@
         <table class="w-full text-sm">
             <tbody class="divide-y divide-gray-100">
                 @forelse($belum as $u)
-                    <tr><td class="px-4 py-3 text-slate-800">{{ $u->nama }}</td><td class="px-4 py-3 text-slate-500">{{ $u->email }}</td></tr>
+                    <tr><td class="px-4 py-3 text-slate-800">{{ $u->nama_pengguna }}</td><td class="px-4 py-3 text-slate-500">{{ $u->email }}</td></tr>
                 @empty
                     <tr><td class="px-4 py-6 text-center text-slate-500">Semua mentor/guru sudah check-in.</td></tr>
                 @endforelse

@@ -94,24 +94,24 @@
                 if (strtolower((string) request('jenjang')) === 'umum') {
                     $initialJenjangLabel = 'Umum';
                 } else {
-                    $matchedQuizJenjang = ($jenjangList ?? collect())->firstWhere('id_jenjang', request('jenjang'));
+                    $matchedQuizJenjang = ($jenjangList ?? collect())->firstWhere('kode_referensi', request('jenjang'));
                     if ($matchedQuizJenjang) {
-                        $initialJenjangLabel = $matchedQuizJenjang->nama_tipe;
+                        $initialJenjangLabel = $matchedQuizJenjang->nama_referensi;
                     }
                 }
             }
 
             $initialTingkatLabel = 'Semua Tingkat';
             if (request()->filled('tingkat')) {
-                $matchedTingkat = ($tingkatQuizList ?? collect())->firstWhere('id_tingkatquiz', request('tingkat'));
+                $matchedTingkat = ($tingkatQuizList ?? collect())->firstWhere('kode_referensi', request('tingkat'));
                 if ($matchedTingkat) {
-                    $initialTingkatLabel = $matchedTingkat->nama_tingkat;
+                    $initialTingkatLabel = $matchedTingkat->nama_referensi;
                 }
             }
 
             $initialMapelLabel = 'Semua Mapel';
             if (request()->filled('mapel')) {
-                $matchedMapel = ($mapelList ?? collect())->firstWhere('id_mapel', request('mapel'));
+                $matchedMapel = ($mapelList ?? collect())->firstWhere('kode_mapel', request('mapel'));
                 if ($matchedMapel) {
                     $initialMapelLabel = $matchedMapel->nama_mapel;
                 }
@@ -149,14 +149,14 @@
                             class="h-7 rounded-full border border-[#DCEFFF] bg-white px-2 text-[11px] font-bold text-[#465673]">
                             <option value="all">Semua Jenjang</option>
                             @foreach($jenjangList as $item)
-                                <option value="{{ $item->id_jenjang }}" @selected((string) request('jenjang') === (string) $item->id_jenjang)>{{ $item->nama_tipe }}</option>
+                                <option value="{{ $item->kode_referensi }}" @selected((string) request('jenjang') === (string) $item->kode_referensi)>{{ $item->nama_referensi }}</option>
                             @endforeach
                         </select>
                         <select name="tingkat_kelas" id="quiz-filter-tingkat" aria-label="Filter tingkat kelas"
                             class="h-7 rounded-full border border-[#DCEFFF] bg-white px-2 text-[11px] font-bold text-[#465673]">
                             <option value="">Semua Kelas</option>
                             @foreach($tingkatKelasList as $item)
-                                <option value="{{ $item->id_tingkat }}" data-jenjang="{{ $item->id_jenjang }}" @selected((string) request('tingkat_kelas') === (string) $item->id_tingkat)>{{ $item->nama }}</option>
+                                <option value="{{ $item->kode_tingkat_kelas }}" data-jenjang="{{ $item->kode_jenjang }}" @selected((string) request('tingkat_kelas') === (string) $item->kode_tingkat_kelas)>{{ $item->nama_tingkat_kelas }}</option>
                             @endforeach
                         </select>
                     </form>
@@ -209,9 +209,9 @@
                     ];
                     foreach (($tingkatQuizList ?? collect()) as $tItem) {
                         $quizTingkatChips[] = [
-                            'value' => $tItem->nama_tingkat,
-                            'label' => $tItem->nama_tingkat,
-                            'active' => strcasecmp($initialTingkatLabel, $tItem->nama_tingkat) === 0,
+                            'value' => $tItem->nama_referensi,
+                            'label' => $tItem->nama_referensi,
+                            'active' => strcasecmp($initialTingkatLabel, $tItem->nama_referensi) === 0,
                         ];
                     }
                     if (count($quizTingkatChips) === 1) {
@@ -284,19 +284,19 @@
                     @php
                         $isDraft = $quiz->isDraft();
                         $expired = $quiz->sudahKadaluarsa();
-                        $status = $isDraft ? 'Draft' : ($expired ? 'Kadaluarsa' : ($quiz->proggressQuiz ?: 'Tersedia'));
+                        $status = $isDraft ? 'Draft' : ($expired ? 'Kadaluarsa' : ($quiz->status_kuis ?: 'Tersedia'));
                         $quizStatusKey = $isDraft ? 'draft' : ($expired ? 'kedaluwarsa' : 'terbit');
                         $quizModeKey = strtolower((string) ($quiz->mode_pengerjaan ?? 'wayground')) === 'biasa' ? 'klasik' : 'wayground';
                         $isExamMode = $quiz->isModeUjian();
-                        $quizJenjangLabel = $quiz->jenjang->nama_tipe ?? 'Umum';
+                        $quizJenjangLabel = $quiz->jenjang->nama_referensi ?? 'Umum';
                         $quizKelasLabel = $quiz->tingkatKelas
-                            ? $quizJenjangLabel . ' • ' . $quiz->tingkatKelas->nama
+                            ? $quizJenjangLabel . ' • ' . $quiz->tingkatKelas->nama_tingkat_kelas
                             : 'Semua kelas / belum diatur';
-                        $quizTingkatLabel = ($quiz->tingkatQuiz ?? $quiz->tingkat)?->nama_tingkat ?? '';
-                        $quizPembuatNama = $quiz->pembuat?->nama ?? 'Admin';
+                        $quizTingkatLabel = ($quiz->tingkatQuiz ?? $quiz->tingkat)?->nama_referensi ?? '';
+                        $quizPembuatNama = $quiz->pembuat?->nama_pengguna ?? 'Admin';
                     @endphp
                     <div class="quiz-card bg-white rounded-2xl border border-gray-100 shadow-xs hover:shadow-md transition-all duration-200 overflow-hidden flex flex-col group"
-                        data-judul="{{ strtolower($quiz->judul) }}" data-token="{{ strtolower($quiz->token ?? '') }}"
+                        data-judul="{{ strtolower($quiz->judul_kuis) }}" data-token="{{ strtolower($quiz->token_kuis ?? '') }}"
                         data-jenjang="{{ strtolower($quizJenjangLabel) }}"
                         data-kelas="{{ strtolower($quizKelasLabel) }}"
                         data-mapel="{{ strtolower($quiz->mapel->nama_mapel ?? '') }}"
@@ -305,8 +305,8 @@
                         data-mode="{{ $quizModeKey }}"
                         data-ujian="{{ $isExamMode ? '1' : '0' }}"
                         data-tingkat="{{ strtolower($quizTingkatLabel) }}"
-                        data-id="{{ (int) $quiz->id_quiz }}"
-                        data-created="{{ $quiz->created_at?->timestamp ?? (int) $quiz->id_quiz }}">
+                        data-id="{{ $quiz->kode_kuis }}"
+                        data-created="{{ $quiz->created_at?->timestamp ?? 0 }}">
 
                         <!-- BANNER ATAS DENGAN STATUS & JENJANG -->
                         <div
@@ -317,7 +317,7 @@
                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
                                         d="M12 14l9-5-9-5-9 5 9 5z" />
                                 </svg>
-                                <span>{{ $quiz->jenjang->nama_tipe ?? 'Semua jenjang' }}</span>
+                                <span>{{ $quiz->jenjang->nama_referensi ?? 'Semua jenjang' }}</span>
                             </span>
 
                             @if($isDraft)
@@ -344,7 +344,7 @@
                             <div class="-mt-12 flex justify-center">
                                 <div
                                     class="w-24 h-24 rounded-2xl ring-4 ring-white shadow-md bg-white overflow-hidden flex items-center justify-center shrink-0">
-                                    <img src="{{ $quiz->cover_url }}" alt="{{ $quiz->judul }}"
+                                    <img src="{{ $quiz->cover_url }}" alt="{{ $quiz->judul_kuis }}"
                                         class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300">
                                 </div>
                             </div>
@@ -352,8 +352,8 @@
                             <!-- IDENTITAS QUIZ -->
                             <div class="text-center mt-3">
                                 <h3 class="text-base font-bold text-slate-800 group-hover:text-indigo-600 transition line-clamp-1"
-                                    title="{{ $quiz->judul }}">
-                                    {{ $quiz->judul }}
+                                    title="{{ $quiz->judul_kuis }}">
+                                    {{ $quiz->judul_kuis }}
                                 </h3>
                                 <div class="flex flex-wrap items-center justify-center gap-1.5 mt-1">
                                     <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-100">
@@ -380,7 +380,7 @@
                                     @if($quiz->tingkatQuiz ?? $quiz->tingkat)
                                         <span
                                             class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-600">
-                                            {{ ($quiz->tingkatQuiz ?? $quiz->tingkat)->nama_tingkat }}
+                                            {{ ($quiz->tingkatQuiz ?? $quiz->tingkat)->nama_referensi }}
                                         </span>
                                     @endif
                                 </div>
@@ -390,19 +390,19 @@
                             <div class="mt-4 space-y-1.5">
                                 <div
                                     class="bg-slate-50 rounded-xl px-3 py-2 text-xs flex items-center justify-between border border-slate-100">
-                                    <span class="text-slate-400 font-medium">ID Kuis</span>
-                                    <span class="text-slate-700 font-mono font-semibold">#{{ $quiz->id_quiz }}</span>
+                                    <span class="text-slate-400 font-medium">Kode Kuis</span>
+                                    <span class="text-slate-700 font-mono font-semibold">{{ $quiz->kode_kuis }}</span>
                                 </div>
 
                                 <div
                                     class="bg-slate-50 rounded-xl px-3 py-2 text-xs flex items-center justify-between border border-slate-100">
                                     <span class="text-slate-400 font-medium">Mode / Token</span>
-                                    @if($quiz->token)
+                                    @if($quiz->token_kuis)
                                         <span
                                             class="inline-flex items-center gap-1 font-mono font-bold text-purple-700 bg-purple-50 px-2 py-0.5 rounded-md border border-purple-200 text-[11px]"
                                             title="Mode Ujian - Token Masuk">
                                             <svg class="w-3 h-3 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/></svg>
-                                            <span>Ujian: {{ $quiz->token }}</span>
+                                            <span>Ujian: {{ $quiz->token_kuis }}</span>
                                         </span>
                                     @elseif($isExamMode)
                                         <span class="inline-flex items-center px-2 py-0.5 rounded-md bg-purple-50 text-purple-700 border border-purple-200 font-bold text-[11px]">Mode Ujian</span>
@@ -435,7 +435,7 @@
                         <!-- FOOTER AKSI TOMBOL -->
                         <div class="mt-auto px-4 py-3 bg-slate-50/70 border-t border-slate-100 flex items-center gap-2">
                             <!-- PRATINJAU -->
-                            <a href="{{ route('admin.quiz.preview', $quiz->id_quiz) }}" target="_blank" title="Pratinjau Kuis"
+                            <a href="{{ route('admin.quiz.preview', $quiz->kode_kuis) }}" target="_blank" title="Pratinjau Kuis"
                                 class="py-2 px-3 text-xs font-semibold rounded-xl bg-white border border-slate-200 text-slate-700 hover:bg-slate-100 transition flex items-center justify-center gap-1.5 shadow-2xs">
                                 <svg class="w-3.5 h-3.5 text-slate-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
@@ -447,7 +447,7 @@
                             </a>
 
                             <!-- EDIT -->
-                            <a href="{{ route('admin.quiz.edit', $quiz->id_quiz) }}"
+                            <a href="{{ route('admin.quiz.edit', $quiz->kode_kuis) }}"
                                 class="flex-1 py-2 px-3 text-xs font-semibold rounded-xl bg-white border border-indigo-200 text-indigo-700 hover:bg-indigo-50 hover:border-indigo-300 transition flex items-center justify-center gap-1.5 shadow-2xs">
                                 <svg class="w-3.5 h-3.5 text-indigo-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
@@ -457,8 +457,8 @@
                             </a>
 
                             <!-- HAPUS -->
-                            <form action="{{ route('admin.quiz.destroy', $quiz->id_quiz) }}" method="POST"
-                                onsubmit="return confirm('Hapus kuis {{ addslashes($quiz->judul) }} beserta seluruh soalnya?')">
+                            <form action="{{ route('admin.quiz.destroy', $quiz->kode_kuis) }}" method="POST"
+                                onsubmit="return confirm('Hapus kuis {{ addslashes($quiz->judul_kuis) }} beserta seluruh soalnya?')">
                                 @csrf
                                 @method('DELETE')
                                 <button type="submit" title="Hapus Kuis"
@@ -534,9 +534,9 @@
             cards.sort((a, b) => {
                 const createdA = parseInt(a.dataset.created || '0', 10);
                 const createdB = parseInt(b.dataset.created || '0', 10);
-                const idA = parseInt(a.dataset.id || '0', 10);
-                const idB = parseInt(b.dataset.id || '0', 10);
-                const diff = createdA !== createdB ? createdA - createdB : idA - idB;
+                const idA = a.dataset.id || '';
+                const idB = b.dataset.id || '';
+                const diff = createdA !== createdB ? createdA - createdB : idA.localeCompare(idB);
                 return activeQuizSort === 'terlama' ? diff : -diff;
             });
 

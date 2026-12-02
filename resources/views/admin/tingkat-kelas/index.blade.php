@@ -33,30 +33,30 @@
     <form method="POST" action="{{ route('admin.tingkat-kelas.store') }}" class="bg-white rounded-2xl border border-gray-100 p-4 sm:p-6 mb-8 grid gap-4 sm:grid-cols-4 items-end shadow-sm">
         @csrf
         <div>
-            <label for="id_jenjang" class="block text-sm font-medium text-slate-700 mb-1">Jenjang</label>
-            <select id="id_jenjang" name="id_jenjang" required class="w-full h-11 rounded-xl border border-slate-300 px-3 text-sm bg-white focus:ring-2 focus:ring-blue-200 focus:border-blue-500 outline-none">
+            <label for="kode_jenjang" class="block text-sm font-medium text-slate-700 mb-1">Jenjang</label>
+            <select id="kode_jenjang" name="kode_jenjang" required class="w-full h-11 rounded-xl border border-slate-300 px-3 text-sm bg-white focus:ring-2 focus:ring-blue-200 focus:border-blue-500 outline-none">
                 <option value="">— Pilih Jenjang —</option>
                 @foreach($jenjangList as $j)
-                    <option value="{{ $j->id_jenjang }}" @selected(old('id_jenjang') == $j->id_jenjang)>{{ $j->nama_tipe }}</option>
+                    <option value="{{ $j->kode_referensi }}" @selected(old('kode_jenjang', old('id_jenjang')) == $j->kode_referensi)>{{ $j->nama_referensi }}</option>
                 @endforeach
             </select>
-            @error('id_jenjang')
+            @error('kode_jenjang')
                 <p class="text-rose-500 text-xs mt-1">{{ $message }}</p>
             @enderror
         </div>
 
         <div class="sm:col-span-2">
-            <label for="nama" class="block text-sm font-medium text-slate-700 mb-1">Nama Tingkat Kelas</label>
-            <input id="nama" name="nama" value="{{ old('nama') }}" required maxlength="50" placeholder="Contoh: Kelas 1, Kelas 7, Kelas 10"
+            <label for="nama_tingkat_kelas" class="block text-sm font-medium text-slate-700 mb-1">Nama Tingkat Kelas</label>
+            <input id="nama_tingkat_kelas" name="nama_tingkat_kelas" value="{{ old('nama_tingkat_kelas', old('nama')) }}" required maxlength="50" placeholder="Contoh: Kelas 1, Kelas 7, Kelas 10"
                    class="w-full h-11 rounded-xl border border-slate-300 px-4 text-sm focus:ring-2 focus:ring-blue-200 focus:border-blue-500 outline-none">
-            @error('nama')
+            @error('nama_tingkat_kelas')
                 <p class="text-rose-500 text-xs mt-1">{{ $message }}</p>
             @enderror
         </div>
 
         <div>
-            <label for="urutan" class="block text-sm font-medium text-slate-700 mb-1">Urutan (Opsional)</label>
-            <input id="urutan" name="urutan" type="number" min="1" value="{{ old('urutan') }}" placeholder="Auto"
+            <label for="urutan_tingkat" class="block text-sm font-medium text-slate-700 mb-1">Urutan (Opsional)</label>
+            <input id="urutan_tingkat" name="urutan_tingkat" type="number" min="1" value="{{ old('urutan_tingkat', old('urutan')) }}" placeholder="Auto"
                    class="w-full h-11 rounded-xl border border-slate-300 px-4 text-sm focus:ring-2 focus:ring-blue-200 focus:border-blue-500 outline-none">
         </div>
 
@@ -76,9 +76,9 @@
             <div class="px-6 py-4 bg-slate-50 border-b border-gray-100 flex items-center justify-between">
                 <div class="flex items-center gap-3">
                     <span class="inline-flex items-center justify-center w-8 h-8 rounded-lg bg-blue-100 text-blue-700 font-bold text-sm">
-                        {{ $jenjang->nama_tipe }}
+                        {{ $jenjang->nama_referensi }}
                     </span>
-                    <h3 class="font-bold text-slate-800 text-base">Jenjang {{ $jenjang->nama_tipe }}</h3>
+                    <h3 class="font-bold text-slate-800 text-base">Jenjang {{ $jenjang->nama_referensi }}</h3>
                 </div>
                 <span class="text-xs font-medium text-slate-500">
                     {{ $jenjang->tingkatKelas->count() }} Tingkat Kelas
@@ -97,11 +97,11 @@
                     </thead>
                     <tbody class="divide-y divide-gray-100">
                         @forelse($jenjang->tingkatKelas as $tk)
-                            <tr class="hover:bg-slate-50/80 transition" id="row-tk-{{ $tk->id_tingkat }}">
-                                <td class="px-6 py-3 font-semibold text-slate-500">{{ $tk->urutan }}</td>
-                                <td class="px-6 py-3 font-bold text-slate-800">{{ $tk->nama }}</td>
+                            <tr class="hover:bg-slate-50/80 transition" id="row-tk-{{ $tk->kode_tingkat_kelas }}">
+                                <td class="px-6 py-3 font-semibold text-slate-500">{{ $tk->urutan_tingkat }}</td>
+                                <td class="px-6 py-3 font-bold text-slate-800">{{ $tk->nama_tingkat_kelas }}</td>
                                 <td class="px-6 py-3">
-                                    @if($tk->aktif)
+                                    @if($tk->status_aktif)
                                         <span class="inline-block px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800">Aktif</span>
                                     @else
                                         <span class="inline-block px-2.5 py-1 rounded-full text-xs font-semibold bg-slate-200 text-slate-700">Nonaktif</span>
@@ -111,14 +111,14 @@
                                     <div class="flex items-center justify-end gap-2">
                                         <!-- Tombol Edit Modal/Inline -->
                                         <button type="button"
-                                                onclick="openEditModal({{ $tk->id_tingkat }}, '{{ addslashes($tk->nama) }}', {{ $tk->urutan }}, {{ $tk->id_jenjang }}, {{ $tk->aktif ? 'true' : 'false' }})"
+                                                onclick="openEditModal('{{ $tk->kode_tingkat_kelas }}', '{{ addslashes($tk->nama_tingkat_kelas) }}', {{ $tk->urutan_tingkat }}, '{{ $tk->kode_jenjang }}', {{ $tk->status_aktif ? 'true' : 'false' }})"
                                                 class="px-3 py-1.5 rounded-lg text-xs font-semibold text-blue-600 hover:bg-blue-50 border border-blue-200 transition">
                                             Edit
                                         </button>
 
                                         <!-- Form Hapus -->
-                                        <form method="POST" action="{{ route('admin.tingkat-kelas.destroy', $tk->id_tingkat) }}"
-                                              onsubmit="return confirm('Apakah Anda yakin ingin menghapus tingkat kelas {{ $tk->nama }}?');">
+                                        <form method="POST" action="{{ route('admin.tingkat-kelas.destroy', $tk->kode_tingkat_kelas) }}"
+                                              onsubmit="return confirm('Apakah Anda yakin ingin menghapus tingkat kelas {{ addslashes($tk->nama_tingkat_kelas) }}?');">
                                             @csrf
                                             @method('DELETE')
                                             <button type="submit" class="px-3 py-1.5 rounded-lg text-xs font-semibold text-rose-600 hover:bg-rose-50 border border-rose-200 transition">
@@ -131,7 +131,7 @@
                         @empty
                             <tr>
                                 <td colspan="4" class="px-6 py-6 text-center text-slate-400 text-sm">
-                                    Belum ada tingkat kelas untuk jenjang {{ $jenjang->nama_tipe }}.
+                                    Belum ada tingkat kelas untuk jenjang {{ $jenjang->nama_referensi }}.
                                 </td>
                             </tr>
                         @endforelse
@@ -157,22 +157,22 @@
         <form id="editForm" method="POST" action="" class="space-y-4">
             @csrf
             @method('PUT')
-            <input type="hidden" id="edit_id_jenjang" name="id_jenjang" value="">
+            <input type="hidden" id="edit_kode_jenjang" name="kode_jenjang" value="">
 
             <div>
                 <label for="edit_nama" class="block text-sm font-medium text-slate-700 mb-1">Nama Tingkat Kelas</label>
-                <input id="edit_nama" name="nama" required maxlength="50"
+                <input id="edit_nama" name="nama_tingkat_kelas" required maxlength="50"
                        class="w-full h-11 rounded-xl border border-slate-300 px-4 text-sm focus:ring-2 focus:ring-blue-200 focus:border-blue-500 outline-none">
             </div>
 
             <div>
                 <label for="edit_urutan" class="block text-sm font-medium text-slate-700 mb-1">Urutan</label>
-                <input id="edit_urutan" name="urutan" type="number" min="1" required
+                <input id="edit_urutan" name="urutan_tingkat" type="number" min="1" required
                        class="w-full h-11 rounded-xl border border-slate-300 px-4 text-sm focus:ring-2 focus:ring-blue-200 focus:border-blue-500 outline-none">
             </div>
 
             <div class="flex items-center gap-2 pt-2">
-                <input type="checkbox" id="edit_aktif" name="aktif" value="1" class="w-4 h-4 rounded text-blue-600 focus:ring-blue-500 border-gray-300">
+                <input type="checkbox" id="edit_aktif" name="status_aktif" value="1" class="w-4 h-4 rounded text-blue-600 focus:ring-blue-500 border-gray-300">
                 <label for="edit_aktif" class="text-sm font-medium text-slate-700">Tingkat kelas aktif</label>
             </div>
 
@@ -195,7 +195,7 @@ function openEditModal(id, nama, urutan, idJenjang, aktif) {
     form.action = `/admin/tingkat-kelas/${id}`;
     document.getElementById('edit_nama').value = nama;
     document.getElementById('edit_urutan').value = urutan;
-    document.getElementById('edit_id_jenjang').value = idJenjang;
+    document.getElementById('edit_kode_jenjang').value = idJenjang;
     document.getElementById('edit_aktif').checked = aktif;
     modal.classList.remove('hidden');
 }

@@ -2,18 +2,21 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\MemilikiCompositeKey;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class PencapaianUser extends Model
 {
-    protected $table = 'pencapaianuser';
-    protected $primaryKey = 'id_pencapaian';
+    use MemilikiCompositeKey;
+
+    protected $table = 'pencapaian_pengguna';
+    protected $primaryKey = 'id_pengguna';
     public $timestamps = true;
 
     protected $fillable = [
-        'id_user',
-        'id_achievement',
-        'nama',
+        'id_pengguna',
+        'kode_penghargaan',
         'waktu_pencapaian',
     ];
 
@@ -21,13 +24,18 @@ class PencapaianUser extends Model
         'waktu_pencapaian' => 'datetime',
     ];
 
-    public function user()
+    protected function compositeKeys(): array
     {
-        return $this->belongsTo(User::class, 'id_user', 'id_user');
+        return ['id_pengguna', 'kode_penghargaan'];
     }
 
-    public function achievement()
+    public function user(): BelongsTo
     {
-        return $this->belongsTo(Achievement::class, 'id_achievement', 'id_achievement');
+        return $this->belongsTo(User::class, 'id_pengguna', 'id_pengguna');
+    }
+
+    public function achievement(): BelongsTo
+    {
+        return $this->belongsTo(Achievement::class, 'kode_penghargaan', 'kode_penghargaan');
     }
 }

@@ -25,8 +25,8 @@
     /**
      * @var \Illuminate\Support\Collection<int, array<string, mixed>> $leaderboard
      * @var array<string, mixed>|null $myRank
-     * @var int|null $activeJenjangId
-     * @var \Illuminate\Database\Eloquent\Collection<int, \App\Models\Jenjang> $jenjangList
+     * @var string|null $activeJenjangKode
+     * @var \Illuminate\Database\Eloquent\Collection<int, \App\Models\MasterReferensi> $jenjangList
      * @var \App\Models\User|null $user
      */
     $top1 = $leaderboard->firstWhere('rank', 1);
@@ -74,14 +74,14 @@
     <!-- FILTER JENJANG -->
     <div class="flex items-center gap-2 overflow-x-auto pb-1 thin-scroll">
         <a href="{{ route('siswa.leaderboard', ['jenjang' => 'all']) }}"
-           class="h-9 px-4 shrink-0 inline-flex items-center gap-1.5 rounded-xl text-xs transition {{ empty($activeJenjangId) ? 'bg-[#007FBE] text-white font-black shadow-[0_3px_0_#005580]' : 'bg-white text-[#465673] font-bold border-2 border-[#DCEFFF] hover:border-[#007FBE] hover:text-[#007FBE] shadow-[0_2px_0_#DCEFFF]' }}">
+           class="h-9 px-4 shrink-0 inline-flex items-center gap-1.5 rounded-xl text-xs transition {{ empty($activeJenjangKode) ? 'bg-[#007FBE] text-white font-black shadow-[0_3px_0_#005580]' : 'bg-white text-[#465673] font-bold border-2 border-[#DCEFFF] hover:border-[#007FBE] hover:text-[#007FBE] shadow-[0_2px_0_#DCEFFF]' }}">
             <span>🌐</span> Semua Jenjang
         </a>
         @foreach($jenjangList as $j)
-            @php $isSelected = (int) $activeJenjangId === (int) $j->id_jenjang; @endphp
-            <a href="{{ route('siswa.leaderboard', ['jenjang' => $j->id_jenjang]) }}"
+            @php $isSelected = (string) $activeJenjangKode === (string) $j->kode_referensi; @endphp
+            <a href="{{ route('siswa.leaderboard', ['jenjang' => $j->kode_referensi]) }}"
                class="h-9 px-4 shrink-0 inline-flex items-center gap-1.5 rounded-xl text-xs transition {{ $isSelected ? 'bg-[#007FBE] text-white font-black shadow-[0_3px_0_#005580]' : 'bg-white text-[#465673] font-bold border-2 border-[#DCEFFF] hover:border-[#007FBE] hover:text-[#007FBE] shadow-[0_2px_0_#DCEFFF]' }}">
-                <span>🏫</span> {{ $j->nama_jenjang ?? $j->nama_tipe }}
+                <span>🏫</span> {{ $j->nama_referensi }}
             </a>
         @endforeach
     </div>
@@ -127,9 +127,9 @@
                         <div class="relative group">
                             <div class="w-16 h-16 sm:w-20 sm:h-20 rounded-full border-4 border-[#94A3B8] shadow-md overflow-hidden bg-slate-100 flex items-center justify-center">
                                 @if(!empty($top2['foto_profil']))
-                                    <img src="{{ $top2['foto_profil'] }}" alt="{{ $top2['nama'] }}" class="w-full h-full object-cover">
+                                    <img src="{{ $top2['foto_profil'] }}" alt="{{ $top2['nama_pengguna'] }}" class="w-full h-full object-cover">
                                 @else
-                                    <span class="text-base sm:text-xl font-black text-slate-600">{{ strtoupper(substr($top2['nama'], 0, 1)) }}</span>
+                                    <span class="text-base sm:text-xl font-black text-slate-600">{{ strtoupper(substr($top2['nama_pengguna'], 0, 1)) }}</span>
                                 @endif
                             </div>
                             <span class="absolute -bottom-2 inset-x-0 mx-auto w-6 h-6 rounded-full bg-[#94A3B8] text-white text-xs font-black flex items-center justify-center shadow-md border-2 border-white">
@@ -138,8 +138,8 @@
                         </div>
 
                         <div class="mt-4 w-full px-1">
-                            <h4 class="font-heading font-black text-xs sm:text-sm text-[#082765] truncate max-w-[120px] sm:max-w-[160px] mx-auto" title="{{ $top2['nama'] }}">
-                                {{ $top2['nama'] }}
+                            <h4 class="font-heading font-black text-xs sm:text-sm text-[#082765] truncate max-w-[120px] sm:max-w-[160px] mx-auto" title="{{ $top2['nama_pengguna'] }}">
+                                {{ $top2['nama_pengguna'] }}
                             </h4>
                             <span class="inline-block mt-0.5 text-[10px] font-bold text-[#72839E] truncate max-w-[120px] mx-auto">
                                 {{ $top2['jenjang'] }}
@@ -172,9 +172,9 @@
                             <div class="text-2xl sm:text-3xl animate-bounce -mb-2 select-none">👑</div>
                             <div class="w-20 h-20 sm:w-24 sm:h-24 rounded-full border-4 border-[#F59E0B] shadow-[0_0_16px_rgba(245,158,11,0.4)] overflow-hidden bg-amber-50 flex items-center justify-center ring-4 ring-[#FEF3C7]">
                                 @if(!empty($top1['foto_profil']))
-                                    <img src="{{ $top1['foto_profil'] }}" alt="{{ $top1['nama'] }}" class="w-full h-full object-cover">
+                                    <img src="{{ $top1['foto_profil'] }}" alt="{{ $top1['nama_pengguna'] }}" class="w-full h-full object-cover">
                                 @else
-                                    <span class="text-lg sm:text-2xl font-black text-amber-700">{{ strtoupper(substr($top1['nama'], 0, 1)) }}</span>
+                                    <span class="text-lg sm:text-2xl font-black text-amber-700">{{ strtoupper(substr($top1['nama_pengguna'], 0, 1)) }}</span>
                                 @endif
                             </div>
                             <span class="absolute -bottom-2 inset-x-0 mx-auto w-7 h-7 rounded-full bg-gradient-to-r from-amber-400 to-amber-500 text-white text-xs font-black flex items-center justify-center shadow-md border-2 border-white">
@@ -183,8 +183,8 @@
                         </div>
 
                         <div class="mt-4 w-full px-1">
-                            <h4 class="font-heading font-black text-sm sm:text-base text-[#082765] truncate max-w-[130px] sm:max-w-[180px] mx-auto" title="{{ $top1['nama'] }}">
-                                {{ $top1['nama'] }}
+                            <h4 class="font-heading font-black text-sm sm:text-base text-[#082765] truncate max-w-[130px] sm:max-w-[180px] mx-auto" title="{{ $top1['nama_pengguna'] }}">
+                                {{ $top1['nama_pengguna'] }}
                             </h4>
                             <span class="inline-block mt-0.5 text-[10px] font-bold text-[#72839E] truncate max-w-[130px] mx-auto">
                                 {{ $top1['jenjang'] }}
@@ -215,9 +215,9 @@
                         <div class="relative group">
                             <div class="w-16 h-16 sm:w-20 sm:h-20 rounded-full border-4 border-[#D97706] shadow-md overflow-hidden bg-orange-50 flex items-center justify-center">
                                 @if(!empty($top3['foto_profil']))
-                                    <img src="{{ $top3['foto_profil'] }}" alt="{{ $top3['nama'] }}" class="w-full h-full object-cover">
+                                    <img src="{{ $top3['foto_profil'] }}" alt="{{ $top3['nama_pengguna'] }}" class="w-full h-full object-cover">
                                 @else
-                                    <span class="text-base sm:text-xl font-black text-amber-800">{{ strtoupper(substr($top3['nama'], 0, 1)) }}</span>
+                                    <span class="text-base sm:text-xl font-black text-amber-800">{{ strtoupper(substr($top3['nama_pengguna'], 0, 1)) }}</span>
                                 @endif
                             </div>
                             <span class="absolute -bottom-2 inset-x-0 mx-auto w-6 h-6 rounded-full bg-[#D97706] text-white text-xs font-black flex items-center justify-center shadow-md border-2 border-white">
@@ -226,8 +226,8 @@
                         </div>
 
                         <div class="mt-4 w-full px-1">
-                            <h4 class="font-heading font-black text-xs sm:text-sm text-[#082765] truncate max-w-[120px] sm:max-w-[160px] mx-auto" title="{{ $top3['nama'] }}">
-                                {{ $top3['nama'] }}
+                            <h4 class="font-heading font-black text-xs sm:text-sm text-[#082765] truncate max-w-[120px] sm:max-w-[160px] mx-auto" title="{{ $top3['nama_pengguna'] }}">
+                                {{ $top3['nama_pengguna'] }}
                             </h4>
                             <span class="inline-block mt-0.5 text-[10px] font-bold text-[#72839E] truncate max-w-[120px] mx-auto">
                                 {{ $top3['jenjang'] }}
@@ -292,10 +292,10 @@
                 <div class="space-y-2.5" id="siswa-rest-list">
                     @foreach($restList as $item)
                         @php
-                            $isMe = $user && ((int) $item['id_user'] === (int) $user->id_user);
+                            $isMe = $user && ((string) $item['id_pengguna'] === (string) $user->id_pengguna);
                         @endphp
                         <div class="siswa-row-item flex items-center justify-between p-3.5 sm:p-4 rounded-2xl transition-all duration-150 {{ $isMe ? 'bg-[#DDF3FF] border-2 border-[#007FBE] shadow-[0_3px_0_#007FBE]' : 'bg-[#F8FAFC] border border-[#DCEFFF] hover:bg-[#F0F6FF] hover:border-[#B2E7FC]' }}"
-                             data-nama="{{ strtolower($item['nama']) }}"
+                             data-nama="{{ strtolower($item['nama_pengguna']) }}"
                              data-jenjang="{{ strtolower($item['jenjang']) }}">
                             <div class="flex items-center gap-3 sm:gap-4 min-w-0">
                                 <!-- Rank Number -->
@@ -306,9 +306,9 @@
                                 <!-- Avatar -->
                                 <div class="w-10 h-10 sm:w-11 sm:h-11 rounded-2xl overflow-hidden bg-white border border-[#DCEFFF] flex items-center justify-center shrink-0 shadow-xs">
                                     @if(!empty($item['foto_profil']))
-                                        <img src="{{ $item['foto_profil'] }}" alt="{{ $item['nama'] }}" class="w-full h-full object-cover">
+                                        <img src="{{ $item['foto_profil'] }}" alt="{{ $item['nama_pengguna'] }}" class="w-full h-full object-cover">
                                     @else
-                                        <span class="text-xs sm:text-sm font-black text-[#007FBE]">{{ strtoupper(substr($item['nama'], 0, 1)) }}</span>
+                                        <span class="text-xs sm:text-sm font-black text-[#007FBE]">{{ strtoupper(substr($item['nama_pengguna'], 0, 1)) }}</span>
                                     @endif
                                 </div>
 
@@ -316,7 +316,7 @@
                                 <div class="min-w-0">
                                     <div class="flex items-center gap-2 flex-wrap">
                                         <h4 class="text-xs sm:text-sm font-heading font-black text-[#082765] truncate">
-                                            {{ $item['nama'] }}
+                                            {{ $item['nama_pengguna'] }}
                                         </h4>
                                         @if($isMe)
                                             <span class="px-2 py-0.5 rounded-full bg-[#007FBE] text-white text-[9px] font-black uppercase tracking-wider shadow-xs">

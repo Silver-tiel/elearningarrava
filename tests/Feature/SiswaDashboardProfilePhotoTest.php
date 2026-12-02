@@ -2,8 +2,7 @@
 
 namespace Tests\Feature;
 
-use App\Models\Jenjang;
-use App\Models\TipeUser;
+use App\Models\MasterReferensi;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
@@ -23,15 +22,14 @@ class SiswaDashboardProfilePhotoTest extends TestCase
         $this->seed(\Database\Seeders\MasterDataSeeder::class);
 
         $this->siswa = User::create([
-            'nama' => 'Budi Siswa',
-            'username' => 'budisiswa',
+            'nama_pengguna' => 'Budi Siswa',
+            'nama_akun' => 'budisiswa',
             'email' => 'budi@test.com',
             'nisn' => '1234567890',
             'password' => bcrypt('password'),
-            'id_tipeuser' => 3,
-            'id_jenjang' => 1,
+            'kode_tipe_pengguna' => MasterReferensi::PERAN_SISWA,
+            'kode_jenjang' => MasterReferensi::JENJANG_SD,
             'status_akun' => 'Aktif',
-            'total_poin' => 50,
         ]);
     }
 

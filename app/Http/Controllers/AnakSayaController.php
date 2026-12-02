@@ -2,8 +2,8 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\Absensi;
 use App\Models\HasilQuizModul;
+use App\Models\MasterReferensi;
 use App\Models\Modul;
 use App\Models\OrangtuaSiswa;
 use App\Models\PencapaianUser;
@@ -18,39 +18,35 @@ class AnakSayaController extends Controller
     {
         $orangtuaId = Auth::id();
 
-        // Hanya ambil siswa yang terhubung ke orang tua login.
         $siswaIds = OrangtuaSiswa::where('id_orangtua', $orangtuaId)
             ->pluck('id_siswa');
 
         $query = User::query()
-            ->whereIn('id_user', $siswaIds)
-            ->where('id_tipeuser', 3)
+            ->whereIn('id_pengguna', $siswaIds)
+            ->where('kode_tipe_pengguna', MasterReferensi::PERAN_SISWA)
             ->with('jenjang');
 
-        // Filter jenjang pendidikan jika dipilih.
         if ($request->filled('jenjang')) {
-            $query->where('id_jenjang', $request->jenjang);
+            $query->where('kode_jenjang', $request->jenjang);
         }
 
         $siswaList = $query->get();
 
-        // Daftar jenjang untuk dropdown filter.
-        $jenjangList = DB::table('jenjang')
-            ->whereIn('id_jenjang', function ($query) use ($siswaIds) {
-                $query->select('id_jenjang')
-                    ->from('user')
-                    ->whereIn('id_user', $siswaIds)
-                    ->whereNotNull('id_jenjang');
+        $jenjangList = MasterReferensi::jenjang()
+            ->whereIn('kode_referensi', function ($query) use ($siswaIds) {
+                $query->select('kode_jenjang')
+                    ->from('pengguna')
+                    ->whereIn('id_pengguna', $siswaIds)
+                    ->whereNotNull('kode_jenjang');
             })
             ->get();
 
         $totalModul = Modul::count();
 
-        // Statistik setiap anak.
         $siswaList->transform(function ($siswa) use ($totalModul) {
-            $hasilQuiz = HasilQuizModul::where('id_user', $siswa->id_user)
+            $hasilQuiz = HasilQuizModul::where('id_pengguna', $siswa->id_pengguna)
                 ->with('quiz')
-                ->orderByDesc('waktu_dapat')
+                ->orderByDesc('waktu_pengerjaan')
                 ->get();
 
             $nilaiList = $hasilQuiz->map(function ($hasil) {
@@ -64,43 +60,41 @@ class AnakSayaController extends Controller
                 1
             );
 
-            // Hitung modul yang memiliki kuis dan sudah lulus.
             $quizLulus = $hasilQuiz
-                ->where('is_lulus', true)
-                ->pluck('id_quiz')
+                ->where('status_lulus', true)
+                ->pluck('kode_kuis')
                 ->unique();
 
             $modulSelesai = $totalModul > 0
-                ? Modul::whereIn('id_quiz', $quizLulus)
+                ? Modul::whereIn('kode_kuis', $quizLulus)
                     ->distinct()
-                    ->count('id_modul')
+                    ->count('kode_modul')
                 : 0;
 
             $siswa->modul_selesai = $modulSelesai;
-            $siswa->total_modul   = $totalModul;
+            $siswa->total_modul = $totalModul;
 
             $siswa->progres_modul = $totalModul > 0
                 ? min(100, (int) round(($modulSelesai / $totalModul) * 100))
                 : 0;
 
             $siswa->jumlah_kuis = $hasilQuiz->count();
+            $siswa->aktivitas_terakhir = $hasilQuiz->first()?->waktu_pengerjaan;
 
-            $siswa->aktivitas_terakhir = $hasilQuiz->first()?->waktu_dapat;
-
-            $siswa->peringkat = DB::table('user')
-                ->where('id_tipeuser', 3)
-                ->where('id_jenjang', $siswa->id_jenjang)
-                ->where('total_poin', '>', (int) $siswa->total_poin)
+            $totalPoin = (int) ($siswa->total_poin ?? 0);
+            $siswa->peringkat = DB::table('pengguna')
+                ->leftJoin('v_total_poin_pengguna as vtp', 'vtp.id_pengguna', '=', 'pengguna.id_pengguna')
+                ->where('pengguna.kode_tipe_pengguna', MasterReferensi::PERAN_SISWA)
+                ->where('pengguna.kode_jenjang', $siswa->kode_jenjang)
+                ->whereRaw('COALESCE(vtp.total_poin, 0) > ?', [$totalPoin])
                 ->count() + 1;
 
-            // Hitung persentase presensi / kuis (kuis yang lulus / total kuis dikerjakan).
             $totalKuisDikerjakan = $hasilQuiz->count();
-            $kuisLulus = $hasilQuiz->where('is_lulus', true)->count();
+            $kuisLulus = $hasilQuiz->where('status_lulus', true)->count();
             $siswa->presensi_persen = $totalKuisDikerjakan > 0
                 ? min(100, (int) round(($kuisLulus / $totalKuisDikerjakan) * 100))
                 : 0;
 
-            // Label kehadiran berdasarkan persentase.
             if ($siswa->presensi_persen >= 90) {
                 $siswa->label_kehadiran = 'Kehadiran Baik';
             } elseif ($siswa->presensi_persen >= 70) {
@@ -109,10 +103,8 @@ class AnakSayaController extends Controller
                 $siswa->label_kehadiran = 'Perlu Perhatian';
             }
 
-            // Jumlah lencana / achievement yang diraih siswa.
-            $siswa->jumlah_lencana = PencapaianUser::where('id_user', $siswa->id_user)->count();
+            $siswa->jumlah_lencana = PencapaianUser::where('id_pengguna', $siswa->id_pengguna)->count();
 
-            // Label nilai vs KKM (KKM = 75).
             $kkm = 75;
             $selisih = round($siswa->rata_rata_nilai - $kkm, 1);
             $siswa->kkm_selisih = $selisih;
@@ -122,8 +114,8 @@ class AnakSayaController extends Controller
         });
 
         return view('orangtua.anak_saya', [
-            'orangtua'    => Auth::user(),
-            'siswaList'   => $siswaList,
+            'orangtua' => Auth::user(),
+            'siswaList' => $siswaList,
             'jenjangList' => $jenjangList,
             'jenjangAktif' => $request->jenjang,
         ]);
