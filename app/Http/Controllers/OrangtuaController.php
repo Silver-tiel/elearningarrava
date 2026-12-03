@@ -272,7 +272,7 @@ class OrangtuaController extends Controller
         ));
     }
 
-    public function pengaturan()
+    public function profile()
     {
         $user = Auth::user();
 
@@ -307,7 +307,7 @@ class OrangtuaController extends Controller
         return response()->json(['success' => true]);
     }
 
-    public function updatePengaturan(Request $request)
+    public function updateProfile(Request $request)
     {
         $user = $request->user();
         $isApi = $request->routeIs('api.parent.profile.update');
@@ -346,7 +346,7 @@ class OrangtuaController extends Controller
             return $this->profilApi($request);
         }
 
-        return redirect()->route('orangtua.pengaturan')
+        return redirect()->route('orangtua.profile')
             ->with('success', 'Perubahan berhasil disimpan.');
     }
 

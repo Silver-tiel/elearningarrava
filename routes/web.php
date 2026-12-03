@@ -109,8 +109,8 @@ Route::prefix('orangtua')
         Route::get('/dashboard', [OrangtuaController::class, 'dashboard'])->name('dashboard');
         Route::get('/anak-saya', [AnakSayaController::class, 'index'])->name('anak-saya');
         Route::get('/perkembangan-nilai', [PerkembanganNilaiController::class, 'index'])->name('perkembangan-nilai');
-        Route::get('/pengaturan', [OrangtuaController::class, 'pengaturan'])->name('pengaturan');
-        Route::put('/pengaturan', [OrangtuaController::class, 'updatePengaturan'])->name('pengaturan.update');
+        Route::get('/profile', [OrangtuaController::class, 'profile'])->name('profile');
+        Route::put('/profile', [OrangtuaController::class, 'updateProfile'])->name('profile.update');
         Route::get('/materi-pembelajaran', [MateriPembelajaranController::class, 'index'])->name('materi-pembelajaran');
         Route::get('/pencapaian', [PencapaianController::class, 'index'])->name('pencapaian');
         Route::get('/riwayat-quiz', [OrangtuaController::class, 'riwayatQuiz'])->name('riwayat-quiz');

@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\MasterReferensi;
+use App\Models\OrangtuaSiswa;
 use App\Models\TingkatKelas;
 use App\Models\User;
 use Database\Seeders\MasterDataSeeder;
@@ -67,6 +68,24 @@ class ApiStudentPlacementTest extends TestCase
             MasterReferensi::JENJANG_SD,
             $student->fresh()->kode_jenjang
         );
+    }
+
+    public function test_admin_can_load_student_details_with_linked_parent_names(): void
+    {
+        $student = $this->createUser('Siswa SD', MasterReferensi::PERAN_SISWA);
+        $parent = $this->createUser('Orang Tua Siswa', MasterReferensi::PERAN_ORTU);
+        $admin = $this->createUser('Admin', MasterReferensi::PERAN_ADMIN);
+        OrangtuaSiswa::create([
+            'id_orangtua' => $parent->id_pengguna,
+            'id_siswa' => $student->id_pengguna,
+        ]);
+
+        $this->actingAs($admin)
+            ->getJson(route('api.students.show', $student->id_pengguna))
+            ->assertOk()
+            ->assertJsonPath('data.id_pengguna', $student->id_pengguna)
+            ->assertJsonPath('data.nama_pengguna', 'Siswa SD')
+            ->assertJsonPath('data.orangtua.0', 'Orang Tua Siswa');
     }
 
     private function createUser(string $name, string $roleCode): User

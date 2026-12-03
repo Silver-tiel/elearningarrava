@@ -1,7 +1,7 @@
 @extends('layouts.orangtua')
 @include('components.page-loader')
-@section('title', 'Pengaturan Akun - Portal Orang Tua')
-@section('breadcrumb', 'Pengaturan')
+@section('title', 'Profile - Portal Orang Tua')
+@section('breadcrumb', 'Profile')
 
 @section('content')
 <div class="mx-auto max-w-[900px] px-4 py-6 sm:px-6">
@@ -13,11 +13,11 @@
             <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/>
             </svg>
-            <span>Pengaturan</span>
+            <span>Profile</span>
         </nav>
-        <h1 class="text-[22px] font-extrabold text-slate-900">Pengaturan Akun &amp; Preferensi</h1>
+        <h1 class="text-[22px] font-extrabold text-slate-900">Profile</h1>
         <p class="mt-1 text-sm text-slate-500">
-            Kelola profil data diri wali murid, preferensi notifikasi pemantauan belajar anak, integrasi kontak, serta keamanan akun.
+            Kelola informasi profil, foto, kontak, dan keamanan akun orang tua.
         </p>
     </div>
 
@@ -45,7 +45,7 @@
     </div>
     @endif
 
-    <form action="{{ route('orangtua.pengaturan.update') }}" method="POST" enctype="multipart/form-data" id="formPengaturan">
+    <form action="{{ route('orangtua.profile.update') }}" method="POST" enctype="multipart/form-data" id="formPengaturan">
         @csrf
         @method('PUT')
 

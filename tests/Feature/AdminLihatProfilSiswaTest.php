@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\Achievement;
 use App\Models\HasilQuizModul;
 use App\Models\MasterReferensi;
+use App\Models\OrangtuaSiswa;
 use App\Models\Quiz;
 use App\Models\TingkatKelas;
 use App\Models\User;
@@ -149,5 +150,38 @@ class AdminLihatProfilSiswaTest extends TestCase
         $response->assertSee('Kelas 7');
         $response->assertSee(route('admin.siswa.profil', $siswa->id_pengguna));
         $response->assertSee('Profil');
+    }
+
+    public function test_student_info_panel_shows_linked_parent_name(): void
+    {
+        $admin = User::create([
+            'nama_pengguna' => 'Admin Data',
+            'email' => 'admin-parent-list@arrava.id',
+            'password' => bcrypt('password123'),
+            'kode_tipe_pengguna' => MasterReferensi::PERAN_ADMIN,
+        ]);
+        $parent = User::create([
+            'nama_pengguna' => 'Orang Tua Siswa',
+            'email' => 'parent-list@example.com',
+            'password' => bcrypt('password123'),
+            'kode_tipe_pengguna' => MasterReferensi::PERAN_ORTU,
+        ]);
+        $student = User::create([
+            'nama_pengguna' => 'Siswa Dengan Orang Tua',
+            'email' => 'student-parent-list@example.com',
+            'password' => bcrypt('password123'),
+            'kode_tipe_pengguna' => MasterReferensi::PERAN_SISWA,
+        ]);
+        OrangtuaSiswa::create([
+            'id_orangtua' => $parent->id_pengguna,
+            'id_siswa' => $student->id_pengguna,
+        ]);
+
+        $this->actingAs($admin)
+            ->withViewErrors([])
+            ->get(route('admin.daftar_siswa'))
+            ->assertOk()
+            ->assertSee('Orang Tua')
+            ->assertSee('Orang Tua Siswa');
     }
 }
