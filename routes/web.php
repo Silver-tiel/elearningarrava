@@ -8,6 +8,7 @@ use App\Http\Controllers\GuruController;
 use App\Http\Controllers\KelasController;
 use App\Http\Controllers\LaporanHarianController;
 use App\Http\Controllers\LoginController;
+use App\Http\Controllers\PasswordResetController;
 use App\Http\Controllers\LogoutController;
 use App\Http\Controllers\MateriPembelajaranController;
 use App\Http\Controllers\ModulController;
@@ -55,6 +56,19 @@ Route::get('/home', function () {
 
 // Login.
 Route::get('/login', [LoginController::class, 'showLoginForm'])->name('login');
+Route::middleware('guest')->prefix('lupa-password')->name('password.')->group(function () {
+    Route::get('/', [PasswordResetController::class, 'request'])->name('request');
+    Route::post('/', [PasswordResetController::class, 'send'])
+        ->middleware('throttle:10,1,password-reset-send')->block(60, 10)->name('email');
+    Route::get('/otp', [PasswordResetController::class, 'showOtp'])
+        ->block(60, 10)->name('otp');
+    Route::post('/otp', [PasswordResetController::class, 'verify'])
+        ->middleware('throttle:10,1,password-reset-verify')->block(60, 10)->name('verify');
+    Route::get('/baru', [PasswordResetController::class, 'showReset'])
+        ->block(60, 10)->name('reset');
+    Route::post('/baru', [PasswordResetController::class, 'update'])
+        ->middleware('throttle:10,1,password-reset-update')->block(60, 10)->name('update');
+});
 Route::post('/login', [LoginController::class, 'login'])->middleware('throttle:10,1,web-login')->block(60, 10)->name('login.submit');
 Route::get('/login/otp', [LoginController::class, 'showOtp'])->block(60, 10)->name('login.otp');
 Route::post('/login/otp', [LoginController::class, 'verifyOtp'])

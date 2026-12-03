@@ -18,6 +18,13 @@ Route::prefix('pendaftaran')->controller(PendaftaranController::class)->group(fu
     Route::post('/otp/kirim-ulang', 'apiResend')->middleware('throttle:10,1,api-registration-resend');
 });
 
+Route::prefix('lupa-password')->controller(\App\Http\Controllers\Api\PasswordResetController::class)->group(function () {
+    Route::post('/', 'send')->middleware('throttle:10,1,api-password-reset-send');
+    Route::post('/otp', 'verify')->middleware('throttle:15,1,api-password-reset-verify');
+    Route::post('/otp/kirim-ulang', 'resend')->middleware('throttle:10,1,api-password-reset-resend');
+    Route::post('/baru', 'update')->middleware('throttle:10,1,api-password-reset-update');
+});
+
 // AUTH
 Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:10,1,api-login');
 Route::post('/login/otp', [AuthController::class, 'verifyOtp'])->middleware('throttle:15,1,api-login-otp');

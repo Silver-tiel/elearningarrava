@@ -13,15 +13,19 @@ class RegistrationOtp
     public const COOLDOWN = 60;
     public const LIFETIME = 300;
 
-    public function send(string $email, string $errorField, ?array $previous = null, bool $forLogin = false): array
+    public function send(string $email, string $errorField, ?array $previous = null, bool $forLogin = false, bool $forPasswordReset = false): array
     {
         if (app()->isProduction() && in_array(config('mail.default'), ['log', 'array', 'failover'], true)) {
             throw ValidationException::withMessages([$errorField => 'Pengiriman kode belum tersedia. Hubungi administrator.']);
         }
 
-        $purpose = $forLogin ? 'login' : 'pendaftaran';
+        [$purpose, $prefix] = match (true) {
+            $forPasswordReset => ['reset kata sandi', 'password-reset-otp:'],
+            $forLogin => ['login', 'login-otp:'],
+            default => ['pendaftaran', 'registration-otp:'],
+        };
         $subject = "Kode {$purpose} Arrava";
-        $key = ($forLogin ? 'login-otp:' : 'registration-otp:').hash('sha256', strtolower($email));
+        $key = $prefix.hash('sha256', strtolower($email));
         $allowed = Cache::lock($key.':lock', 10)->block(5, function () use ($key) {
             return RateLimiter::attempt($key, 1, fn () => true, self::COOLDOWN);
         });
