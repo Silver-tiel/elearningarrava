@@ -5,23 +5,23 @@ namespace App\Http\Controllers\Api;
 use App\Exceptions\AttendanceCheckInException;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\CheckInAttendanceRequest;
-use App\Http\Requests\StoreAttendanceSessionRequest;
 use App\Models\Presensi;
 use App\Models\SesiPresensi;
 use App\Services\AttendanceService;
+use App\Services\PresensiGuruService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 
 /**
- * API aplikasi mobile untuk Absensi Mentor/Guru dengan QR.
- * Memakai AttendanceService yang sama dengan versi web, sehingga aturan validasi identik.
+ * API mobile untuk presensi terjadwal dan akses baca sesi QR lama.
  */
 class MentorAttendanceApiController extends Controller
 {
-    public function __construct(private readonly AttendanceService $service)
-    {
-    }
+    public function __construct(
+        private readonly AttendanceService $service,
+        private readonly PresensiGuruService $presensiGuruService
+    ) {}
 
     public function index(): JsonResponse
     {
@@ -43,12 +43,13 @@ class MentorAttendanceApiController extends Controller
         return response()->json(['success' => true, 'data' => $sessions]);
     }
 
-    public function store(StoreAttendanceSessionRequest $request): JsonResponse
+    public function store(): JsonResponse
     {
-        $session = $this->service->createSession($request->validated(), $request->user());
-
         return response()
-            ->json(['success' => true, 'message' => 'Sesi absensi berhasil dibuat.', 'data' => $this->format($session, true)], 201)
+            ->json([
+                'success' => false,
+                'message' => 'Presensi guru dibuat otomatis dari jadwal mengajar; pembuatan sesi manual sudah tidak tersedia.',
+            ], 410)
             ->header('Cache-Control', 'no-store, private');
     }
 
@@ -107,10 +108,57 @@ class MentorAttendanceApiController extends Controller
     /** Check-in mentor/guru. Identitas SELALU dari token login; user_id dari klien diabaikan. */
     public function checkIn(CheckInAttendanceRequest $request): JsonResponse
     {
+        $token = $request->validated('token');
+        $presensiTerjadwal = $this->presensiGuruService->findByToken($token);
+
+        if ($presensiTerjadwal) {
+            try {
+                $hasil = $this->presensiGuruService->scan(
+                    $request->user(),
+                    $token,
+                    $request->ip(),
+                    $request->userAgent()
+                );
+            } catch (AttendanceCheckInException $e) {
+                return response()->json([
+                    'success' => false,
+                    'reason' => $e->reason,
+                    'message' => $e->getMessage(),
+                ], $e->httpStatus());
+            }
+
+            $record = $hasil['presensi'];
+            if ($hasil['action'] === 'verification_required') {
+                return response()->json([
+                    'success' => false,
+                    'reason' => 'session_expired',
+                    'message' => 'Waktu check-out sesi ini sudah lewat. Admin perlu memverifikasi kehadiran Anda.',
+                ], 422);
+            }
+
+            $terlambat = $record->terlambat_menit > 0;
+            $message = $hasil['action'] === 'check_in'
+                ? 'Check-in berhasil. Status: '.($terlambat ? 'Terlambat' : 'Hadir')
+                    .' pada pukul '.$record->waktu_check_in->format('H:i').'.'
+                : 'Check-out berhasil pada pukul '.$record->waktu_check_out->format('H:i').'.';
+
+            return response()->json([
+                'success' => true,
+                'status_kehadiran' => $terlambat ? Presensi::STATUS_TERLAMBAT : Presensi::STATUS_HADIR,
+                'status_presensi' => $record->status_presensi,
+                'action' => $hasil['action'],
+                'checked_in_at' => $record->waktu_check_in?->toIso8601String(),
+                'checked_out_at' => $record->waktu_check_out?->toIso8601String(),
+                'late_minutes' => $record->terlambat_menit,
+                'early_departure' => $record->pulang_cepat,
+                'message' => $message,
+            ]);
+        }
+
         try {
             $record = $this->service->checkIn(
                 $request->user(),
-                $request->validated('token'),
+                $token,
                 $request->ip(),
                 $request->userAgent()
             );
@@ -128,8 +176,8 @@ class MentorAttendanceApiController extends Controller
             'success' => true,
             'status_kehadiran' => $record->status_kehadiran,
             'checked_in_at' => $record->waktu_scan->toIso8601String(),
-            'message' => 'Check-in berhasil. Status: ' . ($terlambat ? 'Terlambat' : 'Hadir')
-                . ' pada pukul ' . $record->waktu_scan->format('H:i') . '.',
+            'message' => 'Check-in berhasil. Status: '.($terlambat ? 'Terlambat' : 'Hadir')
+                .' pada pukul '.$record->waktu_scan->format('H:i').'.',
         ]);
     }
 

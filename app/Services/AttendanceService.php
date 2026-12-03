@@ -12,37 +12,16 @@ use BaconQrCode\Renderer\ImageRenderer;
 use BaconQrCode\Renderer\RendererStyle\RendererStyle;
 use BaconQrCode\Writer;
 use Illuminate\Database\QueryException;
-use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
 
 /**
- * Logika absensi mentor/guru dengan QR yang dibuat admin.
+ * Validasi dan rekap token presensi guru lama di tabel sesi_presensi.
  */
 class AttendanceService
 {
     public const MAKS_GAGAL_PER_MENIT = 10;
-
-    public function createSession(array $data, User $admin): SesiPresensi
-    {
-        $startsAt = Carbon::parse($data['starts_at']);
-        $expiresAt = Carbon::parse($data['expires_at']);
-        $lateMinutes = isset($data['late_after_minutes']) ? (int) $data['late_after_minutes'] : null;
-
-        return SesiPresensi::create([
-            'id_guru' => $admin->id_pengguna,
-            'judul_sesi' => $data['title'],
-            'tanggal_sesi' => $startsAt->toDateString(),
-            'waktu_mulai' => $startsAt->format('H:i:s'),
-            'waktu_selesai' => $expiresAt->format('H:i:s'),
-            'batas_tepat_waktu' => $lateMinutes !== null ? $startsAt->copy()->addMinutes($lateMinutes) : null,
-            'batas_kadaluarsa' => $expiresAt,
-            'toleransi_telat_menit' => $lateMinutes,
-            'token_sesi' => $this->generateUniqueToken(),
-            'status_sesi' => SesiPresensi::STATUS_BUKA,
-        ]);
-    }
 
     public function closeSession(SesiPresensi $session): SesiPresensi
     {
@@ -206,15 +185,6 @@ class AttendanceService
             Gagal::ALREADY_CHECKED_IN,
             "Anda sudah check-in pada sesi ini pukul {$jam}."
         );
-    }
-
-    private function generateUniqueToken(): string
-    {
-        do {
-            $token = Str::random(64);
-        } while (SesiPresensi::where('token_sesi', $token)->exists());
-
-        return $token;
     }
 
     private function aman(string $nilai): string

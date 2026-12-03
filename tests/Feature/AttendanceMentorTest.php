@@ -76,61 +76,26 @@ class AttendanceMentorTest extends TestCase
         return $this->actingAs($user)->postJson(route('attendance.check-in'), ['token' => $token]);
     }
 
-    // ---------- Admin: membuat sesi & QR ----------
+    // ---------- Admin: sesi presensi berasal dari jadwal ----------
 
-    public function test_admin_bisa_membuat_sesi_dan_melihat_qr(): void
+    public function test_admin_diarahkan_ke_presensi_terjadwal_dan_sesi_manual_tidak_dibuat(): void
     {
         $admin = $this->admin();
+
+        $this->actingAs($admin)->get(route('admin.attendance.index'))
+            ->assertRedirect(route('admin.attendance.scheduled'));
+
+        $this->actingAs($admin)->get(route('admin.attendance.create'))
+            ->assertRedirect(route('admin.attendance.scheduled'))
+            ->assertSessionHas('warning');
 
         $this->actingAs($admin)->post(route('admin.attendance.store'), [
             'title' => 'Absensi Mentor Pagi',
             'starts_at' => now()->format('Y-m-d\TH:i'),
             'expires_at' => now()->addHours(2)->format('Y-m-d\TH:i'),
             'late_after_minutes' => 15,
-        ])->assertSessionHasNoErrors()->assertRedirect();
-
-        $sesi = SesiPresensi::where('judul_sesi', 'Absensi Mentor Pagi')->firstOrFail();
-        $this->assertMatchesRegularExpression('/^[A-Za-z0-9]{64}$/', $sesi->token_sesi);
-        $this->assertSame($admin->id_pengguna, $sesi->id_guru);
-        $this->assertSame(SesiPresensi::STATUS_BUKA, $sesi->status_sesi);
-        $this->assertSame(15, $sesi->toleransi_telat_menit);
-
-        $this->actingAs($admin)->get(route('admin.attendance.qr', $sesi))
-            ->assertOk()
-            ->assertSee('<svg', false)
-            ->assertSee($sesi->token_sesi);
-    }
-
-    public function test_validasi_pembuatan_sesi(): void
-    {
-        $admin = $this->admin();
-        $mulai = now()->addHour();
-
-        // judul wajib
-        $this->actingAs($admin)->post(route('admin.attendance.store'), [
-            'starts_at' => $mulai->format('Y-m-d\TH:i'),
-            'expires_at' => $mulai->copy()->addHour()->format('Y-m-d\TH:i'),
-        ])->assertSessionHasErrors('title');
-
-        // berakhir harus setelah mulai
-        $this->actingAs($admin)->post(route('admin.attendance.store'), [
-            'title' => 'X',
-            'starts_at' => $mulai->format('Y-m-d\TH:i'),
-            'expires_at' => $mulai->format('Y-m-d\TH:i'),
-        ])->assertSessionHasErrors('expires_at');
-
-        // tanggal tidak valid
-        $this->actingAs($admin)->post(route('admin.attendance.store'), [
-            'title' => 'X', 'starts_at' => 'bukan-tanggal', 'expires_at' => 'juga-bukan',
-        ])->assertSessionHasErrors(['starts_at', 'expires_at']);
-
-        // batas terlambat melewati jam berakhir
-        $this->actingAs($admin)->post(route('admin.attendance.store'), [
-            'title' => 'X',
-            'starts_at' => $mulai->format('Y-m-d\TH:i'),
-            'expires_at' => $mulai->copy()->addMinutes(30)->format('Y-m-d\TH:i'),
-            'late_after_minutes' => 60,
-        ])->assertSessionHasErrors('late_after_minutes');
+        ])->assertRedirect(route('admin.attendance.scheduled'))
+            ->assertSessionHas('warning');
 
         $this->assertSame(0, SesiPresensi::count());
     }
@@ -143,13 +108,12 @@ class AttendanceMentorTest extends TestCase
         $this->assertStringNotContainsString($sesi->token_sesi, $sesi->toJson());
     }
 
-    public function test_admin_bisa_melihat_daftar_sesi(): void
+    public function test_rute_daftar_sesi_lama_mengarahkan_admin_ke_presensi_terjadwal(): void
     {
         $this->sesi(['judul_sesi' => 'Sesi Terlihat Admin']);
 
         $this->actingAs($this->admin())->get(route('admin.attendance.index'))
-            ->assertOk()
-            ->assertSee('Sesi Terlihat Admin');
+            ->assertRedirect(route('admin.attendance.scheduled'));
     }
 
     public function test_admin_bisa_menutup_sesi(): void

@@ -6,6 +6,7 @@ use App\Http\Controllers\AnakSayaController;
 use App\Http\Controllers\DungeonController;
 use App\Http\Controllers\GuruController;
 use App\Http\Controllers\KelasController;
+use App\Http\Controllers\Admin\JadwalGuruController;
 use App\Http\Controllers\LaporanHarianController;
 use App\Http\Controllers\LoginController;
 use App\Http\Controllers\PasswordResetController;
@@ -562,11 +563,15 @@ Route::prefix('admin')->middleware(['auth', 'active.student', 'role:admin'])->gr
 
     Route::get('/kelas', [KelasController::class, 'index'])->name('admin.kelas');
     Route::post('/kelas', [KelasController::class, 'store'])->name('admin.kelas.store');
+    Route::get('/kelas/create', [KelasController::class, 'create'])->name('admin.kelas.create');
     Route::get('/kelas/{id}', [KelasController::class, 'show'])->name('admin.kelas.show');
     Route::put('/kelas/{id}', [KelasController::class, 'update'])->name('admin.kelas.update');
     Route::delete('/kelas/{id}', [KelasController::class, 'destroy'])->name('admin.kelas.destroy');
     Route::post('/kelas/{id}/guru', [KelasController::class, 'tambahGuru'])->name('admin.kelas.guru.tambah');
     Route::delete('/kelas/{id}/guru/{guru}', [KelasController::class, 'hapusGuru'])->name('admin.kelas.guru.hapus');
+    Route::post('/jadwal-guru', [JadwalGuruController::class, 'store'])->name('admin.jadwal-guru.store');
+    Route::put('/jadwal-guru/{jadwal}', [JadwalGuruController::class, 'update'])->name('admin.jadwal-guru.update');
+    Route::patch('/jadwal-guru/{jadwal}/cancel', [JadwalGuruController::class, 'cancel'])->name('admin.jadwal-guru.cancel');
 
     Route::get('/tingkat-kelas', [TingkatKelasController::class, 'index'])->name('admin.tingkat-kelas');
     Route::post('/tingkat-kelas', [TingkatKelasController::class, 'store'])->name('admin.tingkat-kelas.store');
@@ -580,7 +585,6 @@ Route::prefix('admin')->middleware(['auth', 'active.student', 'role:admin'])->gr
 // PRESENSI
 Route::prefix('guru/presensi')->name('guru.presensi.')->middleware(['auth', 'active.student', 'role:admin,guru'])->group(function () {
     Route::get('/', [PresensiController::class, 'index'])->name('index');
-    Route::post('/mulai', [PresensiController::class, 'mulai'])->name('mulai');
     Route::get('/sesi/{id}', [PresensiController::class, 'scan'])->name('scan');
     Route::get('/sesi/{id}/rekap', [PresensiController::class, 'rekap'])->name('rekap');
     Route::post('/sesi/{id}/buka', [PresensiController::class, 'buka'])->name('buka');

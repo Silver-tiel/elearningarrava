@@ -12,13 +12,20 @@
     @if($isAdminPresensi)
         @include('admin.attendance._tabs', [
             'activeTab' => $adminPresensiTab,
-            'tabTitles' => ['siswa' => 'Presensi', 'guru' => 'Pelaporan Harian'],
+            'tabTitles' => [
+                'kelas' => 'Manajemen Kelas',
+                'siswa' => 'Presensi Siswa',
+                'guru' => 'Presensi Guru',
+            ],
         ])
 
-        @if($adminPresensiTab === 'guru')
-            <div class="mx-auto w-full max-w-7xl px-4 pb-24 sm:px-8">
-                @include('admin.attendance._sessions', ['sessions' => $attendanceSessions])
-            </div>
+        @if($adminPresensiTab === 'kelas')
+            @include('admin.kelas._list', ['kelasList' => $kelasList])
+        @elseif($adminPresensiTab === 'guru')
+            @include('admin.attendance._scheduled-presences', [
+                'presensiHariIni' => $presensiHariIni,
+                'tanggal' => $tanggalPresensiGuru,
+            ])
         @endif
     @endif
 
@@ -50,92 +57,56 @@
         <main class="mx-auto max-w-7xl space-y-7 px-4 pb-24 sm:px-8">
             @include('guru.presensi._flash')
 
-            <section class="overflow-hidden rounded-2xl border-2 border-[#DCEFFF] bg-white shadow-[0_4px_0_#B2E7FC] sm:rounded-3xl">
-                <div class="bg-gradient-to-r from-[#007FBE] via-[#0095DE] to-[#38BDF8] px-5 py-5 text-white sm:px-7">
-                    <span class="inline-flex items-center gap-2 rounded-full border border-white/30 bg-white/15 px-3 py-1 text-xs font-black">
-                        <span aria-hidden="true">📋</span> Presensi kelas
-                    </span>
-                    <h2 class="mt-3 font-heading text-2xl font-black">Mulai Presensi</h2>
-                    <p class="mt-1 max-w-3xl text-sm font-semibold text-white/90">Pilih jenjang, tingkat kelas, dan mata pelajaran. Siswa aktif pada tingkat tersebut akan otomatis masuk ke daftar presensi.</p>
-                </div>
-                <div class="p-5 sm:p-7">
-                    <form method="POST" action="{{ route('guru.presensi.mulai') }}" class="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-                        @csrf
-                        <div>
-                            <label for="id_jenjang" class="mb-1.5 block text-sm font-black text-[#465673]">Jenjang</label>
-                            <select id="id_jenjang" name="id_jenjang" required class="h-12 w-full rounded-xl border-2 border-[#DCEFFF] bg-[#F0F6FF] px-3 font-semibold text-[#12233F] shadow-[0_2px_0_#DCEFFF] focus:border-[#007FBE] focus:ring-4 focus:ring-[#DDF3FF]">
-                                <option value="">Pilih jenjang</option>
-                                @foreach($jenjangs as $jenjang)
-                                    <option value="{{ $jenjang->kode_referensi }}" @selected(old('id_jenjang') == $jenjang->kode_referensi)>{{ $jenjang->nama_referensi }}</option>
-                                @endforeach
-                            </select>
-                        </div>
-
-                        <div>
-                            <label for="id_tingkat_kelas" class="mb-1.5 block text-sm font-black text-[#465673]">Tingkat kelas</label>
-                            <select id="id_tingkat_kelas" name="id_tingkat_kelas" required class="h-12 w-full rounded-xl border-2 border-[#DCEFFF] bg-[#F0F6FF] px-3 font-semibold text-[#12233F] shadow-[0_2px_0_#DCEFFF] focus:border-[#007FBE] focus:ring-4 focus:ring-[#DDF3FF]">
-                                <option value="">Pilih tingkat kelas</option>
-                                @foreach($tingkatKelasList as $tingkat)
-                                    <option value="{{ $tingkat->kode_tingkat_kelas }}" data-jenjang="{{ $tingkat->kode_jenjang }}" @selected(old('id_tingkat_kelas') == $tingkat->kode_tingkat_kelas)>
-                                        {{ $tingkat->nama_tingkat_kelas }}
-                                    </option>
-                                @endforeach
-                            </select>
-                        </div>
-
-                        <div>
-                            <label for="id_mapel" class="mb-1.5 block text-sm font-black text-[#465673]">Mata pelajaran</label>
-                            <select id="id_mapel" name="id_mapel" required class="h-12 w-full rounded-xl border-2 border-[#DCEFFF] bg-[#F0F6FF] px-3 font-semibold text-[#12233F] shadow-[0_2px_0_#DCEFFF] focus:border-[#007FBE] focus:ring-4 focus:ring-[#DDF3FF]">
-                                <option value="">Pilih mata pelajaran</option>
-                                @foreach($mapelList as $mapel)
-                                    <option value="{{ $mapel->kode_mapel }}" data-jenjang="{{ $mapel->kode_jenjang }}" @selected(old('id_mapel') == $mapel->kode_mapel)>
-                                        {{ $mapel->nama_mapel }}{{ $mapel->kode_jenjang ? ' · '.$mapel->jenjang?->nama_referensi : '' }}
-                                    </option>
-                                @endforeach
-                            </select>
-                        </div>
-
-                        <div class="flex items-end">
-                            <button type="submit" class="h-12 w-full rounded-xl border-2 border-[#005580] bg-[#007FBE] px-5 font-heading font-black text-white shadow-[0_4px_0_#005580] transition hover:-translate-y-0.5 hover:bg-[#00679A] hover:shadow-[0_5px_0_#005580] active:translate-y-1 active:shadow-[0_1px_0_#005580]">
-                                Mulai Presensi
-                            </button>
-                        </div>
-                    </form>
-
-                    @if($errors->any())
-                        <ul class="mt-4 list-inside list-disc rounded-xl border-2 border-rose-200 bg-rose-50 p-3 text-sm font-semibold text-rose-800">
-                            @foreach($errors->all() as $error)
-                                <li>{{ $error }}</li>
-                            @endforeach
-                        </ul>
-                    @endif
-                </div>
-            </section>
-
             <section>
-                <div class="mb-4 flex flex-wrap items-end justify-between gap-2">
+                <div class="mb-4 flex flex-wrap items-end justify-between gap-3">
                     <div>
-                        <h2 class="font-heading text-xl font-black text-[#082765]">Sesi hari ini</h2>
+                        <h2 class="font-heading text-xl font-black text-[#082765]">Sesi Presensi Hari Ini</h2>
                         <p class="text-sm font-semibold text-[#72839E]">{{ now()->locale('id')->translatedFormat('l, d F Y') }}</p>
                     </div>
-                    <span class="rounded-full border border-[#DCEFFF] bg-white px-3 py-1 text-sm font-black text-[#465673] shadow-[0_2px_0_#DCEFFF]">{{ $sesiHariIni->count() }} sesi</span>
+                </div>
+
+                @php
+                    $jumlahSesiTotal = $sesiHariIni->count();
+                    $jumlahSesiTerbuka = $sesiHariIni->filter(fn ($sesi) => $sesi->statusTampil() === 'dibuka')->count();
+                    $jumlahSesiSelesai = $jumlahSesiTotal - $jumlahSesiTerbuka;
+                @endphp
+                <div class="mb-4 grid gap-3 sm:grid-cols-3">
+                    <div class="rounded-xl border-2 border-[#DCEFFF] bg-white px-4 py-3 shadow-[0_2px_0_#DCEFFF]">
+                        <p class="text-xs font-bold text-[#72839E]">Total sesi</p>
+                        <p class="mt-1 font-heading text-xl font-black text-[#082765]">{{ $jumlahSesiTotal }}</p>
+                    </div>
+                    <div class="rounded-xl border-2 border-emerald-100 bg-emerald-50 px-4 py-3">
+                        <p class="text-xs font-bold text-emerald-700">Sesi terbuka</p>
+                        <p class="mt-1 font-heading text-xl font-black text-emerald-800">{{ $jumlahSesiTerbuka }}</p>
+                    </div>
+                    <div class="rounded-xl border-2 border-slate-200 bg-slate-50 px-4 py-3">
+                        <p class="text-xs font-bold text-slate-600">Selesai / ditutup</p>
+                        <p class="mt-1 font-heading text-xl font-black text-slate-800">{{ $jumlahSesiSelesai }}</p>
+                    </div>
                 </div>
 
                 <div class="grid gap-3 md:grid-cols-2">
                     @forelse($sesiHariIni as $sesi)
+                        @php($statusSesi = $sesi->statusTampil())
                         <article class="rounded-2xl border-2 border-[#DCEFFF] bg-white p-5 shadow-[0_4px_0_#B2E7FC] transition hover:-translate-y-0.5 hover:shadow-[0_6px_0_#B2E7FC]">
                             <div class="flex flex-wrap items-start justify-between gap-3">
                                 <div>
                                     <p class="text-xs font-black uppercase tracking-wide text-[#007FBE]">
-                                        {{ $sesi->jenjang?->nama_referensi }} • Kelas {{ $sesi->tingkatKelas?->nama_tingkat_kelas }}
+                                        {{ $sesi->kelas?->nama_kelas ?? $sesi->jenjang?->nama_referensi }} • Kelas {{ $sesi->tingkatKelas?->nama_tingkat_kelas }}
                                     </p>
                                     <h3 class="mt-1 font-heading text-lg font-black text-[#082765]">{{ $sesi->mapel?->nama_mapel }}</h3>
+                                    <p class="mt-1 text-sm font-semibold text-[#465673]">
+                                        {{ $sesi->waktuSesi() !== '—' ? $sesi->waktuSesi() : 'Waktu tidak tercatat' }}
+                                        @if($isAdminPresensi && $sesi->guru)
+                                            · {{ $sesi->guru->nama_pengguna }}
+                                        @endif
+                                    </p>
                                     <p class="mt-1 text-sm font-semibold text-[#465673]">
                                         {{ $sesi->hadir_count }} hadir dari {{ $sesi->total_siswa }} siswa
                                     </p>
                                 </div>
-                                <span class="rounded-full border px-3 py-1 text-xs font-black {{ $sesi->isBuka() ? 'border-emerald-200 bg-emerald-50 text-emerald-800' : 'border-slate-200 bg-slate-100 text-slate-700' }}">
-                                    {{ $sesi->isBuka() ? 'Dibuka' : 'Ditutup' }}
+                                <span class="rounded-full border px-3 py-1 text-xs font-black {{ $statusSesi === 'dibuka' ? 'border-emerald-200 bg-emerald-50 text-emerald-800' : 'border-slate-200 bg-slate-100 text-slate-700' }}">
+                                    {{ $statusSesi === 'dibuka' ? 'Dibuka' : ($statusSesi === 'kadaluarsa' ? 'Waktu berakhir' : 'Ditutup') }}
                                 </span>
                             </div>
                             <div class="mt-4 flex flex-wrap gap-2">
@@ -146,7 +117,13 @@
                     @empty
                         <div class="rounded-2xl border-2 border-dashed border-[#B2E7FC] bg-gradient-to-b from-[#DDF3FF]/70 to-white p-8 text-center text-sm font-bold text-[#465673] md:col-span-2">
                             <p>Belum ada sesi presensi hari ini.</p>
-                            <p class="mt-1 text-xs font-semibold text-[#72839E]">Pilih jenjang, tingkat kelas, dan mata pelajaran untuk memulai.</p>
+                            <p class="mt-1 text-xs font-semibold text-[#72839E]">
+                                @if($isAdminPresensi)
+                                    Sesi akan dibuat otomatis berdasarkan jadwal mengajar yang aktif.
+                                @else
+                                    Sesi terjadwal Anda akan muncul otomatis pada hari mengajar.
+                                @endif
+                            </p>
                         </div>
                     @endforelse
                 </div>
@@ -175,36 +152,4 @@
         </main>
     @endif
 
-    <script>
-        (() => {
-            const jenjang = document.getElementById('id_jenjang');
-            const tingkat = document.getElementById('id_tingkat_kelas');
-            const mapel = document.getElementById('id_mapel');
-            if (!jenjang || !tingkat || !mapel) return;
-
-            const tingkatOptions = Array.from(tingkat.options).slice(1);
-            const mapelOptions = Array.from(mapel.options).slice(1);
-            const storedTingkat = tingkat.value;
-            const storedMapel = mapel.value;
-
-            const filterPilihan = (reset) => {
-                const idJenjang = jenjang.value;
-                tingkatOptions.forEach((option) => {
-                    option.hidden = !idJenjang || option.dataset.jenjang !== idJenjang;
-                });
-                mapelOptions.forEach((option) => {
-                    option.hidden = Boolean(idJenjang && option.dataset.jenjang && option.dataset.jenjang !== idJenjang);
-                });
-                if (reset) {
-                    tingkat.value = '';
-                    mapel.value = '';
-                }
-            };
-
-            jenjang.addEventListener('change', () => filterPilihan(true));
-            filterPilihan(false);
-            if (storedTingkat) tingkat.value = storedTingkat;
-            if (storedMapel) mapel.value = storedMapel;
-        })();
-    </script>
 @endsection

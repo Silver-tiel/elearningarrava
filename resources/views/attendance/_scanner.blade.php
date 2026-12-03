@@ -7,7 +7,7 @@
 
     <div>
         <h2 class="text-2xl font-bold text-slate-800">Absen Mentor</h2>
-        <p class="mt-1 text-sm text-slate-500">Pindai QR yang ditampilkan admin untuk mencatat kehadiran Anda.</p>
+        <p class="mt-1 text-sm text-slate-500">Pindai QR jadwal Anda saat datang dan gunakan QR yang sama saat pulang.</p>
     </div>
 
     <div class="relative aspect-square overflow-hidden rounded-2xl bg-slate-900 sm:aspect-[4/3]">
@@ -32,18 +32,18 @@
         @if($embedded ?? false)
             <input type="hidden" name="return_to" value="presensi">
         @endif
-        <label for="token-manual" class="mb-1 block text-sm font-medium text-slate-700">Input token manual</label>
-        <p class="mb-2 text-xs text-slate-500">Gunakan jika kamera tidak tersedia. Tempel token (atau tautan) dari admin.</p>
+        <label for="token-manual" class="mb-1 block text-sm font-medium text-slate-700">Input token/tautan QR</label>
+        <p class="mb-2 text-xs text-slate-500">Gunakan jika kamera tidak tersedia. Tempel token atau tautan QR jadwal Anda.</p>
         <div class="flex gap-2">
             <input id="token-manual" name="token" type="text" required maxlength="2048" autocapitalize="off" spellcheck="false"
-                   class="h-14 min-w-0 flex-1 rounded-xl border border-slate-300 px-4 font-mono text-base" placeholder="Token sesi">
-            <button type="submit" class="h-14 rounded-xl bg-slate-800 px-6 font-bold text-white">Check-in</button>
+                   class="h-14 min-w-0 flex-1 rounded-xl border border-slate-300 px-4 font-mono text-base" placeholder="Token atau tautan QR">
+            <button type="submit" class="h-14 rounded-xl bg-slate-800 px-6 font-bold text-white">Kirim</button>
         </div>
     </form>
 
     <p class="text-xs text-slate-500">
         Kamera di browser hanya bisa dipakai pada alamat <b>HTTPS</b> (atau <b>localhost</b>). Jika kamera tidak muncul,
-        gunakan input token manual di atas atau pindai QR dengan aplikasi kamera ponsel lalu buka tautannya.
+        gunakan input token manual di atas atau pindai QR dengan aplikasi kamera ponsel lalu buka tautannya. Satu QR mencatat datang dan pulang.
     </p>
 </div>
 

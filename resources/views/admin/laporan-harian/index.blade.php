@@ -94,13 +94,7 @@
                                 {{ $item->jenjang?->nama_referensi ?? 'Jenjang tidak tersedia' }} • Kelas {{ $item->tingkatKelas?->nama_tingkat_kelas ?? '—' }}
                             </td>
                             <td class="px-4 py-4 text-slate-700">{{ $item->mapel?->nama_mapel ?? '—' }}</td>
-                            <td class="px-4 py-4 text-slate-700">
-                                @if($item->waktu_mulai && $item->waktu_selesai)
-                                    {{ substr($item->waktu_mulai, 0, 5) }}–{{ substr($item->waktu_selesai, 0, 5) }}
-                                @else
-                                    <span class="text-amber-700">Jam belum diisi</span>
-                                @endif
-                            </td>
+                            <td class="px-4 py-4 text-slate-700">{{ $item->waktuSesi() }}</td>
                             <td class="px-4 py-4 text-xs text-slate-700">
                                 Hadir {{ $barisPresensi->where('status_kehadiran', 'hadir')->count() }}/{{ $barisPresensi->count() }}<br>
                                 Izin {{ $barisPresensi->where('status_kehadiran', 'izin')->count() }} ·

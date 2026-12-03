@@ -13,6 +13,7 @@ class DatabaseSeeder extends Seeder
         $this->call(UserAwalSeeder::class);
         $this->call(OrangtuaSeeder::class);
         $this->call(QuizSeeder::class);
+        $this->call(SiswaKelasSeeder::class);
         $this->call(ModulSeeder::class);
         $this->call(AchievementSeeder::class);
         $this->call(DungeonSeeder::class);

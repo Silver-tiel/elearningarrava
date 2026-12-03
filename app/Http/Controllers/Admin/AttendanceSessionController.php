@@ -3,10 +3,9 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
-use App\Http\Requests\StoreAttendanceSessionRequest;
-use App\Models\Presensi;
 use App\Models\SesiPresensi;
 use App\Services\AttendanceService;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 
@@ -16,41 +15,29 @@ class AttendanceSessionController extends Controller
     {
     }
 
-    public function index()
+    public function index(): RedirectResponse
     {
         Gate::authorize('viewAny', SesiPresensi::class);
 
-        $this->service->markExpired();
-
-        $sessions = SesiPresensi::mentorSessions()
-            ->withCount([
-                'presensi as hadir_count' => fn ($q) => $q->where('status_kehadiran', Presensi::STATUS_HADIR),
-                'presensi as terlambat_count' => fn ($q) => $q->where('status_kehadiran', Presensi::STATUS_TERLAMBAT),
-            ])
-            ->orderByDesc('tanggal_sesi')
-            ->orderByDesc('waktu_mulai')
-            ->paginate(15);
-
-        return view('admin.attendance.index', compact('sessions'));
+        return redirect()->route('admin.attendance.scheduled');
     }
 
-    public function create()
+    public function create(): RedirectResponse
     {
         Gate::authorize('create', SesiPresensi::class);
 
-        return view('admin.attendance.create', [
-            'defaultMulai' => now()->format('Y-m-d\TH:i'),
-            'defaultBerakhir' => now()->addHours(2)->format('Y-m-d\TH:i'),
-        ]);
+        return redirect()
+            ->route('admin.attendance.scheduled')
+            ->with('warning', 'Presensi guru dibuat otomatis dari jadwal mengajar.');
     }
 
-    public function store(StoreAttendanceSessionRequest $request)
+    public function store(): RedirectResponse
     {
-        $session = $this->service->createSession($request->validated(), $request->user());
+        Gate::authorize('create', SesiPresensi::class);
 
         return redirect()
-            ->route('admin.attendance.qr', $session)
-            ->with('success', 'Sesi absensi berhasil dibuat. Tampilkan QR ini kepada mentor/guru.');
+            ->route('admin.attendance.scheduled')
+            ->with('warning', 'Sesi manual tidak dibuat. Presensi guru mengikuti jadwal mengajar.');
     }
 
     public function qr(SesiPresensi $attendanceSession)
@@ -103,7 +90,7 @@ class AttendanceSessionController extends Controller
         $this->service->closeSession($attendanceSession);
 
         return redirect()
-            ->route('admin.attendance.index')
+            ->route('admin.attendance.scheduled')
             ->with('success', 'Sesi absensi "' . $attendanceSession->judul_sesi . '" telah ditutup.');
     }
 }

@@ -3,11 +3,10 @@
 namespace App\Http\Controllers;
 
 use App\Models\Kelas;
+use App\Models\Mapel;
 use App\Models\MasterReferensi;
-use App\Models\SesiPresensi;
 use App\Models\TingkatKelas;
 use App\Models\User;
-use App\Services\PresensiSiswaService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -19,15 +18,22 @@ class KelasController extends Controller
     {
         Gate::authorize('kelola-sistem');
 
-        $kelasList = Kelas::with(['jenjang', 'tingkatKelas'])
-            ->withCount('guru')
-            ->orderByDesc('status_aktif')
-            ->orderBy('nama_kelas')
-            ->get();
-        $kelasList->each(fn (Kelas $kelas) => $kelas->setAttribute('peserta_count', $kelas->anggota()->count()));
+        return redirect()->route('guru.presensi.index', ['tab' => 'kelas']);
+    }
 
-        return view('admin.kelas.index', [
-            'kelasList' => $kelasList,
+    public function create()
+    {
+        Gate::authorize('kelola-sistem');
+
+        return view('admin.kelas.create', [
+            'jenjangList' => MasterReferensi::jenjang()->get(),
+            'tingkatKelasList' => TingkatKelas::with('jenjang')
+                ->where('status_aktif', true)
+                ->orderBy('urutan_tingkat')
+                ->get(),
+            'guruList' => User::where('kode_tipe_pengguna', MasterReferensi::PERAN_GURU)
+                ->orderBy('nama_pengguna')
+                ->get(['id_pengguna', 'nama_pengguna']),
         ]);
     }
 
@@ -39,36 +45,29 @@ class KelasController extends Controller
         $idGuru = $data['id_guru'];
         unset($data['id_guru']);
 
-        DB::transaction(function () use ($data, $idGuru) {
+        $kelas = DB::transaction(function () use ($data, $idGuru) {
             $kelas = Kelas::create($data + ['status_aktif' => true]);
             $kelas->guru()->sync([$idGuru]);
 
-            if ($kelas->aktifHariIni()) {
-                $sesi = SesiPresensi::create([
-                    'kode_kelas' => $kelas->kode_kelas,
-                    'kode_jenjang' => $kelas->kode_jenjang,
-                    'kode_tingkat_kelas' => $kelas->kode_tingkat_kelas,
-                    'kode_mapel' => null,
-                    'id_guru' => $idGuru,
-                    'judul_sesi' => $kelas->nama_kelas,
-                    'tanggal_sesi' => now()->toDateString(),
-                    'batas_tepat_waktu' => $kelas->batasPada(now()),
-                    'status_sesi' => SesiPresensi::STATUS_BUKA,
-                ]);
-                if ($sesi->kode_jenjang && $sesi->kode_tingkat_kelas) {
-                    app(PresensiSiswaService::class)->sinkronkan($sesi);
-                }
-            }
+            return $kelas;
         });
 
-        return redirect()->route('admin.kelas')->with('success', 'Kelas berhasil dibuat.');
+        return redirect()
+            ->route('admin.kelas.show', $kelas->kode_kelas)
+            ->with('success', 'Kelas berhasil dibuat. Tambahkan jadwal mengajar guru agar presensi dibuat otomatis.');
     }
 
     public function show($id)
     {
         Gate::authorize('kelola-sistem');
 
-        $kelas = Kelas::with(['jenjang', 'tingkatKelas', 'guru'])->findOrFail($id);
+        $kelas = Kelas::with([
+            'jenjang',
+            'tingkatKelas',
+            'guru',
+            'jadwalGuru.guru',
+            'jadwalGuru.mapel',
+        ])->findOrFail($id);
 
         $peserta = $kelas->anggota()->orderBy('nama_pengguna')->get(['id_pengguna', 'nama_pengguna']);
 
@@ -81,12 +80,11 @@ class KelasController extends Controller
             'kelas' => $kelas,
             'peserta' => $peserta,
             'guruTersedia' => $guruTersedia,
+            'mapelList' => Mapel::forJenjang($kelas->kode_jenjang)->orderBy('nama_mapel')->get(),
             'jenjangList' => MasterReferensi::jenjang()->get(),
             'tingkatKelasList' => TingkatKelas::with('jenjang')
                 ->where(function ($query) use ($kelas) {
-                    $query->where(function ($available) {
-                        $available->where('status_aktif', true)->whereDoesntHave('kelas');
-                    });
+                    $query->where('status_aktif', true);
                     if ($kelas->kode_tingkat_kelas) {
                         $query->orWhere('kode_tingkat_kelas', $kelas->kode_tingkat_kelas);
                     }
@@ -115,7 +113,7 @@ class KelasController extends Controller
 
         Kelas::findOrFail($id)->delete();
 
-        return redirect()->route('admin.kelas')->with('success', 'Kelas dihapus.');
+        return redirect()->route('guru.presensi.index', ['tab' => 'kelas'])->with('success', 'Kelas dihapus.');
     }
 
     public function tambahGuru(Request $request, $id)
@@ -154,8 +152,6 @@ class KelasController extends Controller
 
     private function validasiKelas(Request $request, ?Kelas $kelas = null): array
     {
-        $today = now()->toDateString();
-
         if (!$request->has('nama_kelas') && $request->has('nama')) {
             $request->merge(['nama_kelas' => $request->input('nama')]);
         }
@@ -168,10 +164,6 @@ class KelasController extends Controller
         if (!$request->has('deskripsi_kelas') && $request->has('deskripsi')) {
             $request->merge(['deskripsi_kelas' => $request->input('deskripsi')]);
         }
-        if (!$request->has('hari_jadwal') && $request->has('hari')) {
-            $request->merge(['hari_jadwal' => $request->input('hari')]);
-        }
-
         $rules = [
             'nama_kelas' => ['required', 'string', 'max:50'],
             'kode_jenjang' => ['required', 'string', Rule::exists('master_referensi', 'kode_referensi')->where('grup_referensi', MasterReferensi::GRUP_JENJANG)],
@@ -188,17 +180,12 @@ class KelasController extends Controller
                         });
                 }),
             ],
-            'tahun_ajaran' => ['nullable', 'string', 'max:10'],
+            'tahun_ajaran' => ['required', 'string', 'max:10'],
             'deskripsi_kelas' => ['nullable', 'string', 'max:5000'],
-            'hari_jadwal' => ['nullable', 'array'],
-            'hari_jadwal.*' => ['integer', 'between:1,7'],
-            'berlaku_dari' => ['nullable', 'date'],
-            'berlaku_sampai' => ['nullable', 'date', 'after_or_equal:berlaku_dari'],
-            'jam_batas' => ['nullable', 'date_format:H:i'],
-            'jam_tutup_presensi' => ['nullable', 'date_format:H:i'],
         ];
 
-        $uniqueTingkat = Rule::unique('kelas', 'kode_tingkat_kelas');
+        $uniqueTingkat = Rule::unique('kelas', 'kode_tingkat_kelas')
+            ->where(fn ($query) => $query->where('tahun_ajaran', $request->input('tahun_ajaran')));
         if ($kelas) {
             $uniqueTingkat->ignore($kelas->kode_kelas, 'kode_kelas');
         }
@@ -212,16 +199,6 @@ class KelasController extends Controller
             ];
         }
 
-        $isExistingDari = $kelas && $kelas->berlaku_dari && $kelas->berlaku_dari->toDateString() === $request->input('berlaku_dari');
-        if (!$isExistingDari && $request->filled('berlaku_dari')) {
-            $rules['berlaku_dari'][] = 'after_or_equal:' . $today;
-        }
-
-        $isExistingSampai = $kelas && $kelas->berlaku_sampai && $kelas->berlaku_sampai->toDateString() === $request->input('berlaku_sampai');
-        if (!$isExistingSampai && $request->filled('berlaku_sampai')) {
-            $rules['berlaku_sampai'][] = 'after_or_equal:' . $today;
-        }
-
         $data = $request->validate($rules, [
             'nama_kelas.required' => 'Nama kelas wajib diisi.',
             'nama_kelas.max' => 'Nama kelas maksimal 50 karakter.',
@@ -229,25 +206,15 @@ class KelasController extends Controller
             'kode_jenjang.exists' => 'Jenjang tidak valid.',
             'kode_tingkat_kelas.required' => 'Tingkat kelas wajib dipilih.',
             'kode_tingkat_kelas.exists' => 'Pilih tingkat kelas aktif yang sesuai dengan jenjang.',
-            'kode_tingkat_kelas.unique' => 'Kelas untuk tingkat ini sudah dibuat. Setiap tingkat hanya memiliki satu kelas.',
+            'kode_tingkat_kelas.unique' => 'Kelas untuk tingkat dan tahun ajaran ini sudah dibuat.',
+            'tahun_ajaran.required' => 'Tahun ajaran wajib dipilih.',
             'id_guru.required' => 'Guru pengampu wajib dipilih.',
             'id_guru.exists' => 'Guru pengampu tidak ditemukan.',
-            'hari_jadwal.*.between' => 'Hari tidak valid.',
-            'berlaku_dari.date' => 'Tanggal mulai berlaku tidak valid.',
-            'berlaku_dari.after_or_equal' => 'Tanggal mulai berlaku tidak boleh tanggal yang sudah lewat.',
-            'berlaku_sampai.date' => 'Tanggal akhir berlaku tidak valid.',
-            'berlaku_sampai.after_or_equal' => 'Tanggal akhir berlaku tidak boleh tanggal yang sudah lewat atau sebelum tanggal mulai berlaku.',
-            'jam_batas.date_format' => 'Format batas tepat waktu harus JJ:MM, misalnya 08:15.',
         ]);
 
-        $hari = collect($data['hari_jadwal'] ?? [])->map(fn ($h) => (int) $h)->unique()->sort()->values();
-        $data['hari_jadwal'] = $hari->isEmpty() ? null : $hari->implode(',');
-        $data['berlaku_dari'] = $data['berlaku_dari'] ?? null;
-        $data['berlaku_sampai'] = $data['berlaku_sampai'] ?? null;
-        $data['jam_batas'] = $data['jam_batas'] ?? null;
-        $data['jam_tutup_presensi'] = $data['jam_tutup_presensi'] ?? null;
         $data['deskripsi_kelas'] = filled($data['deskripsi_kelas'] ?? null) ? trim($data['deskripsi_kelas']) : null;
         $data['nama_kelas'] = trim($data['nama_kelas']);
+        $data['tahun_ajaran'] = trim($data['tahun_ajaran']);
         $tingkatKelas = TingkatKelas::findOrFail($data['kode_tingkat_kelas']);
         $data['kode_jenjang'] = $tingkatKelas->kode_jenjang;
 

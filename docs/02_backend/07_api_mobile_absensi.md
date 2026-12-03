@@ -1,26 +1,30 @@
-# 📱 API Mobile: Absensi Mentor, Riwayat Presensi, dan Kelas Berjadwal
+# API Mobile: Absensi Mentor, Riwayat Presensi, dan Kelas
 
 Semua endpoint berada di bawah `/api`, memakai **Bearer token Sanctum** (`Authorization: Bearer …`) dan middleware `auth:sanctum` + `active.student`. Format sukses: `{ "success": true, "data": … }`. Format gagal: HTTP 4xx dengan `{ "message": "…" }` (check-in juga menyertakan `"reason"`). Kesalahan validasi: HTTP 422 dengan `errors`.
 
-> Waktu: server memakai zona `Asia/Jakarta`. Respons memakai ISO 8601 dengan offset (mis. `2026-11-25T08:00:00+07:00`). Saat mengirim `starts_at`/`expires_at`, kirim waktu **lokal WIB** berformat `YYYY-MM-DD HH:mm`.
+> Waktu: server memakai zona `Asia/Jakarta`. Respons memakai ISO 8601 dengan offset (mis. `2026-11-25T08:00:00+07:00`).
 
-Aturan bisnis identik dengan versi web ([06_absensi_mentor_qr.md](06_absensi_mentor_qr.md)); controller API hanya membungkus `AttendanceService` yang sama.
+Aturan check-in QR mengikuti alur web ([06_absensi_mentor_qr.md](06_absensi_mentor_qr.md)). QR presensi guru baru berasal dari jadwal dan diproses oleh `PresensiGuruService`; `AttendanceService` tetap melayani token sesi lama.
 
-## 1. Absensi Mentor/Guru (QR dibuat admin)
+## 1. Absensi Mentor/Guru (QR dari jadwal)
 
 | Method | URL | Role | Fungsi |
 | :--- | :--- | :--- | :--- |
-| GET | `/api/attendance/sessions` | admin | 50 sesi terbaru (tanpa token) |
-| POST | `/api/attendance/sessions` | admin | Buat sesi → 201, sertakan `token` & `check_in_url` |
-| GET | `/api/attendance/sessions/{id}` | admin | Detail + `token` + `check_in_url` (untuk QR) |
-| GET | `/api/attendance/sessions/{id}/report` | admin | Rekap: `ringkasan`, `records`, `belum` |
-| PATCH | `/api/attendance/sessions/{id}/close` | admin | Tutup sesi |
-| POST | `/api/attendance/check-in` | guru | Check-in diri sendiri. Body `{ "token": "<token atau tautan QR>" }` |
-| GET | `/api/attendance/my-records` | guru | 30 riwayat check-in milik sendiri |
+| POST | `/api/attendance/sessions` | admin | Dinonaktifkan; mengembalikan HTTP 410 karena sesi dibuat dari jadwal |
+| GET | `/api/attendance/sessions` | admin | Daftar sesi QR lama |
+| GET | `/api/attendance/sessions/{id}` | admin | Detail sesi QR lama |
+| GET | `/api/attendance/sessions/{id}/report` | admin | Rekap sesi QR lama |
+| PATCH | `/api/attendance/sessions/{id}/close` | admin | Tutup sesi QR lama |
+| POST | `/api/attendance/check-in` | guru | Scan QR jadwal (check-in/check-out) atau token sesi lama |
+| GET | `/api/attendance/my-records` | guru | 30 riwayat presensi legacy milik sendiri |
 
-`POST /api/attendance/sessions` — body: `title`, `starts_at`, `expires_at`, `late_after_minutes` (opsional).
+QR baru dibuat satu untuk setiap jadwal guru per tanggal. Guru yang ditugaskan memindai QR yang sama saat datang dan pulang. Jika waktu check-out sudah melewati akhir jadwal, sistem meminta verifikasi admin.
 
-Respons check-in sukses: `{ "success": true, "status": "hadir|terlambat", "checked_in_at": "…", "message": "…" }`.
+`POST /api/attendance/sessions` tidak lagi membuat sesi manual dan mengembalikan `{ "success": false, "message": "…" }` dengan HTTP 410.
+
+Body check-in: `{ "token": "<token QR atau tautan QR>" }`.
+
+Untuk QR jadwal, respons check-in sukses menyertakan `action` (`check_in` atau `check_out`), `status_presensi`, waktu datang/pulang, dan status pulang cepat. Token sesi lama tetap mengembalikan respons check-in satu tahap.
 Respons check-in gagal: `{ "success": false, "reason": "…", "message": "…" }`.
 
 | `reason` | HTTP |
@@ -30,7 +34,7 @@ Respons check-in gagal: `{ "success": false, "reason": "…", "message": "…" }
 | `forbidden_role` | 403 |
 | `too_many_attempts` | 429 |
 
-`user_id` dari klien **diabaikan**; pelaku selalu pemilik token login. Token sesi hanya muncul pada `store` dan `show` (admin), tidak pada daftar.
+`user_id` dari klien **diabaikan**; pelaku selalu pemilik token login. Endpoint daftar/rekap di atas hanya untuk sesi lama; presensi baru dikelola dari halaman admin Presensi Guru.
 
 ## 2. Riwayat Sesi Presensi Siswa
 
@@ -43,20 +47,22 @@ Respons check-in gagal: `{ "success": false, "reason": "…", "message": "…" }
 
 Rekap per sesi tetap memakai `GET /api/sesi/{id}/rekap`.
 
-## 3. Kelas Berjadwal (admin)
+## 3. Kelas (admin)
+
+API ini mengelola data kelas, bukan jadwal sesi. Jadwal satu tanggal dibuat melalui tab **Manajemen Kelas** pada halaman Presensi di web admin. Setiap kelas hanya boleh dibuat sekali untuk kombinasi tingkat dan tahun ajaran; tingkat yang sama dapat digunakan lagi pada tahun ajaran lain.
 
 | Method | URL | Fungsi |
 | :--- | :--- | :--- |
-| GET | `/api/kelas` | Daftar kelas + jadwal, `aktif_hari_ini`, jumlah peserta, guru |
-| GET | `/api/kelas/options` | `jenjang`, tingkat kelas yang tersedia, `guru`, `hari` untuk formulir |
-| POST | `/api/kelas` | Buat kelas (sesi presensi hari ini ikut dibuat bila kelas aktif hari ini) |
-| PUT | `/api/kelas/{id}` | Ubah kelas/jadwal/status aktif |
+| GET | `/api/kelas` | Daftar kelas, jumlah peserta, dan guru |
+| GET | `/api/kelas/options` | `jenjang`, tingkat kelas yang tersedia, dan `guru` untuk formulir |
+| POST | `/api/kelas` | Buat kelas dan tetapkan guru awal; sesi presensi menunggu jadwal guru dibuat |
+| PUT | `/api/kelas/{id}` | Ubah data kelas dan status aktif |
 | POST | `/api/kelas/{id}/guru` | Tugaskan guru `{ "id_guru": 5 }` |
 | DELETE | `/api/kelas/{id}/guru/{guru}` | Cabut penugasan |
 
-Body `POST`: `nama`, `id_jenjang`, `id_tingkat_kelas`, dan `id_guru` (wajib); opsional `tahun_ajaran`, `deskripsi`, `hari` (array 1–7; kosong = setiap hari), `berlaku_dari`, `berlaku_sampai`, `jam_batas` (`HH:mm`), serta `jam_tutup_presensi` (`HH:mm`).
+Body `POST`: `nama`, `id_jenjang`, `id_tingkat_kelas`, `id_guru`, dan `tahun_ajaran` (wajib); `deskripsi` opsional. Membuat kelas saja tidak membuat sesi presensi; sesi siswa dan QR guru baru dibuat setelah jadwal bertanggal beserta sesi dan mata pelajaran ditambahkan melalui web admin.
 
-Body `PUT`: kirim `nama`, `id_jenjang`, dan `id_tingkat_kelas` (wajib), serta field kelas lain yang ingin dipertahankan/diperbarui. Field opsional yang tidak dikirim akan dikosongkan; `aktif` yang tidak dikirim mempertahankan status saat ini. Tingkat kelas harus aktif, sesuai jenjang, dan belum digunakan kelas lain. Satu kelas harus memiliki minimal satu guru pengampu; guru pertama ditetapkan saat kelas dibuat.
+Body `PUT`: kirim `nama`, `id_jenjang`, `id_tingkat_kelas`, dan `tahun_ajaran` (wajib); `deskripsi` opsional. Tingkat kelas harus aktif, sesuai jenjang, dan belum digunakan kelas lain pada tahun ajaran tersebut. `aktif` atau `status_aktif` yang tidak dikirim mempertahankan status saat ini. Satu kelas harus memiliki minimal satu guru pengampu; guru pertama ditetapkan saat kelas dibuat.
 
 ## 4. Pengujian
 ```bash

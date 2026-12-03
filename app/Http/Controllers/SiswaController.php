@@ -1224,6 +1224,7 @@ class SiswaController extends Controller
             $presensiSiswa = Schema::hasTable('presensi')
                 ? Presensi::query()
                     ->whereIn('id_siswa', $siswaIds)
+                    ->whereHas('sesi', fn ($query) => $query->where('dibatalkan', false))
                     ->whereIn('status_kehadiran', ['hadir', 'terlambat'])
                     ->select('id_siswa')
                     ->selectRaw('COUNT(*) as jumlah_hadir')

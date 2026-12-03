@@ -68,7 +68,7 @@ Route::middleware(['auth:sanctum', 'active.student'])->group(function () {
     Route::post('/quizzes/{id}/verify-token', [QuizController::class, 'apiVerifyToken']);
     Route::post('/quizzes/{id}/submit', [QuizController::class, 'apiSubmitQuiz']);
 
-    // Absensi Mentor/Guru dengan QR (versi mobile). Aturan sama dengan web: AttendanceService.
+    // Presensi mentor/guru berbasis jadwal (versi mobile); sesi manual lama dinonaktifkan.
     Route::prefix('attendance')->group(function () {
         Route::middleware('role:admin')->group(function () {
             Route::get('/sessions', [\App\Http\Controllers\Api\MentorAttendanceApiController::class, 'index']);

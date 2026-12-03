@@ -487,7 +487,7 @@ class OrangtuaController extends Controller
         $filterBulan = $request->input('bulan');
 
         $presensiQuery = Presensi::where('id_siswa', $activeSiswaId)
-            ->whereHas('sesi', fn ($q) => $q->whereNull('token_sesi'))
+            ->whereHas('sesi', fn ($q) => $q->whereNull('token_sesi')->where('dibatalkan', false))
             ->with(['sesi.jenjang', 'sesi.tingkatKelas', 'sesi.mapel']);
 
         if ($filterBulan && preg_match('/^\d{4}-\d{2}$/', $filterBulan)) {
@@ -532,6 +532,7 @@ class OrangtuaController extends Controller
             ->join('sesi_presensi', 'presensi.kode_sesi', '=', 'sesi_presensi.kode_sesi')
             ->where('presensi.id_siswa', $activeSiswaId)
             ->whereNull('sesi_presensi.token_sesi')
+            ->where('sesi_presensi.dibatalkan', false)
             ->pluck('sesi_presensi.tanggal_sesi')
             ->filter()
             ->map(fn ($tgl) => Carbon::parse($tgl)->format('Y-m'))

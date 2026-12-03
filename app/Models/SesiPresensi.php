@@ -18,6 +18,7 @@ use Illuminate\Support\Carbon;
  * @property string $id_guru
  * @property string $judul_sesi
  * @property int|null $pertemuan_ke
+ * @property int|null $nomor_sesi
  * @property Carbon $tanggal_sesi
  * @property string|null $waktu_mulai
  * @property string|null $waktu_selesai
@@ -27,6 +28,7 @@ use Illuminate\Support\Carbon;
  * @property string|null $token_sesi
  * @property string $status_sesi
  * @property string|null $kunci_otomatis
+ * @property bool $dibatalkan
  */
 class SesiPresensi extends Model
 {
@@ -49,6 +51,7 @@ class SesiPresensi extends Model
         'id_guru',
         'judul_sesi',
         'pertemuan_ke',
+        'nomor_sesi',
         'tanggal_sesi',
         'waktu_mulai',
         'waktu_selesai',
@@ -58,6 +61,7 @@ class SesiPresensi extends Model
         'token_sesi',
         'status_sesi',
         'kunci_otomatis',
+        'dibatalkan',
     ];
 
     protected $hidden = ['token_sesi'];
@@ -67,7 +71,9 @@ class SesiPresensi extends Model
         'batas_tepat_waktu' => 'datetime',
         'batas_kadaluarsa' => 'datetime',
         'pertemuan_ke' => 'integer',
+        'nomor_sesi' => 'integer',
         'toleransi_telat_menit' => 'integer',
+        'dibatalkan' => 'boolean',
     ];
 
     protected static function booted(): void
@@ -131,6 +137,7 @@ class SesiPresensi extends Model
     public function bisaDipindai(): bool
     {
         return $this->isBuka()
+            && ! $this->dibatalkan
             && $this->isHariIni()
             && $this->kode_jenjang !== null
             && $this->kode_tingkat_kelas !== null
@@ -139,6 +146,10 @@ class SesiPresensi extends Model
 
     public function statusTampil(): string
     {
+        if ($this->dibatalkan) {
+            return 'dibatalkan';
+        }
+
         if (!$this->isBuka()) {
             return $this->status_sesi === self::STATUS_KADALUARSA ? 'kadaluarsa' : 'ditutup';
         }
@@ -155,7 +166,7 @@ class SesiPresensi extends Model
     /** Scope sesi presensi siswa di kelas (non-token). */
     public function scopeSiswaSessions(Builder $query): Builder
     {
-        return $query->whereNull('token_sesi');
+        return $query->whereNull('token_sesi')->where('dibatalkan', false);
     }
 
     public function scopeActive(Builder $query): Builder
@@ -198,6 +209,19 @@ class SesiPresensi extends Model
         $jam = $this->waktu_mulai ?: '00:00:00';
 
         return Carbon::parse($tgl . ' ' . $jam);
+    }
+
+    public function waktuSesi(): string
+    {
+        if ($this->nomor_sesi && isset(JadwalGuru::SESI[$this->nomor_sesi])) {
+            return JadwalGuru::SESI[$this->nomor_sesi]['tampilan'];
+        }
+
+        if (! $this->waktu_mulai || ! $this->waktu_selesai) {
+            return '—';
+        }
+
+        return substr((string) $this->waktu_mulai, 0, 5).'–'.substr((string) $this->waktu_selesai, 0, 5);
     }
 
     public function hasStarted(): bool

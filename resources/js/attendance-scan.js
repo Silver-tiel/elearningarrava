@@ -90,8 +90,12 @@ if (root) {
             }
 
             if (data.success) {
-                tampilkan(data.status === 'terlambat' ? 'terlambat' : 'sukses',
-                    data.status === 'terlambat' ? '⏰ Check-in tercatat (terlambat)' : '✓ Check-in berhasil',
+                const terlambat = data.status === 'terlambat' || data.late_minutes > 0;
+                const judul = data.action === 'check_out'
+                    ? (data.early_departure ? '✓ Check-out tercatat (pulang lebih awal)' : '✓ Check-out berhasil')
+                    : (terlambat ? '⏰ Check-in tercatat (terlambat)' : '✓ Check-in berhasil');
+                tampilkan(terlambat ? 'terlambat' : 'sukses',
+                    judul,
                     data.message);
                 berhenti(); // satu check-in per sesi: matikan kamera agar tidak memindai ulang
             } else if (data.reason === 'already_checked_in') {

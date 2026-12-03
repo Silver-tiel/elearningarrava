@@ -204,4 +204,9 @@ class Kelas extends Model
     {
         return $this->hasMany(SesiPresensi::class, 'kode_kelas', 'kode_kelas');
     }
+
+    public function jadwalGuru(): HasMany
+    {
+        return $this->hasMany(JadwalGuru::class, 'kode_kelas', 'kode_kelas');
+    }
 }

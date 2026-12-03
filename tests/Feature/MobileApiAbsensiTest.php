@@ -101,28 +101,14 @@ class MobileApiAbsensiTest extends TestCase
 
     // ================= Absensi mentor: admin =================
 
-    public function test_admin_membuat_sesi_dan_menerima_token_serta_tautan_qr(): void
+    public function test_api_tidak_lagi_membuat_sesi_manual(): void
     {
         $this->masuk($this->user(MasterReferensi::PERAN_ADMIN, 'Admin Api'));
 
-        $res = $this->postJson('/api/attendance/sessions', $this->dataSesi())->assertCreated();
-
-        $token = $res->json('data.token');
-        $this->assertMatchesRegularExpression('/^[A-Za-z0-9]{64}$/', $token);
-        $this->assertStringContainsString($token, $res->json('data.check_in_url'));
-        $this->assertSame(SesiPresensi::STATUS_BUKA, $res->json('data.status'));
-        $this->assertDatabaseHas('sesi_presensi', ['judul_sesi' => 'Absensi Mentor Pagi', 'token_sesi' => $token]);
-    }
-
-    public function test_validasi_pembuatan_sesi_via_api(): void
-    {
-        $this->masuk($this->user(MasterReferensi::PERAN_ADMIN, 'Admin Api'));
-
-        $this->postJson('/api/attendance/sessions', $this->dataSesi(['title' => '']))->assertStatus(422)->assertJsonValidationErrors('title');
-        $this->postJson('/api/attendance/sessions', $this->dataSesi([
-            'starts_at' => now()->addHour()->format('Y-m-d H:i'),
-            'expires_at' => now()->format('Y-m-d H:i'),
-        ]))->assertStatus(422)->assertJsonValidationErrors('expires_at');
+        $this->postJson('/api/attendance/sessions', $this->dataSesi())
+            ->assertGone()
+            ->assertJsonPath('success', false)
+            ->assertJsonPath('message', 'Presensi guru dibuat otomatis dari jadwal mengajar; pembuatan sesi manual sudah tidak tersedia.');
 
         $this->assertSame(0, SesiPresensi::count());
     }
@@ -263,7 +249,7 @@ class MobileApiAbsensiTest extends TestCase
 
     // ================= Kelas berjadwal (admin) =================
 
-    public function test_admin_membuat_kelas_dan_sesi_presensi_hari_ini_otomatis_dibuat(): void
+    public function test_admin_membuat_kelas_tanpa_sesi_presensi_sebelum_jadwal_dibuat(): void
     {
         Carbon::setTestNow(Carbon::parse('2026-11-04 07:00:00')); // Rabu
         $this->masuk($this->user(MasterReferensi::PERAN_ADMIN, 'Admin Api'));
@@ -275,16 +261,13 @@ class MobileApiAbsensiTest extends TestCase
             'kode_jenjang' => MasterReferensi::JENJANG_SD,
             'kode_tingkat_kelas' => $kodeTingkat,
             'id_guru' => $guru->id_pengguna,
+            'tahun_ajaran' => '2026/2027',
             'deskripsi_kelas' => 'Kelas fokus literasi.',
-            'jam_batas' => '08:15',
-            'jam_tutup_presensi' => '15:30',
         ])->assertCreated();
 
-        $res->assertJsonPath('data.aktif_hari_ini', true)
-            ->assertJsonPath('data.kode_tingkat_kelas', $kodeTingkat)
+        $res->assertJsonPath('data.kode_tingkat_kelas', $kodeTingkat)
+            ->assertJsonPath('data.tahun_ajaran', '2026/2027')
             ->assertJsonPath('data.deskripsi_kelas', 'Kelas fokus literasi.')
-            ->assertJsonPath('data.jam_batas', '08:15')
-            ->assertJsonPath('data.jam_tutup_presensi', '15:30')
             ->assertJsonPath('data.guru.0.nama_pengguna', 'Guru Kelas API');
 
         $kelas = Kelas::where('nama_kelas', 'Kelas API')->firstOrFail();
@@ -292,12 +275,10 @@ class MobileApiAbsensiTest extends TestCase
             'kode_kelas' => $kelas->kode_kelas,
             'id_guru' => $guru->id_pengguna,
         ]);
-        $sesi = SesiPresensi::where('kode_kelas', $kelas->kode_kelas)->firstOrFail();
-        $this->assertSame('2026-11-04', $sesi->tanggal_sesi->toDateString());
-        $this->assertSame('2026-11-04 08:15:00', $sesi->batas_tepat_waktu->format('Y-m-d H:i:s'));
+        $this->assertSame(0, SesiPresensi::where('kode_kelas', $kelas->kode_kelas)->count());
     }
 
-    public function test_kelas_di_luar_jadwal_tidak_langsung_punya_sesi_dan_tampil_tidak_aktif_hari_ini(): void
+    public function test_kelas_tidak_membuat_sesi_presensi_sampai_jadwal_tanggal_dibuat(): void
     {
         Carbon::setTestNow(Carbon::parse('2026-11-04 07:00:00')); // Rabu (3)
         $this->masuk($this->user(MasterReferensi::PERAN_ADMIN, 'Admin Api'));
@@ -309,14 +290,14 @@ class MobileApiAbsensiTest extends TestCase
             'kode_jenjang' => MasterReferensi::JENJANG_SD,
             'kode_tingkat_kelas' => $kodeTingkat,
             'id_guru' => $guru->id_pengguna,
-            'hari_jadwal' => [4],
+            'tahun_ajaran' => '2026/2027',
         ])->assertCreated();
 
         $this->assertSame(0, SesiPresensi::count());
         $this->getJson('/api/kelas')->assertOk()
             ->assertJsonPath('data.0.nama_kelas', 'Kelas Kamis')
-            ->assertJsonPath('data.0.aktif_hari_ini', false)
-            ->assertJsonPath('data.0.hari_jadwal', [4]);
+            ->assertJsonPath('data.0.tahun_ajaran', '2026/2027')
+            ->assertJsonMissingPath('data.0.hari_jadwal');
     }
 
     public function test_admin_mengubah_jadwal_kelas_dan_validasi(): void
@@ -336,18 +317,19 @@ class MobileApiAbsensiTest extends TestCase
             'kode_tingkat_kelas' => $kodeTingkat,
             'tahun_ajaran' => '2026/2027',
             'deskripsi_kelas' => 'Deskripsi hasil edit.',
-            'hari_jadwal' => [1, 3],
             'status_aktif' => false,
         ])->assertOk()->assertJsonPath('data.nama_kelas', 'Kelas Ubah 2')->assertJsonPath('data.status_aktif', false);
 
-        $this->assertSame('1,3', $kelas->fresh()->hari_jadwal);
         $this->assertSame('Deskripsi hasil edit.', $kelas->fresh()->deskripsi_kelas);
 
-        // jenjang wajib; akhir tidak boleh sebelum mulai
+        // Jenjang dan tahun ajaran wajib.
         $this->postJson('/api/kelas', ['nama_kelas' => 'Tanpa Jenjang'])->assertStatus(422)->assertJsonValidationErrors('kode_jenjang');
         $this->postJson('/api/kelas', [
-            'nama_kelas' => 'Salah Tanggal', 'kode_jenjang' => MasterReferensi::JENJANG_SD, 'berlaku_dari' => '2026-12-10', 'berlaku_sampai' => '2026-12-01',
-        ])->assertStatus(422)->assertJsonValidationErrors('berlaku_sampai');
+            'nama_kelas' => 'Tanpa Tahun Ajaran',
+            'kode_jenjang' => MasterReferensi::JENJANG_SD,
+            'kode_tingkat_kelas' => $kodeTingkat,
+            'id_guru' => $this->user(MasterReferensi::PERAN_GURU, 'Guru tanpa tahun')->id_pengguna,
+        ])->assertStatus(422)->assertJsonValidationErrors('tahun_ajaran');
     }
 
     public function test_admin_menugaskan_dan_mencabut_guru(): void
@@ -372,7 +354,7 @@ class MobileApiAbsensiTest extends TestCase
             ->assertOk()->assertJsonPath('data.guru.0.nama_pengguna', 'Guru Utama');
     }
 
-    public function test_opsi_formulir_kelas_berisi_jenjang_guru_dan_hari(): void
+    public function test_opsi_formulir_kelas_berisi_jenjang_tingkat_dan_guru(): void
     {
         $this->masuk($this->user(MasterReferensi::PERAN_ADMIN, 'Admin Api'));
         $this->user(MasterReferensi::PERAN_GURU, 'Guru Opsi');
@@ -382,8 +364,7 @@ class MobileApiAbsensiTest extends TestCase
             ->assertJsonPath('data.jenjang.0.nama', 'SD')
             ->assertJsonPath('data.guru.0.nama_pengguna', 'Guru Opsi')
             ->assertJsonPath('data.tingkat_kelas.0.nama_tingkat_kelas', 'Kelas 1')
-            ->assertJsonPath('data.hari.0.nama', 'Senin')
-            ->assertJsonCount(7, 'data.hari');
+            ->assertJsonMissingPath('data.hari');
     }
 
     public function test_guru_siswa_dan_orangtua_tidak_bisa_mengelola_kelas(): void

@@ -3,13 +3,16 @@
 namespace App\Http\Controllers;
 
 use App\Models\LogPemindaian;
+use App\Models\JadwalGuru;
+use App\Models\Kelas;
 use App\Models\Mapel;
 use App\Models\MasterReferensi;
 use App\Models\Presensi;
+use App\Models\PresensiGuru;
 use App\Models\SesiPresensi;
-use App\Models\TingkatKelas;
 use App\Models\User;
 use App\Services\AttendanceService;
+use App\Services\PresensiGuruService;
 use App\Services\PresensiSiswaService;
 use App\Support\QrToken;
 use Illuminate\Http\JsonResponse;
@@ -26,15 +29,29 @@ class PresensiController extends Controller
 {
     private const BATAS_GAGAL_PER_MENIT = 10;
 
-    public function index(Request $request, AttendanceService $attendanceService)
-    {
+    public function index(
+        Request $request,
+        AttendanceService $attendanceService,
+        PresensiGuruService $presensiGuruService,
+        PresensiSiswaService $presensiSiswaService
+    ) {
         Gate::authorize('viewAny', SesiPresensi::class);
 
         $user = $request->user();
         $hariIni = now()->toDateString();
+        $presensiSiswaService->generateFromJadwal(
+            now(),
+            $user->isGuru() ? $user->id_pengguna : null
+        );
         $sesiQuery = SesiPresensi::query()
             ->siswaSessions()
-            ->with(['jenjang', 'tingkatKelas', 'mapel'])
+            ->with([
+                'jenjang',
+                'tingkatKelas',
+                'mapel',
+                'kelas:kode_kelas,nama_kelas',
+                'guru:id_pengguna,nama_pengguna',
+            ])
             ->withCount([
                 'presensi as total_siswa',
                 'presensi as hadir_count' => fn ($query) => $query->where('status_kehadiran', 'hadir'),
@@ -80,7 +97,7 @@ class PresensiController extends Controller
                 'mentor', 'absen-mentor' => 'mentor',
                 default => 'presensi',
             }
-            : null;
+        : null;
 
         $laporanSesi = null;
         if ($user->isGuru()) {
@@ -97,20 +114,68 @@ class PresensiController extends Controller
         }
 
         $adminPresensiTab = null;
-        $attendanceSessions = null;
+        $presensiHariIni = null;
+        $tanggalPresensiGuru = null;
+        $kelasList = null;
+        $jadwalList = null;
+        $jadwalEdit = null;
+        $tanggalJadwal = null;
+        $guruList = null;
+        $mapelList = null;
         if ($user->isAdmin()) {
-            $adminPresensiTab = $request->query('tab') === 'guru' ? 'guru' : 'siswa';
+            $adminPresensiTab = in_array($request->query('tab'), ['kelas', 'guru'], true)
+                ? $request->query('tab')
+                : 'siswa';
             Gate::authorize('viewAny', SesiPresensi::class);
             $attendanceService->markExpired();
-            if ($adminPresensiTab === 'guru') {
-                $attendanceSessions = SesiPresensi::mentorSessions()
+            if ($adminPresensiTab === 'kelas') {
+                Gate::authorize('kelola-sistem');
+                $filters = $request->validate([
+                    'tanggal_jadwal' => ['nullable', 'date_format:Y-m-d'],
+                ]);
+                $tanggalJadwal = $filters['tanggal_jadwal'] ?? $hariIni;
+                $kelasList = Kelas::with(['jenjang', 'tingkatKelas', 'guru'])
                     ->withCount([
-                        'presensi as hadir_count' => fn ($query) => $query->where('status_kehadiran', 'hadir'),
-                        'presensi as terlambat_count' => fn ($query) => $query->where('status_kehadiran', 'terlambat'),
+                        'guru',
+                        'jadwalGuru as jadwal_aktif_count' => fn ($query) => $query->where('status_aktif', true),
                     ])
-                    ->orderByDesc('tanggal_sesi')
-                    ->orderByDesc('waktu_mulai')
-                    ->paginate(15)
+                    ->orderByDesc('status_aktif')
+                    ->orderByDesc('tahun_ajaran')
+                    ->orderBy('nama_kelas')
+                    ->get();
+                $kelasList->each(fn (Kelas $kelas) => $kelas->setAttribute('peserta_count', $kelas->anggota()->count()));
+                $jadwalList = JadwalGuru::with([
+                    'kelas.tingkatKelas',
+                    'guru:id_pengguna,nama_pengguna',
+                    'mapel:kode_mapel,nama_mapel',
+                ])
+                    ->whereDate('tanggal_sesi', $tanggalJadwal)
+                    ->orderBy('nomor_sesi')
+                    ->orderBy('kode_tingkat_kelas')
+                    ->get();
+                $jadwalEdit = $request->filled('edit_jadwal')
+                    ? JadwalGuru::with(['kelas.tingkatKelas', 'guru', 'mapel'])
+                        ->where('kode_jadwal_guru', $request->query('edit_jadwal'))
+                        ->where('status_aktif', true)
+                        ->first()
+                    : null;
+                $guruList = User::where('kode_tipe_pengguna', MasterReferensi::PERAN_GURU)
+                    ->orderBy('nama_pengguna')
+                    ->get(['id_pengguna', 'nama_pengguna']);
+                $mapelList = Mapel::orderBy('nama_mapel')->get(['kode_mapel', 'kode_jenjang', 'nama_mapel']);
+            } elseif ($adminPresensiTab === 'guru') {
+                $tanggalPresensiGuru = now();
+                $presensiGuruService->generateForDate($tanggalPresensiGuru);
+                $presensiGuruService->finalizePastOccurrences($tanggalPresensiGuru);
+                $presensiHariIni = PresensiGuru::with([
+                    'guru:id_pengguna,nama_pengguna',
+                    'dikorektor:id_pengguna,nama_pengguna',
+                    'jadwalGuru.kelas:kode_kelas,nama_kelas,kode_tingkat_kelas',
+                    'jadwalGuru.mapel:kode_mapel,nama_mapel',
+                ])
+                    ->whereDate('tanggal_sesi', $hariIni)
+                    ->orderBy('waktu_mulai_rencana')
+                    ->paginate(30)
                     ->withQueryString();
             }
         }
@@ -120,86 +185,18 @@ class PresensiController extends Controller
             'riwayatPerTanggal' => $riwayat->groupBy(fn (SesiPresensi $sesi) => $sesi->tanggal_sesi->toDateString()),
             'rentang' => $rentang,
             'hari' => $hari,
-            'jenjangs' => MasterReferensi::jenjang()->orderBy('urutan')->get(),
-            'tingkatKelasList' => TingkatKelas::with('jenjang')->where('status_aktif', true)->orderBy('urutan_tingkat')->get(),
-            'mapelList' => Mapel::orderBy('nama_mapel')->get(),
             'activeTab' => $activeTab,
             'laporanSesi' => $laporanSesi,
             'adminPresensiTab' => $adminPresensiTab,
-            'attendanceSessions' => $attendanceSessions,
+            'presensiHariIni' => $presensiHariIni,
+            'tanggalPresensiGuru' => $tanggalPresensiGuru,
+            'kelasList' => $kelasList,
+            'jadwalList' => $jadwalList,
+            'jadwalEdit' => $jadwalEdit,
+            'tanggalJadwal' => $tanggalJadwal,
+            'guruList' => $guruList,
+            'mapelList' => $mapelList,
         ]);
-    }
-
-    public function mulai(Request $request, PresensiSiswaService $presensiSiswaService)
-    {
-        Gate::authorize('viewAny', SesiPresensi::class);
-
-        if (!$request->has('kode_jenjang') && $request->has('id_jenjang')) {
-            $request->merge(['kode_jenjang' => $request->input('id_jenjang')]);
-        }
-        if (!$request->has('kode_tingkat_kelas') && $request->has('id_tingkat_kelas')) {
-            $request->merge(['kode_tingkat_kelas' => $request->input('id_tingkat_kelas')]);
-        }
-        if (!$request->has('kode_mapel') && $request->has('id_mapel')) {
-            $request->merge(['kode_mapel' => $request->input('id_mapel')]);
-        }
-
-        $data = $request->validate([
-            'kode_jenjang' => ['required', 'string', Rule::exists('master_referensi', 'kode_referensi')->where('grup_referensi', MasterReferensi::GRUP_JENJANG)],
-            'kode_tingkat_kelas' => [
-                'required',
-                'string',
-                Rule::exists('tingkat_kelas', 'kode_tingkat_kelas')->where(
-                    fn ($query) => $query->where('kode_jenjang', $request->input('kode_jenjang'))->where('status_aktif', true)
-                ),
-            ],
-            'kode_mapel' => [
-                'required',
-                'string',
-                Rule::exists('mapel', 'kode_mapel')->where(function ($query) use ($request) {
-                    $query->where(function ($jenjang) use ($request) {
-                        $jenjang->whereNull('kode_jenjang')
-                            ->orWhere('kode_jenjang', $request->input('kode_jenjang'));
-                    });
-                }),
-            ],
-        ], [
-            'kode_tingkat_kelas.exists' => 'Tingkat kelas tidak termasuk dalam jenjang yang dipilih atau sudah tidak aktif.',
-            'kode_mapel.exists' => 'Mata pelajaran tidak tersedia untuk jenjang yang dipilih.',
-        ]);
-
-        $tanggalHariIni = now()->toDateString();
-        $scope = [
-            'kode_jenjang' => $data['kode_jenjang'],
-            'kode_tingkat_kelas' => $data['kode_tingkat_kelas'],
-            'kode_mapel' => $data['kode_mapel'],
-            'id_guru' => $request->user()->id_pengguna,
-        ];
-
-        $sesi = DB::transaction(function () use ($scope, $tanggalHariIni, $presensiSiswaService) {
-            $sesi = SesiPresensi::siswaSessions()
-                ->whereDate('tanggal_sesi', $tanggalHariIni)
-                ->where($scope)
-                ->first();
-
-            if (!$sesi) {
-                $sesi = SesiPresensi::create($scope + [
-                    'tanggal_sesi' => $tanggalHariIni,
-                    'kode_kelas' => null,
-                    'judul_sesi' => 'Presensi ' . now()->locale('id')->translatedFormat('d F Y'),
-                    'pertemuan_ke' => null,
-                    'status_sesi' => SesiPresensi::STATUS_BUKA,
-                ]);
-            }
-
-            if ($sesi->isBuka()) {
-                $presensiSiswaService->sinkronkan($sesi);
-            }
-
-            return $sesi;
-        });
-
-        return redirect()->route('guru.presensi.scan', $sesi->kode_sesi);
     }
 
     public function sesiAktif(Request $request): JsonResponse
@@ -240,7 +237,7 @@ class PresensiController extends Controller
     {
         $sesi = SesiPresensi::with(['jenjang', 'tingkatKelas', 'mapel'])->findOrFail($id_sesi);
         Gate::authorize('view', $sesi);
-        abort_if(!$sesi->kode_jenjang || !$sesi->kode_tingkat_kelas || !$sesi->kode_mapel, 404);
+        abort_if(! $sesi->kode_jenjang || ! $sesi->kode_tingkat_kelas || ! $sesi->kode_mapel, 404);
 
         $baris = Presensi::with('siswa:id_pengguna,nama_pengguna,nisn')
             ->where('kode_sesi', $sesi->kode_sesi)
@@ -277,7 +274,7 @@ class PresensiController extends Controller
     {
         $sesi = SesiPresensi::with(['jenjang', 'tingkatKelas', 'mapel'])->findOrFail($id);
         Gate::authorize('scan', $sesi);
-        abort_if(!$sesi->kode_jenjang || !$sesi->kode_tingkat_kelas || !$sesi->kode_mapel, 404);
+        abort_if(! $sesi->kode_jenjang || ! $sesi->kode_tingkat_kelas || ! $sesi->kode_mapel, 404);
 
         if ($sesi->isBuka() && $sesi->isHariIni()) {
             $presensiSiswaService->sinkronkan($sesi);
@@ -315,22 +312,25 @@ class PresensiController extends Controller
         }
 
         $guru = $request->user();
-        $kunciGagal = 'scan-gagal:' . $guru->id_pengguna;
+        $kunciGagal = 'scan-gagal:'.$guru->id_pengguna;
         if (RateLimiter::tooManyAttempts($kunciGagal, self::BATAS_GAGAL_PER_MENIT)) {
             $detik = RateLimiter::availableIn($kunciGagal);
+
             return $this->balas('dibatasi', "Terlalu banyak QR tidak valid. Coba lagi dalam {$detik} detik.", 429);
         }
 
         $token = (string) $request->input('token', '');
-        if (!$sesi->kode_jenjang || !$sesi->kode_tingkat_kelas || !$sesi->kode_mapel) {
+        if (! $sesi->kode_jenjang || ! $sesi->kode_tingkat_kelas || ! $sesi->kode_mapel) {
             return $this->balas('legacy', 'Sesi lama belum memiliki jenjang, tingkat kelas, dan mata pelajaran.', 422);
         }
-        if (!$sesi->isBuka()) {
+        if (! $sesi->isBuka()) {
             $this->catat($request, $sesi, null, $token, 'sesi_ditutup');
+
             return $this->balas('sesi_ditutup', 'Sesi presensi ini sudah ditutup.', 422);
         }
-        if (!$sesi->isHariIni()) {
+        if (! $sesi->isHariIni()) {
             $this->catat($request, $sesi, null, $token, 'kedaluwarsa');
+
             return $this->balas('kedaluwarsa', 'Sesi presensi hanya bisa dipindai pada tanggal yang sama.', 422);
         }
 
@@ -338,22 +338,26 @@ class PresensiController extends Controller
         if ($uuid === null) {
             RateLimiter::hit($kunciGagal, 60);
             $this->catat($request, $sesi, null, $token, 'tidak_valid');
+
             return $this->balas('tidak_valid', 'QR tidak dikenali. Pastikan yang dipindai adalah QR presensi Arava.', 422);
         }
 
         $siswa = User::where('token_qr', $uuid)->where('kode_tipe_pengguna', MasterReferensi::PERAN_SISWA)->first();
-        if (!$siswa) {
+        if (! $siswa) {
             RateLimiter::hit($kunciGagal, 60);
             $this->catat($request, $sesi, null, $token, 'tidak_valid');
+
             return $this->balas('tidak_valid', 'QR ini sudah tidak berlaku atau tidak terdaftar.', 422);
         }
         if (($siswa->status_akun ?? 'Aktif') === 'Nonaktif') {
             $this->catat($request, $sesi, $siswa->id_pengguna, $token, 'tidak_aktif');
+
             return $this->balas('tidak_aktif', 'Akun siswa ini sedang nonaktif.', 422);
         }
         if ((string) $siswa->kode_jenjang !== (string) $sesi->kode_jenjang
             || (string) $siswa->kode_tingkat_kelas !== (string) $sesi->kode_tingkat_kelas) {
             $this->catat($request, $sesi, $siswa->id_pengguna, $token, 'bukan_anggota');
+
             return $this->balas(
                 'bukan_anggota',
                 'Siswa terdaftar pada jenjang atau tingkat kelas yang berbeda dari sesi ini.',
@@ -367,7 +371,7 @@ class PresensiController extends Controller
                 ->lockForUpdate()
                 ->first();
 
-            if (!$record) {
+            if (! $record) {
                 return ['status' => 'belum_terdaftar'];
             }
             if ($record->status_kehadiran === 'hadir') {
@@ -386,6 +390,7 @@ class PresensiController extends Controller
 
         if ($hasil['status'] === 'belum_terdaftar') {
             $this->catat($request, $sesi, $siswa->id_pengguna, $token, 'bukan_anggota');
+
             return $this->balas('belum_terdaftar', 'Siswa belum terdaftar pada daftar peserta sesi. Buka kembali sesi untuk menyinkronkan peserta.', 422);
         }
 
@@ -445,7 +450,7 @@ class PresensiController extends Controller
         if ($statusBelumAbsen === 'alpa') {
             $statusBelumAbsen = 'alpha';
         }
-        if (!in_array($statusBelumAbsen, ['alpha', 'belum_absen'], true)) {
+        if (! in_array($statusBelumAbsen, ['alpha', 'belum_absen'], true)) {
             throw new LogicException('Pengaturan status presensi sesi ditutup harus alpha atau belum_absen.');
         }
 
@@ -466,7 +471,7 @@ class PresensiController extends Controller
         $sesi = SesiPresensi::findOrFail($id);
         Gate::authorize('reopen', $sesi);
 
-        if (!$sesi->isHariIni()) {
+        if (! $sesi->isHariIni()) {
             return redirect()->route('guru.presensi.rekap', $sesi->kode_sesi)
                 ->withErrors(['sesi' => 'Sesi yang sudah lewat tanggal tidak dapat dibuka kembali agar riwayat presensi tetap utuh.']);
         }
@@ -483,7 +488,7 @@ class PresensiController extends Controller
     {
         $sesi = SesiPresensi::with(['jenjang', 'tingkatKelas', 'mapel'])->findOrFail($id);
         Gate::authorize('view', $sesi);
-        abort_if(!$sesi->kode_jenjang || !$sesi->kode_tingkat_kelas || !$sesi->kode_mapel, 404);
+        abort_if(! $sesi->kode_jenjang || ! $sesi->kode_tingkat_kelas || ! $sesi->kode_mapel, 404);
 
         return view('guru.presensi.rekap', [
             'sesi' => $sesi,

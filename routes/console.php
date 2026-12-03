@@ -10,3 +10,4 @@ Artisan::command('inspire', function () {
 
 // Jadwal otomatis menutup sesi dungeon yang basi setiap menit
 Schedule::command('dungeon:close-stale')->everyMinute();
+Schedule::command('presensi-guru:generate')->dailyAt('00:05');

@@ -1,8 +1,7 @@
 @php
-    $tabs = [
-        ['key' => 'siswa', 'title' => $tabTitles['siswa'] ?? 'Siswa'],
-        ['key' => 'guru', 'title' => $tabTitles['guru'] ?? 'Guru'],
-    ];
+    $tabs = collect($tabTitles)
+        ->map(fn ($title, $key) => ['key' => $key, 'title' => $title])
+        ->values();
 @endphp
 
 <div class="mx-auto w-full max-w-7xl px-4 pt-4 sm:px-8 sm:pt-8">

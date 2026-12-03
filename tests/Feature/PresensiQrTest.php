@@ -8,10 +8,10 @@ use App\Models\Presensi;
 use App\Models\SesiPresensi;
 use App\Models\TingkatKelas;
 use App\Models\User;
+use App\Services\PresensiSiswaService;
 use Database\Seeders\MasterDataSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
-use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
 class PresensiQrTest extends TestCase
@@ -23,8 +23,6 @@ class PresensiQrTest extends TestCase
     private string $smp;
 
     private TingkatKelas $kelasSatu;
-
-    private TingkatKelas $kelasDua;
 
     private TingkatKelas $kelasTujuh;
 
@@ -42,10 +40,6 @@ class PresensiQrTest extends TestCase
             ['kode_tingkat_kelas' => 'KLS-01'],
             ['kode_jenjang' => $this->sd, 'nama_tingkat_kelas' => 'Kelas 1', 'urutan_tingkat' => 1, 'status_aktif' => true]
         );
-        $this->kelasDua = TingkatKelas::firstOrCreate(
-            ['kode_tingkat_kelas' => 'KLS-02'],
-            ['kode_jenjang' => $this->sd, 'nama_tingkat_kelas' => 'Kelas 2', 'urutan_tingkat' => 2, 'status_aktif' => true]
-        );
         $this->kelasTujuh = TingkatKelas::firstOrCreate(
             ['kode_tingkat_kelas' => 'KLS-07'],
             ['kode_jenjang' => $this->smp, 'nama_tingkat_kelas' => 'Kelas 7', 'urutan_tingkat' => 7, 'status_aktif' => true]
@@ -59,59 +53,30 @@ class PresensiQrTest extends TestCase
         parent::tearDown();
     }
 
-    public function test_mulai_dua_kali_menggunakan_sesi_yang_sama_dan_mengisi_roster(): void
+    public function test_endpoint_pembuatan_sesi_siswa_manual_tidak_tersedia(): void
     {
-        Carbon::setTestNow(Carbon::parse('2026-12-02 08:00:00'));
         $guru = $this->user(MasterReferensi::PERAN_GURU, 'Guru Satu');
-        $siswaAktif = $this->user(MasterReferensi::PERAN_SISWA, 'Siswa Aktif', $this->kelasSatu);
-        $this->user(MasterReferensi::PERAN_SISWA, 'Siswa Kelas Lain', $this->kelasDua);
-        $siswaNonaktif = $this->user(MasterReferensi::PERAN_SISWA, 'Siswa Nonaktif', $this->kelasSatu);
-        $siswaNonaktif->forceFill(['status_akun' => 'Nonaktif'])->save();
 
-        $payload = [
+        $this->actingAs($guru)->post('/guru/presensi/mulai', [
             'kode_jenjang' => $this->sd,
             'kode_tingkat_kelas' => $this->kelasSatu->kode_tingkat_kelas,
             'kode_mapel' => $this->matematika->kode_mapel,
-        ];
-
-        $this->actingAs($guru)->post(route('guru.presensi.mulai'), $payload)->assertRedirect();
-        $sesiPertama = SesiPresensi::firstOrFail();
-        $this->actingAs($guru)->post(route('guru.presensi.mulai'), $payload)
-            ->assertRedirect(route('guru.presensi.scan', $sesiPertama->kode_sesi));
-
-        $this->assertSame(1, SesiPresensi::count());
-        $this->assertSame(
-            [$siswaAktif->id_pengguna],
-            Presensi::where('kode_sesi', $sesiPertama->kode_sesi)->pluck('id_siswa')->all()
-        );
-    }
-
-    public function test_validasi_menolak_tingkat_kelas_dari_jenjang_lain(): void
-    {
-        $guru = $this->user(MasterReferensi::PERAN_GURU, 'Guru Validasi');
-
-        $this->from(route('guru.presensi.index'))
-            ->actingAs($guru)
-            ->post(route('guru.presensi.mulai'), [
-                'kode_jenjang' => $this->sd,
-                'kode_tingkat_kelas' => $this->kelasTujuh->kode_tingkat_kelas,
-                'kode_mapel' => $this->matematika->kode_mapel,
-            ])
-            ->assertSessionHasErrors('kode_tingkat_kelas');
+        ])->assertNotFound();
 
         $this->assertSame(0, SesiPresensi::count());
     }
 
-    public function test_dropdown_menampilkan_tingkat_dan_mapel_berdasarkan_jenjang(): void
+    public function test_halaman_presensi_menampilkan_sesi_otomatis_tanpa_form_manual(): void
     {
-        $guru = $this->user(MasterReferensi::PERAN_GURU, 'Guru Dropdown');
+        $guru = $this->user(MasterReferensi::PERAN_GURU, 'Guru Presensi');
 
         $this->actingAs($guru)
             ->get(route('guru.presensi.index'))
             ->assertOk()
-            ->assertSee('data-jenjang="'.$this->sd.'"', false)
-            ->assertSee('data-jenjang="'.$this->smp.'"', false)
-            ->assertSee('Mulai Presensi');
+            ->assertSee('Sesi Presensi Hari Ini')
+            ->assertSee('Sesi terjadwal Anda akan muncul otomatis pada hari mengajar.')
+            ->assertDontSee('Mulai Presensi di Luar Jadwal')
+            ->assertDontSee('guru/presensi/mulai', false);
     }
 
     public function test_siswa_jenjang_atau_kelas_lain_ditolak_saat_scan(): void
@@ -120,7 +85,7 @@ class PresensiQrTest extends TestCase
         $guru = $this->user(MasterReferensi::PERAN_GURU, 'Guru Scan');
         $siswaSatu = $this->user(MasterReferensi::PERAN_SISWA, 'Siswa Kelas Satu', $this->kelasSatu);
         $orangLuar = $this->user(MasterReferensi::PERAN_SISWA, 'Siswa SMP', $this->kelasTujuh);
-        $sesi = $this->mulai($guru);
+        $sesi = $this->sesiUji($guru);
 
         $this->actingAs($guru)
             ->postJson(route('guru.presensi.proses', $sesi->kode_sesi), ['token' => $orangLuar->qrPayload()])
@@ -143,7 +108,7 @@ class PresensiQrTest extends TestCase
         Carbon::setTestNow(Carbon::parse('2026-12-02 08:00:00'));
         $guru = $this->user(MasterReferensi::PERAN_GURU, 'Guru Scan Ganda');
         $siswa = $this->user(MasterReferensi::PERAN_SISWA, 'Siswa Scan Ganda', $this->kelasSatu);
-        $sesi = $this->mulai($guru);
+        $sesi = $this->sesiUji($guru);
 
         $route = route('guru.presensi.proses', $sesi->kode_sesi);
         $this->actingAs($guru)->postJson($route, ['token' => $siswa->qrPayload()])
@@ -168,7 +133,7 @@ class PresensiQrTest extends TestCase
     public function test_siswa_baru_muncul_setelah_sesi_dibuka_kembali(): void
     {
         $guru = $this->user(MasterReferensi::PERAN_GURU, 'Guru Sinkron');
-        $sesi = $this->mulai($guru);
+        $sesi = $this->sesiUji($guru);
         $siswaBaru = $this->user(MasterReferensi::PERAN_SISWA, 'Siswa Baru', $this->kelasSatu);
 
         $this->actingAs($guru)->post(route('guru.presensi.tutup', $sesi->kode_sesi))->assertRedirect();
@@ -186,7 +151,7 @@ class PresensiQrTest extends TestCase
         Carbon::setTestNow(Carbon::parse('2026-12-01 08:00:00'));
         $guru = $this->user(MasterReferensi::PERAN_GURU, 'Guru Sesi Lama');
         $siswaLama = $this->user(MasterReferensi::PERAN_SISWA, 'Siswa Lama', $this->kelasSatu);
-        $sesi = $this->mulai($guru);
+        $sesi = $this->sesiUji($guru);
 
         $this->actingAs($guru)
             ->post(route('guru.presensi.tutup', $sesi->kode_sesi))
@@ -215,7 +180,7 @@ class PresensiQrTest extends TestCase
     {
         $guru = $this->user(MasterReferensi::PERAN_GURU, 'Guru Tutup');
         $siswa = $this->user(MasterReferensi::PERAN_SISWA, 'Siswa Alpa', $this->kelasSatu);
-        $sesi = $this->mulai($guru);
+        $sesi = $this->sesiUji($guru);
 
         $this->actingAs($guru)->post(route('guru.presensi.tutup', $sesi->kode_sesi))->assertRedirect();
 
@@ -235,7 +200,7 @@ class PresensiQrTest extends TestCase
     {
         $guru = $this->user(MasterReferensi::PERAN_GURU, 'Guru Manual');
         $siswa = $this->user(MasterReferensi::PERAN_SISWA, 'Siswa Manual', $this->kelasSatu);
-        $sesi = $this->mulai($guru);
+        $sesi = $this->sesiUji($guru);
 
         $this->actingAs($guru)
             ->patch(route('guru.presensi.siswa.status', [$sesi->kode_sesi, $siswa->id_pengguna]), [
@@ -256,7 +221,7 @@ class PresensiQrTest extends TestCase
     {
         $guru = $this->user(MasterReferensi::PERAN_GURU, 'Guru Koreksi Nilai');
         $siswa = $this->user(MasterReferensi::PERAN_SISWA, 'Siswa Koreksi Nilai', $this->kelasSatu);
-        $sesi = $this->mulai($guru);
+        $sesi = $this->sesiUji($guru);
         Presensi::where('kode_sesi', $sesi->kode_sesi)
             ->where('id_siswa', $siswa->id_pengguna)
             ->update(['status_kehadiran' => 'hadir', 'nilai_presensi' => 90, 'status_bintang' => true]);
@@ -280,7 +245,7 @@ class PresensiQrTest extends TestCase
     {
         $pemilik = $this->user(MasterReferensi::PERAN_GURU, 'Guru Pemilik');
         $guruLain = $this->user(MasterReferensi::PERAN_GURU, 'Guru Lain');
-        $sesi = $this->mulai($pemilik);
+        $sesi = $this->sesiUji($pemilik);
 
         $this->actingAs($guruLain)->get(route('guru.presensi.scan', $sesi->kode_sesi))->assertForbidden();
         $this->actingAs($guruLain)->post(route('guru.presensi.tutup', $sesi->kode_sesi))->assertForbidden();
@@ -290,7 +255,7 @@ class PresensiQrTest extends TestCase
     {
         $guru = $this->user(MasterReferensi::PERAN_GURU, 'Guru Laporan');
         $siswa = $this->user(MasterReferensi::PERAN_SISWA, 'Siswa Laporan', $this->kelasSatu);
-        $sesi = $this->mulai($guru);
+        $sesi = $this->sesiUji($guru);
         Presensi::where('kode_sesi', $sesi->kode_sesi)
             ->where('id_siswa', $siswa->id_pengguna)
             ->update(['status_kehadiran' => 'hadir', 'waktu_scan' => now()]);
@@ -339,7 +304,7 @@ class PresensiQrTest extends TestCase
         $admin = $this->user(MasterReferensi::PERAN_ADMIN, 'Admin Rekap Harian');
         $guru = $this->user(MasterReferensi::PERAN_GURU, 'Mentor Hadir Rekap');
         $siswa = $this->user(MasterReferensi::PERAN_SISWA, 'Siswa Rekap Excel', $this->kelasSatu);
-        $sesi = $this->mulai($guru);
+        $sesi = $this->sesiUji($guru);
         Presensi::where('kode_sesi', $sesi->kode_sesi)
             ->where('id_siswa', $siswa->id_pengguna)
             ->update(['status_kehadiran' => 'hadir', 'nilai_presensi' => 95, 'status_bintang' => true, 'waktu_scan' => now()]);
@@ -389,22 +354,33 @@ class PresensiQrTest extends TestCase
     {
         $pemilik = $this->user(MasterReferensi::PERAN_GURU, 'Guru Pemilik Laporan');
         $guruLain = $this->user(MasterReferensi::PERAN_GURU, 'Guru Lain Laporan');
-        $sesi = $this->mulai($pemilik);
+        $sesi = $this->sesiUji($pemilik);
 
         $this->actingAs($guruLain)->get(route('guru.laporan-harian.edit', $sesi->kode_sesi))->assertForbidden();
     }
 
-    private function mulai(User $guru): SesiPresensi
+    private function sesiUji(User $guru): SesiPresensi
     {
-        $this->actingAs($guru)
-            ->post(route('guru.presensi.mulai'), [
-                'kode_jenjang' => $this->sd,
-                'kode_tingkat_kelas' => $this->kelasSatu->kode_tingkat_kelas,
-                'kode_mapel' => $this->matematika->kode_mapel,
-            ])
-            ->assertRedirect();
+        $mulai = now()->subMinute();
+        $selesai = now()->addHour();
+        $sesi = SesiPresensi::create([
+            'kode_jenjang' => $this->sd,
+            'kode_tingkat_kelas' => $this->kelasSatu->kode_tingkat_kelas,
+            'kode_mapel' => $this->matematika->kode_mapel,
+            'id_guru' => $guru->id_pengguna,
+            'judul_sesi' => 'Sesi Uji Presensi Siswa',
+            'tanggal_sesi' => now()->toDateString(),
+            'waktu_mulai' => $mulai->format('H:i:s'),
+            'waktu_selesai' => $selesai->format('H:i:s'),
+            'batas_tepat_waktu' => $mulai->copy()->addMinutes(5),
+            'batas_kadaluarsa' => $selesai,
+            'toleransi_telat_menit' => 5,
+            'status_sesi' => SesiPresensi::STATUS_BUKA,
+        ]);
 
-        return SesiPresensi::firstOrFail();
+        app(PresensiSiswaService::class)->sinkronkan($sesi);
+
+        return $sesi;
     }
 
     private function user(string $tipe, string $nama, ?TingkatKelas $tingkat = null): User

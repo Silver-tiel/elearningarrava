@@ -178,7 +178,7 @@
                     <h3 class="font-bold text-slate-900">Nilai dan Bintang Hari Ini</h3>
                     <p class="mt-1 text-sm text-slate-500">
                         Jam pelajaran:
-                        {{ $sesi->waktu_mulai && $sesi->waktu_selesai ? substr($sesi->waktu_mulai, 0, 5).'–'.substr($sesi->waktu_selesai, 0, 5) : 'Belum diisi' }}
+                        {{ $sesi->waktuSesi() !== '—' ? $sesi->waktuSesi() : 'Belum diisi' }}
                     </p>
                 </div>
                 <div class="overflow-x-auto">

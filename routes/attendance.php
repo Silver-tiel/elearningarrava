@@ -1,14 +1,20 @@
 <?php
 
 use App\Http\Controllers\Admin\AttendanceSessionController;
+use App\Http\Controllers\Admin\PresensiGuruController;
 use App\Http\Controllers\AttendanceCheckInController;
 use Illuminate\Support\Facades\Route;
 
-// ADMIN: kelola sesi, QR, rekap.
+// ADMIN: presensi guru berbasis jadwal dan akses sesi QR lama.
 Route::prefix('admin/attendance')
     ->name('admin.attendance.')
     ->middleware(['auth', 'active.student', 'role:admin'])
     ->group(function () {
+        Route::get('/jadwal', [PresensiGuruController::class, 'index'])->name('scheduled');
+        Route::get('/bulanan', [PresensiGuruController::class, 'monthly'])->name('monthly');
+        Route::get('/jadwal/{presensiGuru}/qr', [PresensiGuruController::class, 'qr'])->name('scheduled.qr');
+        Route::patch('/jadwal/{presensiGuru}/check-out', [PresensiGuruController::class, 'correctCheckOut'])->name('scheduled.correct-check-out');
+
         Route::get('/', [AttendanceSessionController::class, 'index'])->name('index');
         Route::get('/create', [AttendanceSessionController::class, 'create'])->name('create');
         Route::post('/', [AttendanceSessionController::class, 'store'])->name('store');

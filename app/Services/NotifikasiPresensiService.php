@@ -38,7 +38,8 @@ class NotifikasiPresensiService
             ->whereHas('sesi', function ($query) use ($kodeJenjang, $kodeTingkatKelas, $todayStr) {
                 $query->where('kode_jenjang', $kodeJenjang)
                     ->where('kode_tingkat_kelas', $kodeTingkatKelas)
-                    ->whereDate('tanggal_sesi', $todayStr);
+                    ->whereDate('tanggal_sesi', $todayStr)
+                    ->where('dibatalkan', false);
             })
             ->get();
 
@@ -76,7 +77,8 @@ class NotifikasiPresensiService
             ->whereHas('sesi', function ($query) use ($sevenDaysAgo, $todayStr) {
                 $query->whereDate('tanggal_sesi', '>=', $sevenDaysAgo)
                     ->whereDate('tanggal_sesi', '<', $todayStr)
-                    ->whereNull('token_sesi');
+                    ->whereNull('token_sesi')
+                    ->where('dibatalkan', false);
             })
             ->get();
 
