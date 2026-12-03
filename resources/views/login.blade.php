@@ -318,6 +318,8 @@
       Ingat saya selama 30 hari di perangkat ini
     </label>
 
+    <a class="mb-2 inline-block text-sm font-semibold text-[#082765] underline" href="{{ route('password.request') }}">Lupa kata sandi?</a>
+
     <p class="err" id="err">
       @if ($errors->any())
         {{ $errors->first() }}
