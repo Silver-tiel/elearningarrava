@@ -55,6 +55,23 @@ class UserAwalSeeder extends Seeder
             ]
         );
 
+        //my akun gwa
+        User::updateOrCreate(
+            ['email' => 'e41252166@student.polije.ac.id'],
+            [
+                'nama_pengguna' => 'Atmint',
+                'nama_akun' => 'Atmint',
+                'nisn' => null,
+                'kode_identitas_lain' => 'ADM-4444',
+                'password' => Hash::make('password123'),
+                'kode_tipe_pengguna' => MasterReferensi::PERAN_ADMIN,
+                'nomor_hp' => '085157117232',
+                'kode_jenjang' => null,
+                'status_akun' => 'Aktif',
+                'foto_profil' => null,
+            ]
+        );
+
         // SISWA 1
         User::updateOrCreate(
             ['nisn' => '1234567891'],

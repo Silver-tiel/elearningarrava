@@ -13,6 +13,7 @@ use Database\Seeders\QuizSeeder;
 use Database\Seeders\UserAwalSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
 class GuruModulQuizOwnershipAndMapelTest extends TestCase
@@ -48,6 +49,7 @@ class GuruModulQuizOwnershipAndMapelTest extends TestCase
 
     public function test_seeder_modul_memiliki_mapel_dan_terhubung_ke_akun_guru(): void
     {
+        Storage::fake('public');
         $this->seed(UserAwalSeeder::class);
         $this->seed(QuizSeeder::class);
         $this->seed(ModulSeeder::class);
@@ -61,6 +63,13 @@ class GuruModulQuizOwnershipAndMapelTest extends TestCase
         $this->assertSame('MTK', $modulSd->kode_mapel);
         $this->assertSame('IPA', $modulSmp->kode_mapel);
         $this->assertSame('FIS', $modulSma->kode_mapel);
+        $this->assertSame('https://youtu.be/P88N7DmPiX8', $modulSd->berkas_materi);
+        $this->assertSame('https://youtu.be/KdZWZy8YmYw', $modulSmp->berkas_materi);
+        $this->assertSame('https://youtu.be/3YCRAse9irs', $modulSma->berkas_materi);
+        foreach ([$modulSd, $modulSmp, $modulSma] as $modul) {
+            $this->assertSame('tautan', $modul->tipe_berkas);
+            $this->assertNotNull($modul->getYoutubeIdAttribute());
+        }
         $this->assertSame(
             TingkatKelas::where('kode_jenjang', MasterReferensi::JENJANG_SD)->where('urutan_tingkat', 4)->value('kode_tingkat_kelas'),
             $modulSd->kode_tingkat_kelas
@@ -79,10 +88,42 @@ class GuruModulQuizOwnershipAndMapelTest extends TestCase
         $this->assertSame($guruUser->id_pengguna, $modulSma->id_pembuat);
 
         $this->assertTrue(Quiz::where('id_pembuat', $guruUser->id_pengguna)->exists());
-        $this->assertSame(3, $guruUser->moduls()->count());
+        $videoModules = $guruUser->moduls()
+            ->where('kode_tipe_modul', MasterReferensi::MODUL_VIDEO)
+            ->get();
+        $pdfModules = $guruUser->moduls()
+            ->where('kode_tipe_modul', MasterReferensi::MODUL_PDF)
+            ->get();
+        $this->assertCount(63, $videoModules);
+        $this->assertCount(63, $pdfModules);
+        $this->assertSame(
+            63,
+            $videoModules
+                ->map(fn (Modul $modul) => "{$modul->kode_tingkat_kelas}|{$modul->kode_mapel}")
+                ->unique()
+                ->count()
+        );
+        $this->assertSame(
+            63,
+            $videoModules->filter(fn (Modul $modul) => $modul->getYoutubeIdAttribute() !== null)->count()
+        );
+        $this->assertSame(
+            63,
+            $pdfModules
+                ->map(fn (Modul $modul) => "{$modul->kode_tingkat_kelas}|{$modul->kode_mapel}")
+                ->unique()
+                ->count()
+        );
+        foreach ($pdfModules as $pdfModul) {
+            $this->assertSame('pdf', $pdfModul->tipe_berkas);
+            $this->assertStringContainsString(' Kelas ', $pdfModul->judul_modul);
+            $this->assertStringEndsWith(' (PDF)', $pdfModul->judul_modul);
+            $this->assertTrue(Storage::disk('public')->exists($pdfModul->berkas_materi));
+        }
 
         $modulSd->update(['kode_tingkat_kelas' => $this->gradeCode(MasterReferensi::JENJANG_SD)]);
         $this->seed(ModulSeeder::class);
+        $this->assertSame('https://youtu.be/P88N7DmPiX8', $modulSd->fresh()->berkas_materi);
         $this->assertSame(
             TingkatKelas::where('kode_jenjang', MasterReferensi::JENJANG_SD)->where('urutan_tingkat', 4)->value('kode_tingkat_kelas'),
             $modulSd->fresh()->kode_tingkat_kelas,

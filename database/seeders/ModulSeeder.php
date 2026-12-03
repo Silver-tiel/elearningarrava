@@ -13,6 +13,8 @@ use App\Models\User;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\Storage;
+use RuntimeException;
 
 class ModulSeeder extends Seeder
 {
@@ -35,7 +37,7 @@ class ModulSeeder extends Seeder
                 'kode_tingkat_kelas' => $tingkatKelasByJenjang[MasterReferensi::JENJANG_SD],
                 'kode_mapel' => 'MTK',
                 'kode_tipe_modul' => MasterReferensi::MODUL_VIDEO,
-                'berkas_materi' => 'https://youtu.be/P88N7DmPiX8?si=9GP0EDNTi1TXBXVu',
+                'berkas_materi' => 'https://youtu.be/P88N7DmPiX8',
                 'tipe_berkas' => 'tautan',
                 'status_modul' => 'Tersedia',
                 'catatan' => [
@@ -87,7 +89,7 @@ class ModulSeeder extends Seeder
                 'kode_tingkat_kelas' => $tingkatKelasByJenjang[MasterReferensi::JENJANG_SMP],
                 'kode_mapel' => 'IPA',
                 'kode_tipe_modul' => MasterReferensi::MODUL_VIDEO,
-                'berkas_materi' => 'https://youtu.be/IVm9sgRVp-0?si=ABHhq7avku8nfHQj',
+                'berkas_materi' => 'https://youtu.be/KdZWZy8YmYw',
                 'tipe_berkas' => 'tautan',
                 'status_modul' => 'Tersedia',
                 'catatan' => [
@@ -139,7 +141,7 @@ class ModulSeeder extends Seeder
                 'kode_tingkat_kelas' => $tingkatKelasByJenjang[MasterReferensi::JENJANG_SMA],
                 'kode_mapel' => 'FIS',
                 'kode_tipe_modul' => MasterReferensi::MODUL_VIDEO,
-                'berkas_materi' => 'https://youtu.be/5ikiX0gv5w4?si=Uz2COASiezVgFUvh',
+                'berkas_materi' => 'https://youtu.be/3YCRAse9irs',
                 'tipe_berkas' => 'tautan',
                 'status_modul' => 'Tersedia',
                 'catatan' => [
@@ -187,7 +189,88 @@ class ModulSeeder extends Seeder
             ],
         ];
 
-        DB::transaction(function () use ($moduls, $defaultGuruId) {
+        $videoIdsByKelasMapel = [
+            1 => ['MTK' => 'OQpxIeL8cDo', 'BIN' => 'L27ISpA8LOo', 'BIG' => 'FrwfbVEwqZg', 'IPA' => 'nfvOSNVdaM8', 'IPS' => 'sYdMkz_AzGA'],
+            2 => ['MTK' => '9uq4IxAQZO4', 'BIN' => 'tUUDL8QE1Wg', 'BIG' => 'b00wRDUOOu8', 'IPA' => 'GeXQ-RSUGlY', 'IPS' => '2vaVObxhaE0'],
+            3 => ['MTK' => 'B-lp4Qu2AMA', 'BIN' => 'qFnGQPTUWuA', 'BIG' => 'fD_ehcnPs2Y', 'IPA' => 'zUXMqG3_m3M', 'IPS' => 'PvTWOGzfap4'],
+            4 => ['MTK' => 'LL54N3-B5w4', 'BIN' => 'K1jz7Z7v-Lg', 'BIG' => 'MLvi8oZ23AA', 'IPA' => 'r21SpxpdqIE', 'IPS' => 'EQhXYJ_FjkM'],
+            5 => ['MTK' => 'AyLVtm66fTU', 'BIN' => 'c3zafF81aTQ', 'BIG' => '0y4IF4HVkKk', 'IPA' => 'uqedlhw8XeM', 'IPS' => 'IWpCNtrIn2I'],
+            6 => ['MTK' => 'qb-pJRWZ1uE', 'BIN' => '11PiafGvJWg', 'BIG' => 'XV9rQ-gqrIM', 'IPA' => 'xGSbisQ6EBA', 'IPS' => 'C-oR_V6yMgU'],
+            7 => ['MTK' => 'j3-vxTMQlXM', 'BIN' => 'tsxLGVJsb9Y', 'BIG' => 'uAxKbhZBnmY', 'IPA' => 'bfnRa3s-ajc', 'IPS' => 'pJYmPUr-t5Y'],
+            8 => ['MTK' => '94pc0dh92dA', 'BIN' => 'mwJeFysblag', 'BIG' => 'VqIKALALuhM', 'IPA' => 'G74zf7ZBbb0', 'IPS' => 'K51Aw-gREBA'],
+            9 => ['MTK' => 'JW_zoOEPYl4', 'BIN' => 'QplLtxAYplc', 'BIG' => 'o7-nAvt7HuQ', 'IPA' => 'xqNoQjBFl0Y', 'IPS' => 'yyU23XkrXZ0'],
+            10 => ['MTK' => 'AlrOq3W7IZ4', 'BIN' => 'KOtM0X8oNqI', 'BIG' => 'Fdl8WLeTy3o', 'FIS' => 'cAp1gqf6fG4', 'KIM' => 'rt63X2j4Lis', 'BIO' => '8glI_X1XoBE'],
+            11 => ['MTK' => 'Pp62ebjXe2c', 'BIN' => 'ItX2YM5v6TI', 'BIG' => 'WrpIKU2jzSE', 'FIS' => 'EqMYSmyeFEw', 'KIM' => 'FjNThpLAkOY', 'BIO' => 'mqwj6eqIyuA'],
+            12 => ['MTK' => 'ojTWdjNKf1c', 'BIN' => 'P74_oBKx_ds', 'BIG' => 'teQcgCmpDyY', 'FIS' => 'hjbx4M7Nyx4', 'KIM' => 'tQjWYB7w4gE', 'BIO' => 'UJltOSp7eZ8'],
+        ];
+        $existingSeedPairs = collect($moduls)
+            ->map(fn (array $modul) => $modul['kode_tingkat_kelas'] . '|' . $modul['kode_mapel']);
+
+        foreach (TingkatKelas::where('status_aktif', true)->orderBy('urutan_tingkat')->get() as $tingkatKelas) {
+            $kelas = (int) $tingkatKelas->urutan_tingkat;
+            $mapels = DB::table('mapel')
+                ->where(fn ($query) => $query->whereNull('kode_jenjang')->orWhere('kode_jenjang', $tingkatKelas->kode_jenjang))
+                ->when($tingkatKelas->kode_jenjang === MasterReferensi::JENJANG_SMA, fn ($query) => $query->whereNotIn('kode_mapel', ['IPA', 'IPS']))
+                ->orderBy('kode_mapel')
+                ->get();
+
+            foreach ($mapels as $mapel) {
+                $pair = $tingkatKelas->kode_tingkat_kelas . '|' . $mapel->kode_mapel;
+                if ($existingSeedPairs->contains($pair)) {
+                    continue;
+                }
+
+                $videoId = $videoIdsByKelasMapel[$kelas][$mapel->kode_mapel] ?? null;
+                if (!$videoId) {
+                    throw new RuntimeException("Video YouTube untuk kelas {$kelas} dan mapel {$mapel->kode_mapel} belum tersedia.");
+                }
+
+                $moduls[] = [
+                    'judul_modul' => "{$mapel->nama_mapel} Kelas {$kelas}",
+                    'kode_jenjang' => $tingkatKelas->kode_jenjang,
+                    'kode_tingkat_kelas' => $tingkatKelas->kode_tingkat_kelas,
+                    'kode_mapel' => $mapel->kode_mapel,
+                    'kode_tipe_modul' => MasterReferensi::MODUL_VIDEO,
+                    'berkas_materi' => "https://youtu.be/{$videoId}",
+                    'tipe_berkas' => 'tautan',
+                    'status_modul' => 'Tersedia',
+                ];
+            }
+        }
+
+        $pdfAssetPaths = glob(public_path('assets/modul_pdf/*.pdf')) ?: [];
+        sort($pdfAssetPaths, SORT_NATURAL | SORT_FLAG_CASE);
+        $pdfModuls = [];
+
+        foreach (TingkatKelas::where('status_aktif', true)->orderBy('urutan_tingkat')->get() as $tingkatKelas) {
+            $kelas = (int) $tingkatKelas->urutan_tingkat;
+            $mapels = DB::table('mapel')
+                ->where(fn ($query) => $query->whereNull('kode_jenjang')->orWhere('kode_jenjang', $tingkatKelas->kode_jenjang))
+                ->when($tingkatKelas->kode_jenjang === MasterReferensi::JENJANG_SMA, fn ($query) => $query->whereNotIn('kode_mapel', ['IPA', 'IPS']))
+                ->orderBy('kode_mapel')
+                ->get();
+
+            foreach ($mapels as $mapel) {
+                $pdfIndex = \count($pdfModuls);
+                if (!isset($pdfAssetPaths[$pdfIndex]) || !is_file($pdfAssetPaths[$pdfIndex])) {
+                    throw new RuntimeException('Jumlah file PDF di public/assets/modul_pdf tidak cukup untuk seluruh kombinasi kelas dan mapel.');
+                }
+
+                $pdfModuls[] = [
+                    'judul_modul' => "{$mapel->nama_mapel} Kelas {$kelas} (PDF)",
+                    'kode_jenjang' => $tingkatKelas->kode_jenjang,
+                    'kode_tingkat_kelas' => $tingkatKelas->kode_tingkat_kelas,
+                    'kode_mapel' => $mapel->kode_mapel,
+                    'kode_tipe_modul' => MasterReferensi::MODUL_PDF,
+                    'tipe_berkas' => 'pdf',
+                    'status_modul' => 'Tersedia',
+                    'source_path' => $pdfAssetPaths[$pdfIndex],
+                    'storage_path' => \sprintf('modul/files/seeded-pdf/modul-%02d.pdf', $pdfIndex + 1),
+                ];
+            }
+        }
+
+        DB::transaction(function () use ($moduls, $pdfModuls, $defaultGuruId) {
             foreach ($moduls as $data) {
                 $catatanList = $data['catatan'] ?? [];
                 $soalList = $data['soal_modul'] ?? [];
@@ -223,6 +306,12 @@ class ModulSeeder extends Seeder
                 }
                 if ($modul->kode_kuis !== $data['kode_kuis']) {
                     $backfill['kode_kuis'] = $data['kode_kuis'];
+                }
+                if ($modul->berkas_materi !== $data['berkas_materi']) {
+                    $backfill['berkas_materi'] = $data['berkas_materi'];
+                }
+                if ($modul->tipe_berkas !== $data['tipe_berkas']) {
+                    $backfill['tipe_berkas'] = $data['tipe_berkas'];
                 }
                 if ($kodeMapel && empty($modul->kode_mapel)) {
                     $backfill['kode_mapel'] = $kodeMapel;
@@ -291,6 +380,38 @@ class ModulSeeder extends Seeder
                         );
                     }
                 }
+            }
+
+            foreach ($pdfModuls as $data) {
+                $sourcePath = $data['source_path'];
+                $storagePath = $data['storage_path'];
+                unset($data['source_path'], $data['storage_path']);
+                $data['berkas_materi'] = $storagePath;
+
+                $contents = file_get_contents($sourcePath);
+                if ($contents === false || !Storage::disk('public')->put($storagePath, $contents)) {
+                    throw new RuntimeException("PDF modul gagal disalin ke storage: {$sourcePath}");
+                }
+
+                $kodeMapel = $data['kode_mapel'];
+                if ($defaultGuruId) {
+                    $data['id_pembuat'] = $defaultGuruId;
+                }
+
+                $quizTerkait = Quiz::bukanDungeon()
+                    ->published()
+                    ->where('kode_jenjang', $data['kode_jenjang'])
+                    ->where('kode_tingkat_kelas', $data['kode_tingkat_kelas'])
+                    ->where('kode_mapel', $kodeMapel)
+                    ->orderBy('kode_kuis')
+                    ->first();
+                $data['kode_kuis'] = $quizTerkait?->kode_kuis;
+                $modul = Modul::firstOrCreate(
+                    ['judul_modul' => $data['judul_modul']],
+                    $data
+                );
+
+                $modul->update($data);
             }
         });
     }
