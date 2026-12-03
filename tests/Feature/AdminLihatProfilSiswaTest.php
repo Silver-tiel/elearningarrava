@@ -6,8 +6,10 @@ use App\Models\Achievement;
 use App\Models\HasilQuizModul;
 use App\Models\MasterReferensi;
 use App\Models\Quiz;
+use App\Models\TingkatKelas;
 use App\Models\User;
 use Database\Seeders\MasterDataSeeder;
+use Database\Seeders\TingkatKelasSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -20,6 +22,7 @@ class AdminLihatProfilSiswaTest extends TestCase
         parent::setUp();
         $this->withoutMiddleware();
         $this->seed(MasterDataSeeder::class);
+        $this->seed(TingkatKelasSeeder::class);
 
         Achievement::create([
             'nama_penghargaan' => 'Pemula Teladan',
@@ -42,6 +45,9 @@ class AdminLihatProfilSiswaTest extends TestCase
             'kode_tipe_pengguna' => MasterReferensi::PERAN_ADMIN,
         ]);
 
+        $kelasSma = TingkatKelas::where('kode_jenjang', MasterReferensi::JENJANG_SMA)
+            ->where('urutan_tingkat', 10)
+            ->firstOrFail();
         $siswa = User::create([
             'nama_pengguna' => 'Budi Sanjaya',
             'nama_akun' => 'budisanjaya',
@@ -49,6 +55,7 @@ class AdminLihatProfilSiswaTest extends TestCase
             'password' => bcrypt('password123'),
             'kode_tipe_pengguna' => MasterReferensi::PERAN_SISWA,
             'kode_jenjang' => MasterReferensi::JENJANG_SMA,
+            'kode_tingkat_kelas' => $kelasSma->kode_tingkat_kelas,
             'nisn' => '0089281721',
             'nomor_hp' => '08123456789',
             'asal_sekolah' => 'SMAN 1 Futuristik',
@@ -80,6 +87,7 @@ class AdminLihatProfilSiswaTest extends TestCase
         $response->assertSee('budisanjaya');
         $response->assertSee('0089281721');
         $response->assertSee('SMAN 1 Futuristik');
+        $response->assertSee('Kelas 10');
         $response->assertSee('Kuis Fisika Kuantum');
         $response->assertSee('90%');
         $response->assertSee('LULUS');
@@ -120,12 +128,16 @@ class AdminLihatProfilSiswaTest extends TestCase
             'kode_tipe_pengguna' => MasterReferensi::PERAN_ADMIN,
         ]);
 
+        $kelasSmp = TingkatKelas::where('kode_jenjang', MasterReferensi::JENJANG_SMP)
+            ->where('urutan_tingkat', 7)
+            ->firstOrFail();
         $siswa = User::create([
             'nama_pengguna' => 'Siti Aisyah',
             'email' => 'siti@example.com',
             'password' => bcrypt('password123'),
             'kode_tipe_pengguna' => MasterReferensi::PERAN_SISWA,
             'kode_jenjang' => MasterReferensi::JENJANG_SMP,
+            'kode_tingkat_kelas' => $kelasSmp->kode_tingkat_kelas,
         ]);
 
         $this->actingAs($admin);
@@ -134,6 +146,7 @@ class AdminLihatProfilSiswaTest extends TestCase
 
         $response->assertOk();
         $response->assertSee('Siti Aisyah');
+        $response->assertSee('Kelas 7');
         $response->assertSee(route('admin.siswa.profil', $siswa->id_pengguna));
         $response->assertSee('Profil');
     }

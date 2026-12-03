@@ -95,6 +95,9 @@
                         <span class="px-2.5 py-0.5 rounded-md text-[10px] font-semibold bg-indigo-950/80 text-indigo-300 border border-indigo-800/80">
                             Jenjang: {{ $siswa->jenjang->nama_referensi ?? 'Umum' }}
                         </span>
+                        <span class="px-2.5 py-0.5 rounded-md text-[10px] font-semibold bg-blue-950/80 text-blue-300 border border-blue-800/80">
+                            Kelas: {{ $siswa->tingkatKelas->nama_tingkat_kelas ?? 'Belum ditentukan' }}
+                        </span>
                         @if($siswa->nisn)
                             <span class="px-2.5 py-0.5 rounded-md text-[10px] font-mono bg-slate-800/80 text-slate-300 border border-slate-700">
                                 NISN: {{ $siswa->nisn }}

@@ -386,7 +386,7 @@ class ModulController extends Controller
             'id_pembuat' => 'nullable|string|exists:pengguna,id_pengguna',
             'kode_tipe_modul' => $isDraft ? 'nullable|string' : ['required', 'string', Rule::exists('master_referensi', 'kode_referensi')->where('grup_referensi', MasterReferensi::GRUP_TIPE_MODUL)],
             'kode_kuis' => 'nullable|string|exists:kuis,kode_kuis',
-            'file_upload' => 'nullable|file|mimes:pdf|max:2048',
+            'file_upload' => 'nullable|file|mimes:pdf|max:10240',
             'file_link' => 'nullable|url',
             'foto_modul' => 'nullable|image|mimes:jpeg,png,jpg,webp|max:2048',
             'kkm_kuis' => 'nullable|integer|min:0|max:100',
@@ -401,7 +401,7 @@ class ModulController extends Controller
             'kode_jenjang.exists' => 'Jenjang pendidikan yang dipilih tidak valid.',
             'kode_tipe_modul.required' => 'Pilih jenis materi modul.',
             'file_upload.mimes' => 'Berkas materi harus berformat PDF.',
-            'file_upload.max' => 'Ukuran berkas materi maksimal 2MB.',
+            'file_upload.max' => 'Ukuran berkas materi maksimal 10MB.',
             'file_link.url' => 'Format tautan eksternal tidak valid.',
             'foto_modul.image' => 'Sampul modul harus berupa gambar.',
         ];
@@ -567,7 +567,7 @@ class ModulController extends Controller
             'id_pembuat' => 'nullable|string|exists:pengguna,id_pengguna',
             'kode_tipe_modul' => $isDraft ? 'nullable|string' : ['required', 'string', Rule::exists('master_referensi', 'kode_referensi')->where('grup_referensi', MasterReferensi::GRUP_TIPE_MODUL)],
             'kode_kuis' => 'nullable|string|exists:kuis,kode_kuis',
-            'file_upload' => 'nullable|file|mimes:pdf|max:2048',
+            'file_upload' => 'nullable|file|mimes:pdf|max:10240',
             'file_link' => 'nullable|url',
             'foto_modul' => 'nullable|image|mimes:jpeg,png,jpg,webp|max:2048',
             'kkm_kuis' => 'nullable|integer|min:0|max:100',
@@ -582,7 +582,7 @@ class ModulController extends Controller
             'kode_jenjang.exists' => 'Jenjang pendidikan yang dipilih tidak valid.',
             'kode_tipe_modul.required' => 'Pilih jenis materi modul.',
             'file_upload.mimes' => 'Berkas materi harus berformat PDF.',
-            'file_upload.max' => 'Ukuran berkas materi maksimal 2MB.',
+            'file_upload.max' => 'Ukuran berkas materi maksimal 10MB.',
             'file_link.url' => 'Format tautan eksternal tidak valid.',
             'foto_modul.image' => 'Sampul modul harus berupa gambar.',
         ];
@@ -1100,11 +1100,11 @@ class ModulController extends Controller
             ],
             'kode_kuis' => 'nullable|string|exists:kuis,kode_kuis',
             'kode_mapel' => 'nullable|string|exists:mapel,kode_mapel',
-            'file_upload' => 'nullable|file|mimes:pdf|max:2048',
+            'file_upload' => 'nullable|file|mimes:pdf|max:10240',
             'file_link' => 'nullable|url',
             'foto_modul' => 'nullable|image|mimes:jpeg,png,jpg,webp|max:2048',
         ], [
-            'file_upload.max' => 'Ukuran berkas materi maksimal 2MB.',
+            'file_upload.max' => 'Ukuran berkas materi maksimal 10MB.',
         ]);
         $this->validateModuleMedia($request, $request->input('kode_tipe_modul'));
 
@@ -1187,11 +1187,11 @@ class ModulController extends Controller
             ],
             'kode_kuis' => 'nullable|string|exists:kuis,kode_kuis',
             'kode_mapel' => 'nullable|string|exists:mapel,kode_mapel',
-            'file_upload' => 'nullable|file|mimes:pdf|max:2048',
+            'file_upload' => 'nullable|file|mimes:pdf|max:10240',
             'file_link' => 'nullable|url',
             'foto_modul' => 'nullable|image|mimes:jpeg,png,jpg,webp|max:2048',
         ], [
-            'file_upload.max' => 'Ukuran berkas materi maksimal 2MB.',
+            'file_upload.max' => 'Ukuran berkas materi maksimal 10MB.',
         ]);
         $this->validateModuleMedia($request, $request->input('kode_tipe_modul'), $module);
 
