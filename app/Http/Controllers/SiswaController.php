@@ -1439,7 +1439,7 @@ class SiswaController extends Controller
     {
         /** @var User $siswa */
         $siswa = User::where('kode_tipe_pengguna', MasterReferensi::PERAN_SISWA)
-            ->with(['jenjang', 'tipeUser'])
+            ->with(['jenjang', 'tipeUser', 'tingkatKelas'])
             ->findOrFail($id);
 
         if (class_exists(Achievement::class)) {

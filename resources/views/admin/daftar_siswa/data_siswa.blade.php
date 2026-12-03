@@ -1138,6 +1138,11 @@
                             </span>
                         </div>
 
+                        <div class="row">
+                            <span class="k">Tingkat Kelas</span>
+                            <span class="v">{{ $siswa->tingkatKelas->nama_tingkat_kelas ?? 'Belum ditentukan' }}</span>
+                        </div>
+
                         <!-- BARIS EMAIL -->
                         <div class="row">
                             <span class="k">Email</span>
