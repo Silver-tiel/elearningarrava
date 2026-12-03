@@ -6,6 +6,7 @@ use App\Exceptions\AttendanceCheckInException;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\CheckInAttendanceRequest;
 use App\Models\Presensi;
+use App\Models\PresensiGuru;
 use App\Models\SesiPresensi;
 use App\Services\AttendanceService;
 use App\Services\PresensiGuruService;
@@ -186,8 +187,31 @@ class MentorAttendanceApiController extends Controller
     {
         Gate::authorize('checkIn', SesiPresensi::class);
 
-        $records = Presensi::with('sesi:kode_sesi,judul_sesi')
-            ->where('id_siswa', $request->user()->id_pengguna)
+        $userId = $request->user()->id_pengguna;
+
+        $scheduled = PresensiGuru::with('jadwalGuru')
+            ->where('id_guru', $userId)
+            ->whereNotNull('waktu_check_in')
+            ->orderByDesc('waktu_check_in')
+            ->limit(30)
+            ->get()
+            ->map(function (PresensiGuru $r) {
+                $terlambat = $r->terlambat_menit > 0;
+                $judul = $r->jadwalGuru?->judul_jadwal ?? 'Jadwal Mengajar';
+
+                return [
+                    'kode_sesi' => $r->kode_presensi_guru,
+                    'title' => $judul,
+                    'status_kehadiran' => $terlambat ? Presensi::STATUS_TERLAMBAT : Presensi::STATUS_HADIR,
+                    'status_presensi' => $r->status_presensi,
+                    'checked_in_at' => $r->waktu_check_in?->toIso8601String(),
+                    'checked_out_at' => $r->waktu_check_out?->toIso8601String(),
+                    'early_departure' => (bool) $r->pulang_cepat,
+                ];
+            });
+
+        $legacy = Presensi::with('sesi:kode_sesi,judul_sesi')
+            ->where('id_siswa', $userId)
             ->orderByDesc('waktu_scan')
             ->limit(30)
             ->get()
@@ -197,6 +221,12 @@ class MentorAttendanceApiController extends Controller
                 'status_kehadiran' => $r->status_kehadiran,
                 'checked_in_at' => $r->waktu_scan?->toIso8601String(),
             ]);
+
+        $records = $scheduled
+            ->concat($legacy)
+            ->sortByDesc('checked_in_at')
+            ->take(30)
+            ->values();
 
         return response()->json(['success' => true, 'data' => $records]);
     }

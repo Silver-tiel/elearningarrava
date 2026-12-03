@@ -438,6 +438,19 @@ class PresensiController extends Controller
             'status_bintang' => $data['status_kehadiran'] === 'hadir' && $record->status_bintang,
         ]);
 
+        if ($request->expectsJson()) {
+            return response()->json([
+                'success' => true,
+                'message' => 'Status presensi siswa berhasil diperbarui.',
+                'data' => [
+                    'id_siswa' => $record->id_siswa,
+                    'status' => $record->status_kehadiran,
+                    'waktu_scan' => $record->waktu_scan?->format('H:i'),
+                    'keterangan' => $record->keterangan_presensi,
+                ],
+            ]);
+        }
+
         return back()->with('success', 'Status presensi siswa berhasil diperbarui.');
     }
 

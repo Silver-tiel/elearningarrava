@@ -5,10 +5,12 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\Achievement;
 use App\Models\HasilQuizModul;
+use App\Models\LogAktivitas;
 use App\Models\MasterReferensi;
 use App\Models\Modul;
 use App\Models\OrangtuaSiswa;
 use App\Models\PencapaianUser;
+use App\Models\Presensi;
 use App\Models\ProgresModulSiswa;
 use App\Models\Quiz;
 use App\Models\User;
@@ -611,6 +613,7 @@ class DashboardController extends Controller
                     'nisn' => $s->nisn,
                     'jenjang' => $s->jenjang->nama_referensi ?? 'SD',
                     'kode_jenjang' => $s->kode_jenjang,
+                    'kode_tingkat_kelas' => $s->kode_tingkat_kelas,
                     'total_poin' => (int) ($s->total_poin ?? 0),
                     'foto_profil' => $this->resolvePhotoUrl($s->foto_profil),
                 ];
@@ -639,6 +642,10 @@ class DashboardController extends Controller
                         'rank_kelas' => '-',
                     ],
                     'recent_activities' => [],
+                    'quiz_history' => [],
+                    'learning_activities' => [],
+                    'module_progress' => [],
+                    'attendance_records' => [],
                     'achievements' => [],
                 ],
             ]);
@@ -656,7 +663,7 @@ class DashboardController extends Controller
         }
 
         $hasilList = HasilQuizModul::where('id_pengguna', $activeSiswaId)
-            ->with('quiz')
+            ->with(['quiz.mapel'])
             ->orderByDesc('waktu_pengerjaan')
             ->get();
 
@@ -711,7 +718,7 @@ class DashboardController extends Controller
             'rank_kelas' => $rankKelas,
         ];
 
-        $recentActivities = $hasilList->take(8)->map(function ($h) {
+        $quizHistory = $hasilList->take(50)->map(function ($h) {
             $nilai = $h->total_poin > 0
                 ? round(($h->poin_didapat / $h->total_poin) * 100, 1)
                 : 0;
@@ -719,12 +726,76 @@ class DashboardController extends Controller
             return [
                 'id_hasil' => $h->id_hasil,
                 'judul' => $h->quiz?->judul_kuis ?? 'Kuis Belajar',
+                'mapel' => $h->quiz?->mapel?->nama_mapel ?? null,
                 'nilai' => $nilai,
                 'skor' => "{$h->poin_didapat} / {$h->total_poin} Poin",
                 'status_lulus' => (bool) $h->status_lulus,
                 'tanggal' => $h->waktu_pengerjaan ? $h->waktu_pengerjaan->format('d M Y, H:i') : '-',
             ];
         })->values();
+
+        $recentActivities = $quizHistory->take(8)->values();
+
+        $learningActivities = Schema::hasTable('log_aktivitas')
+            ? LogAktivitas::where('id_pengguna', $activeSiswaId)
+                ->orderByDesc('waktu_kegiatan')
+                ->take(30)
+                ->get()
+                ->map(fn (LogAktivitas $log) => [
+                    'id' => $log->id_log_aktivitas,
+                    'deskripsi' => $log->deskripsi_kegiatan,
+                    'tanggal' => $log->waktu_kegiatan ? $log->waktu_kegiatan->format('d M Y, H:i') : '-',
+                ])
+                ->values()
+            : collect();
+
+        $progresMap = Schema::hasTable('progres_modul_siswa')
+            ? ProgresModulSiswa::where('id_siswa', $activeSiswaId)
+                ->get()
+                ->keyBy('kode_modul')
+            : collect();
+
+        $moduleProgress = Modul::published()
+            ->with('mapel')
+            ->when($selectedStudent?->kode_jenjang, fn ($q) => $q->where('kode_jenjang', $selectedStudent->kode_jenjang))
+            ->when($selectedStudent?->kode_tingkat_kelas, fn ($q) => $q->where(function ($sub) use ($selectedStudent) {
+                $sub->where('kode_tingkat_kelas', $selectedStudent->kode_tingkat_kelas)
+                    ->orWhereNull('kode_tingkat_kelas');
+            }))
+            ->orderByDesc('created_at')
+            ->get()
+            ->map(function (Modul $m) use ($progresMap) {
+                $p = $progresMap->get($m->kode_modul);
+
+                return [
+                    'kode_modul' => $m->kode_modul,
+                    'judul_modul' => $m->judul_modul,
+                    'nama_mapel' => $m->mapel?->nama_mapel ?? null,
+                    'materi_selesai' => (bool) ($p?->materi_selesai ?? false),
+                    'kuis_lulus' => (bool) ($p?->kuis_lulus ?? false),
+                    'status_tuntas' => (bool) ($p?->status_tuntas ?? false),
+                    'nilai_kuis' => $p?->nilai_kuis !== null ? (float) $p->nilai_kuis : null,
+                ];
+            })
+            ->values();
+
+        $attendanceRecords = Schema::hasTable('presensi')
+            ? Presensi::where('id_siswa', $activeSiswaId)
+                ->with('sesi:kode_sesi,judul_sesi,tanggal_sesi')
+                ->orderByDesc('waktu_scan')
+                ->take(30)
+                ->get()
+                ->map(fn (Presensi $p) => [
+                    'id_presensi' => $p->id_presensi,
+                    'judul_sesi' => $p->sesi?->judul_sesi ?? 'Sesi Presensi',
+                    'status_kehadiran' => $p->status_kehadiran,
+                    'keterangan' => $p->keterangan_presensi,
+                    'tanggal' => $p->waktu_scan
+                        ? $p->waktu_scan->format('d M Y, H:i')
+                        : ($p->sesi?->tanggal_sesi?->format('d M Y') ?? '-'),
+                ])
+                ->values()
+            : collect();
 
         $achievements = PencapaianUser::where('id_pengguna', $activeSiswaId)
             ->with('achievement')
@@ -755,11 +826,16 @@ class DashboardController extends Controller
                     'nisn' => $selectedStudent->nisn,
                     'jenjang' => $selectedStudent->jenjang->nama_referensi ?? 'SD',
                     'kode_jenjang' => $selectedStudent->kode_jenjang,
+                    'kode_tingkat_kelas' => $selectedStudent->kode_tingkat_kelas,
                     'total_poin' => $totalPoin,
                 ],
                 'children' => $children,
                 'stats' => $stats,
                 'recent_activities' => $recentActivities,
+                'quiz_history' => $quizHistory,
+                'learning_activities' => $learningActivities,
+                'module_progress' => $moduleProgress,
+                'attendance_records' => $attendanceRecords,
                 'achievements' => $achievements,
             ],
         ]);
