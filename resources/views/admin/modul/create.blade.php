@@ -302,7 +302,7 @@
                                     </label>
                                     <p class="pl-1">atau seret ke sini</p>
                                 </div>
-                                <p class="text-xs text-slate-500">PDF wajib diunggah untuk jenis modul PDF (maks. 2MB).</p>
+                                <p class="text-xs text-slate-500">PDF wajib diunggah untuk jenis modul PDF (maks. 10MB).</p>
                             </div>
                         </div>
                         
@@ -672,9 +672,9 @@
         function validatePdfUpload(input) {
             const warning = document.getElementById('pdf_size_warning');
             const file = input.files && input.files[0];
-            const maxSize = 2 * 1024 * 1024;
+            const maxSize = 10 * 1024 * 1024;
             if (file && file.size > maxSize) {
-                warning.textContent = `Ukuran PDF "${file.name}" melebihi batas 2MB. Pilih berkas yang lebih kecil.`;
+                warning.textContent = `Ukuran PDF "${file.name}" melebihi batas 10MB. Pilih berkas yang lebih kecil.`;
                 warning.classList.remove('hidden');
                 return false;
             }
@@ -697,7 +697,7 @@
                 }
                 const placeholder = document.getElementById('inline_preview_placeholder');
                 if (placeholder) placeholder.classList.remove('hidden');
-                document.getElementById('preview_file_status').textContent = 'Ukuran PDF melebihi 2MB';
+                document.getElementById('preview_file_status').textContent = 'Ukuran PDF melebihi 10MB';
                 return;
             }
 

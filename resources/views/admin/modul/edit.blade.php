@@ -295,7 +295,7 @@
                     <input type="file" id="file_upload" name="file_upload" accept=".pdf,application/pdf" onchange="validatePdfUpload(this); updatePreview()"
                         data-existing-pdf="{{ $module->kode_tipe_modul === \App\Models\MasterReferensi::MODUL_PDF && strtolower((string) $module->tipe_berkas) === 'pdf' && $module->berkas_materi && !filter_var($module->berkas_materi, FILTER_VALIDATE_URL) ? '1' : '0' }}"
                         class="w-full">
-                    <p class="mt-1 text-xs text-slate-500">PDF baru maksimal 2MB.</p>
+                    <p class="mt-1 text-xs text-slate-500">PDF baru maksimal 10MB.</p>
                     <div id="pdf_size_warning" role="alert" aria-live="assertive" class="hidden mt-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-800"></div>
                     @error('file_upload')
                         <p class="mt-1 text-xs text-rose-600 font-semibold flex items-center gap-1">
@@ -522,7 +522,7 @@
                         pdfPreview.classList.remove('hidden');
                         placeholder.classList.add('hidden');
                     } else {
-                        fileStatus.textContent = 'Ukuran PDF melebihi 2MB';
+                        fileStatus.textContent = 'Ukuran PDF melebihi 10MB';
                         pdfPreview.src = '';
                         pdfPreview.classList.add('hidden');
                         placeholder.classList.remove('hidden');
@@ -560,9 +560,9 @@
         function validatePdfUpload(input) {
             const warning = document.getElementById('pdf_size_warning');
             const file = input.files && input.files[0];
-            const maxSize = 2 * 1024 * 1024;
+            const maxSize = 10 * 1024 * 1024;
             if (file && file.size > maxSize) {
-                warning.textContent = `Ukuran PDF "${file.name}" melebihi batas 2MB. Pilih berkas yang lebih kecil.`;
+                warning.textContent = `Ukuran PDF "${file.name}" melebihi batas 10MB. Pilih berkas yang lebih kecil.`;
                 warning.classList.remove('hidden');
                 return false;
             }
