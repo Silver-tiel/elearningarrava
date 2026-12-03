@@ -867,7 +867,7 @@
         </a>
     </div>
 
-    <form id="bulk-jenjang-form"
+    <form id="bulk-jenjang-form" method="POST" action="{{ route('admin.siswa.jenjang.massal') }}">
         @csrf
         <input type="hidden" name="search" value="{{ request('search') }}">
         <input type="hidden" name="kelas" value="{{ request('kelas') }}">
@@ -1902,8 +1902,29 @@
         if (!pendingData) return;
 
         const btn = document.getElementById('btnConfirmSubmit');
+        const activeCount = document.getElementById('stat-aktif');
+        const inactiveCount = document.getElementById('stat-nonaktif');
+        const previousCounts = {
+            active: Number(activeCount.textContent),
+            inactive: Number(inactiveCount.textContent)
+        };
+        const statusDelta = pendingData.newStatus === 'Nonaktif' ? -1 : 1;
+        const updateStatusCounts = (active, inactive) => {
+            activeCount.textContent = active;
+            inactiveCount.textContent = inactive;
+        };
+
         btn.disabled = true;
         btn.innerText = 'Memproses...';
+
+        updateStatusCounts(
+            previousCounts.active + statusDelta,
+            previousCounts.inactive - statusDelta
+        );
+        const pillEl = document.getElementById('pill-status-' + pendingData.id);
+        if (pillEl) {
+            pillEl.style.background = (pendingData.newStatus === 'Nonaktif') ? 'var(--danger)' : 'var(--ok)';
+        }
 
         const url = "{{ route('admin.siswa.status', ':id') }}".replace(':id', pendingData.id);
 
@@ -1931,10 +1952,14 @@
                         pillEl.style.background = (pendingData.newStatus === 'Nonaktif') ? 'var(--danger)' : 'var(--ok)';
                     }
 
+                    if (Number.isFinite(Number(data.total_aktif)) && Number.isFinite(Number(data.total_nonaktif))) {
+                        updateStatusCounts(data.total_aktif, data.total_nonaktif);
+                    }
                     showToast('success', data.message || `Status ${pendingData.name} berhasil diperbarui.`);
                 } else {
                     showToast('error', data.message || 'Gagal memperbarui status.');
                     pendingData.selectElement.value = pendingData.oldStatus;
+                    updateStatusCounts(previousCounts.active, previousCounts.inactive);
                     const pillEl = document.getElementById('pill-status-' + pendingData.id);
                     if (pillEl) {
                         pillEl.style.background = (pendingData.oldStatus === 'Nonaktif') ? 'var(--danger)' : 'var(--ok)';
@@ -1945,6 +1970,7 @@
                 console.error(err);
                 showToast('error', 'Terjadi kesalahan sistem.');
                 pendingData.selectElement.value = pendingData.oldStatus;
+                updateStatusCounts(previousCounts.active, previousCounts.inactive);
                 const pillEl = document.getElementById('pill-status-' + pendingData.id);
                 if (pillEl) {
                     pillEl.style.background = (pendingData.oldStatus === 'Nonaktif') ? 'var(--danger)' : 'var(--ok)';

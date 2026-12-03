@@ -32,7 +32,28 @@ class BulkStudentJenjangTest extends TestCase
             ->get(route('admin.daftar_siswa'))
             ->assertOk()
             ->assertSee('Terapkan ke semua hasil filter (1 siswa)')
-            ->assertSee('Jenjang tujuan');
+            ->assertSee('Jenjang tujuan')
+            ->assertSee('method="POST"', false)
+            ->assertSee('action="' . route('admin.siswa.jenjang.massal') . '">', false)
+            ->assertSee('name="_token"', false);
+    }
+
+    public function test_admin_status_update_returns_refreshed_student_counts(): void
+    {
+        $this->createUser('Siswa Aktif', MasterReferensi::PERAN_SISWA, MasterReferensi::JENJANG_SD, 'Aktif');
+        $inactiveStudent = $this->createUser('Siswa Nonaktif', MasterReferensi::PERAN_SISWA, MasterReferensi::JENJANG_SD, 'Nonaktif');
+        $admin = $this->createUser('Admin', MasterReferensi::PERAN_ADMIN, MasterReferensi::JENJANG_SD);
+
+        $this->actingAs($admin)
+            ->patchJson(route('admin.siswa.status', $inactiveStudent->id_pengguna), ['status' => 'Aktif'])
+            ->assertOk()
+            ->assertJson([
+                'success' => true,
+                'total_aktif' => 2,
+                'total_nonaktif' => 0,
+            ]);
+
+        $this->assertSame('Aktif', $inactiveStudent->fresh()->status_akun);
     }
 
     public function test_admin_can_update_only_selected_student_accounts(): void

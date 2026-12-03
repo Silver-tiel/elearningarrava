@@ -1799,6 +1799,14 @@ class SiswaController extends Controller
         return response()->json([
             'success' => true,
             'message' => 'Status '.$siswa->nama_pengguna.' berhasil diubah menjadi '.$siswa->status_akun,
+            'total_aktif' => User::where('kode_tipe_pengguna', MasterReferensi::PERAN_SISWA)
+                ->where(function ($query) {
+                    $query->where('status_akun', 'Aktif')->orWhereNull('status_akun');
+                })
+                ->count(),
+            'total_nonaktif' => User::where('kode_tipe_pengguna', MasterReferensi::PERAN_SISWA)
+                ->where('status_akun', 'Nonaktif')
+                ->count(),
         ]);
     }
 
