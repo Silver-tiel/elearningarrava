@@ -560,7 +560,7 @@ class DashboardController extends Controller
             ->pluck('id_siswa')
             ->toArray();
 
-        $children = User::whereIn('id_pengguna', $siswaIds)
+        $children = User::whereIn('pengguna.id_pengguna', $siswaIds)
             ->withTotalPoin()
             ->with('jenjang')
             ->get()
