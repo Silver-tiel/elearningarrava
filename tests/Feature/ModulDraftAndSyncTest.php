@@ -244,7 +244,7 @@ class ModulDraftAndSyncTest extends TestCase
         $this->assertDatabaseMissing('modul', ['judul_modul' => 'Modul PDF Tanpa Berkas']);
     }
 
-    public function test_pdf_uploads_over_two_mb_are_rejected(): void
+    public function test_pdf_uploads_over_ten_mb_are_rejected(): void
     {
         Storage::fake('public');
         $this->actingAs($this->makeAdmin());
@@ -255,7 +255,7 @@ class ModulDraftAndSyncTest extends TestCase
             'kode_jenjang' => MasterReferensi::JENJANG_SD,
             'kode_tingkat_kelas' => 'KLS-01',
             'kode_tipe_modul' => MasterReferensi::MODUL_PDF,
-            'file_upload' => UploadedFile::fake()->create('materi-besar.pdf', 2049, 'application/pdf'),
+            'file_upload' => UploadedFile::fake()->create('materi-besar.pdf', 10241, 'application/pdf'),
         ])->assertSessionHasErrors('file_upload');
 
         $this->postJson('/api/modules', [
@@ -263,7 +263,7 @@ class ModulDraftAndSyncTest extends TestCase
             'kode_jenjang' => MasterReferensi::JENJANG_SD,
             'kode_tingkat_kelas' => 'KLS-01',
             'kode_tipe_modul' => MasterReferensi::MODUL_PDF,
-            'file_upload' => UploadedFile::fake()->create('materi-besar-api.pdf', 2049, 'application/pdf'),
+            'file_upload' => UploadedFile::fake()->create('materi-besar-api.pdf', 10241, 'application/pdf'),
         ])->assertStatus(422)->assertJsonValidationErrors('file_upload');
     }
 
