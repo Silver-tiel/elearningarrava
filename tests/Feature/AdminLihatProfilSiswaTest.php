@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\Achievement;
 use App\Models\HasilQuizModul;
 use App\Models\MasterReferensi;
+use App\Models\OrangtuaSiswa;
 use App\Models\Quiz;
 use App\Models\TingkatKelas;
 use App\Models\User;
@@ -149,5 +150,69 @@ class AdminLihatProfilSiswaTest extends TestCase
         $response->assertSee('Kelas 7');
         $response->assertSee(route('admin.siswa.profil', $siswa->id_pengguna));
         $response->assertSee('Profil');
+    }
+
+    public function test_student_list_shows_twelve_cards_per_page(): void
+    {
+        $admin = User::create([
+            'nama_pengguna' => 'Admin Pagination',
+            'email' => 'admin-pagination@arrava.id',
+            'password' => bcrypt('password123'),
+            'kode_tipe_pengguna' => MasterReferensi::PERAN_ADMIN,
+        ]);
+
+        foreach (range(1, 13) as $index) {
+            User::create([
+                'nama_pengguna' => "Siswa Pagination {$index}",
+                'email' => "siswa-pagination-{$index}@example.com",
+                'password' => bcrypt('password123'),
+                'kode_tipe_pengguna' => MasterReferensi::PERAN_SISWA,
+            ]);
+        }
+
+        $this->actingAs($admin);
+
+        $firstPage = $this->get(route('admin.daftar_siswa'));
+        $firstPage->assertOk();
+        $this->assertSame(12, substr_count($firstPage->getContent(), 'class="siswa-card"'));
+        $firstPage->assertSee('Menampilkan 1-12 dari 13 siswa');
+
+        $secondPage = $this->get(route('admin.daftar_siswa', ['page' => 2]));
+        $secondPage->assertOk();
+        $this->assertSame(1, substr_count($secondPage->getContent(), 'class="siswa-card"'));
+        $secondPage->assertSee('Menampilkan 13-13 dari 13 siswa');
+    }
+
+    public function test_student_info_panel_shows_linked_parent_name(): void
+    {
+        $admin = User::create([
+            'nama_pengguna' => 'Admin Data',
+            'email' => 'admin-parent-list@arrava.id',
+            'password' => bcrypt('password123'),
+            'kode_tipe_pengguna' => MasterReferensi::PERAN_ADMIN,
+        ]);
+        $parent = User::create([
+            'nama_pengguna' => 'Orang Tua Siswa',
+            'email' => 'parent-list@example.com',
+            'password' => bcrypt('password123'),
+            'kode_tipe_pengguna' => MasterReferensi::PERAN_ORTU,
+        ]);
+        $student = User::create([
+            'nama_pengguna' => 'Siswa Dengan Orang Tua',
+            'email' => 'student-parent-list@example.com',
+            'password' => bcrypt('password123'),
+            'kode_tipe_pengguna' => MasterReferensi::PERAN_SISWA,
+        ]);
+        OrangtuaSiswa::create([
+            'id_orangtua' => $parent->id_pengguna,
+            'id_siswa' => $student->id_pengguna,
+        ]);
+
+        $this->actingAs($admin)
+            ->withViewErrors([])
+            ->get(route('admin.daftar_siswa'))
+            ->assertOk()
+            ->assertSee('Orang Tua')
+            ->assertSee('Orang Tua Siswa');
     }
 }

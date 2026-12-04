@@ -181,10 +181,10 @@ $navItems = [
             <p class="text-[10px] font-black uppercase tracking-widest text-[#72839E]">Pengaturan &amp; Akun</p>
         </div>
 
-        {{-- Pengaturan --}}
-        <a href="{{ route('orangtua.pengaturan') }}"
+        {{-- Profile --}}
+        <a href="{{ route('orangtua.profile') }}"
             class="sidebar-menu-item group relative flex items-center gap-3 pl-3 pr-14 py-2.5 rounded-xl text-sm transition
-                  {{ request()->is('orangtua/pengaturan*') ? 'bg-[#DDF3FF] text-[#007FBE] font-black border border-[#B2E7FC] shadow-[0_2px_0_#B2E7FC] is-active' : 'text-[#465673] hover:bg-[#F0F6FF] hover:text-[#007FBE] font-bold' }}">
+                  {{ request()->is('orangtua/profile*') ? 'bg-[#DDF3FF] text-[#007FBE] font-black border border-[#B2E7FC] shadow-[0_2px_0_#B2E7FC] is-active' : 'text-[#465673] hover:bg-[#F0F6FF] hover:text-[#007FBE] font-bold' }}">
             <svg class="w-5 h-5 shrink-0 transition-transform duration-200 group-hover:scale-110" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
                     d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />

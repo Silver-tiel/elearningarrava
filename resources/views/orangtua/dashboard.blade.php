@@ -171,7 +171,7 @@
                 <h2 class="font-heading font-black text-base text-[#082765] flex items-center gap-2">
                     <span>⏱️</span> Aktivitas Belajar Terbaru
                 </h2>
-                <p class="mt-0.5 text-xs font-bold text-[#72839E]">
+                <p class="mt-1 text-xs sm:text-sm font-bold text-[#72839E]">
                     Riwayat pengerjaan kuis siswa secara real-time.
                 </p>
             </div>
@@ -192,7 +192,7 @@
                 </svg>
             </div>
             <p class="mt-3 text-sm font-black text-[#082765]">Belum Ada Aktivitas</p>
-            <p class="mt-1 text-xs font-bold text-[#72839E]">
+            <p class="mt-1 text-xs sm:text-sm font-bold text-[#72839E]">
                 Aktivitas belajar akan otomatis muncul setelah anak mengerjakan kuis.
             </p>
         </div>
@@ -208,7 +208,7 @@
             $remedial = $item['status'] === 'Remedial';
             @endphp
 
-            <div class="flex flex-col gap-3 px-6 py-4.5 sm:flex-row sm:items-center sm:justify-between hover:bg-[#F0F6FF]/40 transition">
+            <div class="flex flex-col gap-3 px-6 py-4 sm:flex-row sm:items-center sm:justify-between hover:bg-[#F0F6FF]/40 transition">
                 <div class="flex min-w-0 items-start gap-3.5">
                     <div class="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border
                                     {{ $lulus ? 'bg-[#DCFCE7] text-[#059669] border-[#BBF7D0]' : ($remedial ? 'bg-rose-50 text-rose-600 border-rose-200' : 'bg-[#DDF3FF] text-[#007FBE] border-[#B2E7FC]') }}">
@@ -219,10 +219,10 @@
                     </div>
 
                     <div class="min-w-0">
-                        <p class="truncate text-xs sm:text-sm font-black text-[#082765]">
+                        <p class="truncate text-sm font-black text-[#082765]">
                             {{ $item['judul_quiz'] }}
                         </p>
-                        <p class="mt-1 text-[11px] font-bold text-[#72839E]">
+                        <p class="mt-1 text-xs font-bold text-[#72839E]">
                             {{ $item['tipe'] }} · {{ $waktu->translatedFormat('d M Y, H:i') }}
                         </p>
                     </div>
@@ -233,7 +233,7 @@
                         <p class="text-sm font-heading font-black text-[#082765]">
                             {{ number_format($item['nilai'], 1, ',', '.') }}
                         </p>
-                        <p class="text-[11px] font-bold text-[#72839E]">
+                        <p class="text-xs font-bold text-[#72839E]">
                             {{ $item['poin_didapat'] }} / {{ $item['total_poin'] }} poin
                         </p>
                     </div>

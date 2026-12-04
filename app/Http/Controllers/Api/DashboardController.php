@@ -310,6 +310,46 @@ class DashboardController extends Controller
     }
 
     /**
+     * Detail profil siswa untuk halaman admin di aplikasi mobile.
+     */
+    public function studentDetails(string $id)
+    {
+        $student = User::where('kode_tipe_pengguna', MasterReferensi::PERAN_SISWA)
+            ->with(['jenjang', 'tingkatKelas', 'orangtuaList.orangtua'])
+            ->withTotalPoin()
+            ->find($id);
+
+        if (! $student) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Siswa tidak ditemukan.',
+            ], 404);
+        }
+
+        return response()->json([
+            'success' => true,
+            'data' => [
+                'id_pengguna' => $student->id_pengguna,
+                'nama_pengguna' => $student->nama_pengguna,
+                'nisn' => $student->nisn,
+                'email' => $student->email,
+                'nomor_hp' => $student->nomor_hp,
+                'asal_sekolah' => $student->asal_sekolah,
+                'foto_profil' => $this->resolvePhotoUrl($student->foto_profil),
+                'jenjang' => $student->jenjang?->nama_referensi ?? 'Umum',
+                'tingkat_kelas' => $student->tingkatKelas?->nama_tingkat_kelas,
+                'status' => $student->status_akun ?? 'Aktif',
+                'total_poin' => (int) ($student->total_poin ?? 0),
+                'created_at' => $student->created_at?->toIso8601String(),
+                'orangtua' => $student->orangtuaList
+                    ->map(fn (OrangtuaSiswa $relation) => $relation->orangtua?->nama_pengguna)
+                    ->filter()
+                    ->values(),
+            ],
+        ]);
+    }
+
+    /**
      * Profil lengkap Siswa (Mobile)
      */
     public function studentProfile(Request $request)
@@ -562,7 +602,7 @@ class DashboardController extends Controller
             ->pluck('id_siswa')
             ->toArray();
 
-        $children = User::whereIn('id_pengguna', $siswaIds)
+        $children = User::whereIn('pengguna.id_pengguna', $siswaIds)
             ->withTotalPoin()
             ->with('jenjang')
             ->get()

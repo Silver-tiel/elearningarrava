@@ -195,6 +195,10 @@
         cursor: pointer;
     }
 
+    .siswa-card .hero-qr-layer.hidden {
+        display: none;
+    }
+
     .siswa-card .hero-qr-box {
         background: #ffffff;
         border-radius: 18px;
@@ -1141,6 +1145,17 @@
                         <div class="row">
                             <span class="k">Tingkat Kelas</span>
                             <span class="v">{{ $siswa->tingkatKelas->nama_tingkat_kelas ?? 'Belum ditentukan' }}</span>
+                        </div>
+
+                        <div class="row">
+                            <span class="k">Orang Tua</span>
+                            <span class="v">
+                                @forelse($siswa->orangtuaList as $relasiOrangtua)
+                                {{ $relasiOrangtua->orangtua->nama_pengguna ?? 'Akun orang tua tidak ditemukan' }}@if(!$loop->last), @endif
+                                @empty
+                                Belum terhubung
+                                @endforelse
+                            </span>
                         </div>
 
                         <!-- BARIS EMAIL -->

@@ -52,10 +52,18 @@ Route::middleware(['auth:sanctum', 'active.student'])->group(function () {
     Route::get('/admin/dashboard', [DashboardController::class, 'adminDashboard']);
     Route::get('/teachers', [DashboardController::class, 'teachers']);
     Route::get('/students', [DashboardController::class, 'students']);
+    Route::middleware('role:admin')->get(
+        '/students/{id}',
+        [DashboardController::class, 'studentDetails']
+    )->name('api.students.show');
     Route::middleware('role:admin')->patch(
         '/students/{id}/jenjang',
         [SiswaController::class, 'updateStudentJenjang']
     )->name('api.students.update-jenjang');
+    Route::middleware('role:admin')->patch(
+        '/students/{id}/status',
+        [SiswaController::class, 'updateStatus']
+    )->name('api.students.update-status');
 
     // Notifikasi Presensi
     Route::get('/notifikasi/check', [\App\Http\Controllers\NotifikasiController::class, 'check']);

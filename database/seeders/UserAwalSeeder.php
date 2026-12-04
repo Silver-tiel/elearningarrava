@@ -150,35 +150,5 @@ class UserAwalSeeder extends Seeder
                 'foto_profil' => null,
             ]
         );
-
-        User::updateOrCreate(
-            ['email' => 'bynito19@gmail.com'],
-            [
-                'nama_pengguna' => 'alpa',
-                'nama_akun' => 'alpa',
-                'nisn' => null,
-                'kode_identitas_lain' => 'ADM-0003',
-                'password' => Hash::make('password123'),
-                'kode_tipe_pengguna' => MasterReferensi::PERAN_ADMIN,
-                'nomor_hp' => '08123456789',
-                'kode_jenjang' => null,
-                'status_akun' => 'Aktif',
-                'foto_profil' => null,
-            ]
-        );
-
-        User::updateOrCreate(
-            ['nik' => '3201010101900001'],
-            [
-                'nama_pengguna' => 'abim',
-                'email' => 'ohmynitooo@gmail.com',
-                'password' => Hash::make('password123'),
-                'kode_tipe_pengguna' => MasterReferensi::PERAN_GURU,
-                'kode_jenjang' => MasterReferensi::JENJANG_SD,
-                'nomor_hp' => '081212121216',
-                'status_akun' => 'Aktif',
-                'foto_profil' => null,
-            ]
-        );
     }
 }
