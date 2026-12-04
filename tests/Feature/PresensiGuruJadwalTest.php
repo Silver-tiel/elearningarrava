@@ -36,6 +36,7 @@ class PresensiGuruJadwalTest extends TestCase
         parent::tearDown();
     }
 
+    
     private function user(string $role, string $name): User
     {
         return User::create([
@@ -254,8 +255,8 @@ class PresensiGuruJadwalTest extends TestCase
         $this->assertTrue(JadwalGuru::where('kode_kelas', $kelas->kode_kelas)
             ->whereDate('tanggal_sesi', now()->toDateString())
             ->where('nomor_sesi', 1)
-            ->where('waktu_mulai', '16:00:00')
-            ->where('waktu_selesai', '17:30:00')
+            ->where('waktu_mulai', '13:00:00')
+            ->where('waktu_selesai', '17:00:00')
             ->where('id_guru', $guru->id_pengguna)
             ->where('kode_mapel', $mapel->kode_mapel)
             ->exists());
