@@ -73,6 +73,7 @@ class ApiStudentPlacementTest extends TestCase
     public function test_admin_can_load_student_details_with_linked_parent_names(): void
     {
         $student = $this->createUser('Siswa SD', MasterReferensi::PERAN_SISWA);
+        $student->update(['nisn' => '1234567890']);
         $parent = $this->createUser('Orang Tua Siswa', MasterReferensi::PERAN_ORTU);
         $admin = $this->createUser('Admin', MasterReferensi::PERAN_ADMIN);
         OrangtuaSiswa::create([
@@ -85,7 +86,29 @@ class ApiStudentPlacementTest extends TestCase
             ->assertOk()
             ->assertJsonPath('data.id_pengguna', $student->id_pengguna)
             ->assertJsonPath('data.nama_pengguna', 'Siswa SD')
+            ->assertJsonPath('data.nisn', '1234567890')
             ->assertJsonPath('data.orangtua.0', 'Orang Tua Siswa');
+    }
+
+    public function test_admin_can_change_student_status_through_the_api(): void
+    {
+        $student = $this->createUser('Siswa SD', MasterReferensi::PERAN_SISWA);
+        $admin = $this->createUser('Admin', MasterReferensi::PERAN_ADMIN);
+
+        $this->actingAs($admin)
+            ->patchJson(route('api.students.update-status', $student->id_pengguna), [
+                'status' => 'Nonaktif',
+            ])
+            ->assertOk()
+            ->assertJsonPath('success', true);
+
+        $this->assertSame('Nonaktif', $student->fresh()->status_akun);
+
+        $this->patchJson(route('api.students.update-status', $student->id_pengguna), [
+            'status' => 'Aktif',
+        ])->assertOk();
+
+        $this->assertSame('Aktif', $student->fresh()->status_akun);
     }
 
     private function createUser(string $name, string $roleCode): User

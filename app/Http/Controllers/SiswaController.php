@@ -1193,7 +1193,7 @@ class SiswaController extends Controller
             ->with(['jenjang', 'tipeUser', 'tingkatKelas', 'orangtuaList.orangtua'])
             ->withTotalPoin();
 
-        $siswas = $query->latest('pengguna.created_at')->paginate(10)->withQueryString();
+        $siswas = $query->latest('pengguna.created_at')->paginate(12)->withQueryString();
         $filteredStudentCount = (clone $this->filteredStudentsQuery($request))->count();
         $monitoringSiswa = collect();
 

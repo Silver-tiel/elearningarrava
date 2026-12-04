@@ -60,6 +60,10 @@ Route::middleware(['auth:sanctum', 'active.student'])->group(function () {
         '/students/{id}/jenjang',
         [SiswaController::class, 'updateStudentJenjang']
     )->name('api.students.update-jenjang');
+    Route::middleware('role:admin')->patch(
+        '/students/{id}/status',
+        [SiswaController::class, 'updateStatus']
+    )->name('api.students.update-status');
 
     // Notifikasi Presensi
     Route::get('/notifikasi/check', [\App\Http\Controllers\NotifikasiController::class, 'check']);
