@@ -88,6 +88,21 @@ class ApiStudentPlacementTest extends TestCase
             ->assertJsonPath('data.orangtua.0', 'Orang Tua Siswa');
     }
 
+    public function test_admin_can_update_student_status_through_the_api(): void
+    {
+        $student = $this->createUser('Siswa Status', MasterReferensi::PERAN_SISWA);
+        $admin = $this->createUser('Admin Status', MasterReferensi::PERAN_ADMIN);
+
+        $this->actingAs($admin)
+            ->patchJson(route('api.students.update-status', $student->id_pengguna), [
+                'status' => 'Nonaktif',
+            ])
+            ->assertOk()
+            ->assertJsonPath('success', true);
+
+        $this->assertSame('Nonaktif', $student->fresh()->status_akun);
+    }
+
     private function createUser(string $name, string $roleCode): User
     {
         return User::create([
