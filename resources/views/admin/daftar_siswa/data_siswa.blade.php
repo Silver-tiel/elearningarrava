@@ -195,6 +195,10 @@
         cursor: pointer;
     }
 
+    .siswa-card .hero-qr-layer.hidden {
+        display: none;
+    }
+
     .siswa-card .hero-qr-box {
         background: #ffffff;
         border-radius: 18px;
