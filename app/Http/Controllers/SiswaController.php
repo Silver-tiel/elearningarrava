@@ -1810,6 +1810,62 @@ class SiswaController extends Controller
         ]);
     }
 
+    public function destroyStudent(Request $request, $id)
+    {
+        $studentName = User::where('kode_tipe_pengguna', MasterReferensi::PERAN_SISWA)
+            ->whereKey($id)
+            ->value('nama_pengguna');
+
+        if ($studentName === null) {
+            abort(404);
+        }
+
+        $deletedParentCount = DB::transaction(function () use ($id, $studentName) {
+            $siswa = User::where('kode_tipe_pengguna', MasterReferensi::PERAN_SISWA)
+                ->lockForUpdate()
+                ->findOrFail($id);
+
+            $parentIds = OrangtuaSiswa::where('id_siswa', $siswa->id_pengguna)
+                ->lockForUpdate()
+                ->pluck('id_orangtua');
+
+            $parents = User::whereIn('id_pengguna', $parentIds)
+                ->orderBy('id_pengguna')
+                ->lockForUpdate()
+                ->get();
+
+            $deletedParentCount = 0;
+            foreach ($parents as $parent) {
+                $hasOtherStudents = OrangtuaSiswa::where('id_orangtua', $parent->id_pengguna)
+                    ->where('id_siswa', '!=', $siswa->id_pengguna)
+                    ->exists();
+
+                if (! $hasOtherStudents) {
+                    $parent->tokens()->delete();
+                    $parent->delete();
+                    $deletedParentCount++;
+                }
+            }
+
+            $siswa->tokens()->delete();
+            $siswa->delete();
+
+            LogAktivitas::catat(
+                Auth::user(),
+                "Menghapus akun siswa {$studentName} beserta {$deletedParentCount} akun orang tua tanpa siswa lain."
+            );
+
+            return $deletedParentCount;
+        });
+
+        return redirect()
+            ->route('admin.daftar_siswa', $request->only(['search', 'kelas', 'status']))
+            ->with(
+                'success',
+                "Akun siswa {$studentName} berhasil dihapus. {$deletedParentCount} akun orang tua tanpa siswa lain ikut dihapus."
+            );
+    }
+
     public function index()
     {
         return view('dashboard');

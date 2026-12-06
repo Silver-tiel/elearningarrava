@@ -41,7 +41,7 @@ class LoginController extends Controller
 
         /** @var User $user */
         $user = $guard->getLastAttempted();
-        if ($user->isSiswa() && $user->status_akun === 'Nonaktif') {
+        if ($this->isInactiveAccount($user)) {
             return $this->loginError($request, 'Akun Anda dinonaktifkan. Silakan hubungi administrator.', 403);
         }
 
@@ -188,11 +188,16 @@ class LoginController extends Controller
         $user = User::find($pending['user_id']);
         if (!$user || $user->email !== $pending['email']
             || !hash_equals($pending['password_fingerprint'], hash('sha256', $user->getAuthPassword()))
-            || ($user->isSiswa() && $user->status_akun === 'Nonaktif')) {
+            || $this->isInactiveAccount($user)) {
             return null;
         }
 
         return $user;
+    }
+
+    private function isInactiveAccount(User $user): bool
+    {
+        return ($user->isSiswa() || $user->isOrangtua()) && $user->status_akun === 'Nonaktif';
     }
 
     private function invalidOtpAccount(Request $request)

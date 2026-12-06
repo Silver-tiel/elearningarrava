@@ -3,7 +3,6 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
-use App\Models\MasterReferensi;
 use App\Models\User;
 use App\Services\RegistrationOtp;
 use Illuminate\Http\Request;
@@ -35,7 +34,7 @@ class AuthController extends Controller
             ], 401);
         }
 
-        if ($user->kode_tipe_pengguna === MasterReferensi::PERAN_SISWA && $user->status_akun === 'Nonaktif') {
+        if ($this->isInactiveAccount($user)) {
             return response()->json([
                 'success' => false,
                 'message' => 'Akun Anda dinonaktifkan. Silakan hubungi administrator.',
@@ -206,11 +205,16 @@ class AuthController extends Controller
         if (!hash_equals((string) ($pending['password_fingerprint'] ?? ''), hash('sha256', $user->getAuthPassword()))) {
             return null;
         }
-        if ($user->kode_tipe_pengguna === MasterReferensi::PERAN_SISWA && $user->status_akun === 'Nonaktif') {
+        if ($this->isInactiveAccount($user)) {
             return null;
         }
 
         return $user;
+    }
+
+    private function isInactiveAccount(User $user): bool
+    {
+        return ($user->isSiswa() || $user->isOrangtua()) && $user->status_akun === 'Nonaktif';
     }
 
     private function formatUser(User $user): array

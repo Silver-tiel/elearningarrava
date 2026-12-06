@@ -427,9 +427,9 @@ class PendaftaranController extends Controller
                 'kode_jenjang' => $validated['kode_jenjang'],
                 'kode_tingkat_kelas' => $validated['kode_tingkat_kelas'],
                 'kode_tipe_pengguna' => MasterReferensi::PERAN_SISWA,
-                'status_akun' => 'Aktif',
+                'status_akun' => 'Nonaktif',
             ]);
-            LogAktivitas::catat($siswa, 'Mendaftar sebagai siswa.');
+            LogAktivitas::catat($siswa, 'Mendaftar sebagai siswa. Akun menunggu aktivasi administrator.');
 
             if (! empty($validated['nama_orangtua']) && ! empty($validated['email_orangtua'])) {
                 $adaOrangtua = true;
@@ -455,7 +455,7 @@ class PendaftaranController extends Controller
                         'password' => $validated['password_orangtua'],
                         'kode_jenjang' => $validated['kode_jenjang'],
                         'kode_tipe_pengguna' => MasterReferensi::PERAN_ORTU,
-                        'status_akun' => 'Aktif',
+                        'status_akun' => 'Nonaktif',
                     ]);
                 }
 
@@ -469,7 +469,7 @@ class PendaftaranController extends Controller
         });
 
         return $adaOrangtua
-            ? 'Pendaftaran berhasil! Akun Siswa dan Akun Orang Tua telah aktif. Silakan login.'
-            : 'Pendaftaran berhasil! Akun Siswa Anda telah aktif. Silakan login.';
+            ? 'Pendaftaran berhasil! Akun siswa dan orang tua menunggu aktivasi administrator sebelum dapat digunakan untuk login.'
+            : 'Pendaftaran berhasil! Akun siswa menunggu aktivasi administrator sebelum dapat digunakan untuk login.';
     }
 }
