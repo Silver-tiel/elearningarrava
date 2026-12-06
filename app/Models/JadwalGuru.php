@@ -14,9 +14,9 @@ class JadwalGuru extends Model
     public const SESI = [
         1 => [
             'nama' => 'Sesi 1',
-            'mulai' => '13:00:00',
-            'selesai' => '17:00:00',
-            'tampilan' => '13.00–17.00',
+            'mulai' => '16:00:00',
+            'selesai' => '17:30:00',
+            'tampilan' => '16.00–17.30',
         ],
         2 => [
             'nama' => 'Sesi 2',

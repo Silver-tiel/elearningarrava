@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\Kelas;
 use App\Models\Mapel;
 use App\Models\MasterReferensi;
 use App\Models\Presensi;
@@ -58,6 +59,7 @@ class LaporanHarianTest extends TestCase
                 'waktu_mulai' => '08:00',
                 'waktu_selesai' => '09:30',
                 'nilai' => [$siswa->id_pengguna => 87.5],
+                'catatan_penilaian' => [$siswa->id_pengguna => 'Mampu memahami materi dengan baik.'],
                 'id_siswa_bintang' => $siswa->id_pengguna,
             ])
             ->assertRedirect(route('guru.presensi.rekap', $sesi->kode_sesi));
@@ -73,8 +75,48 @@ class LaporanHarianTest extends TestCase
             'kode_sesi' => $sesi->kode_sesi,
             'id_siswa' => $siswa->id_pengguna,
             'nilai_presensi' => 87.5,
+            'catatan_penilaian' => 'Mampu memahami materi dengan baik.',
             'status_bintang' => true,
         ]);
+    }
+
+    public function test_laporan_guru_menampilkan_deskripsi_kelas_dan_catatan_penilaian(): void
+    {
+        $guru = $this->user(MasterReferensi::PERAN_GURU, 'Guru Deskripsi');
+        [$sesi, $siswa] = $this->buatSesi($guru);
+        $kelas = Kelas::create([
+            'nama_kelas' => 'Kelas Eksperimen',
+            'kode_jenjang' => $this->kodeJenjang,
+            'kode_tingkat_kelas' => $this->tingkat->kode_tingkat_kelas,
+            'tahun_ajaran' => '2026/2027',
+            'deskripsi_kelas' => 'Kelas berfokus pada pemahaman konsep.',
+        ]);
+        $sesi->update(['kode_kelas' => $kelas->kode_kelas]);
+        Presensi::where('kode_sesi', $sesi->kode_sesi)
+            ->where('id_siswa', $siswa->id_pengguna)
+            ->update(['catatan_penilaian' => 'Perlu latihan tambahan.']);
+
+        $this->actingAs($guru)
+            ->get(route('guru.presensi.index', ['tab' => 'pelaporan']))
+            ->assertOk()
+            ->assertSee('Kelas berfokus pada pemahaman konsep.');
+
+        $this->actingAs($guru)
+            ->get(route('guru.presensi.rekap', $sesi->kode_sesi))
+            ->assertOk()
+            ->assertSee('Kelas berfokus pada pemahaman konsep.')
+            ->assertSee('Perlu latihan tambahan.');
+
+        $admin = $this->user(MasterReferensi::PERAN_ADMIN, 'Admin Deskripsi');
+        $this->actingAs($admin)
+            ->get(route('admin.laporan-harian'))
+            ->assertOk()
+            ->assertSee('Kelas berfokus pada pemahaman konsep.');
+
+        $this->actingAs($admin)
+            ->get(route('admin.laporan-harian.export', ['tanggal' => $sesi->tanggal_sesi->toDateString()]))
+            ->assertOk()
+            ->assertHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
     }
 
     public function test_halaman_laporan_guru_membuka_tab_rekap(): void
@@ -122,6 +164,15 @@ class LaporanHarianTest extends TestCase
                 'id_siswa_bintang' => $siswa->id_pengguna,
             ])
             ->assertSessionHasErrors('id_siswa_bintang');
+
+        $this->actingAs($guru)
+            ->from(route('guru.presensi.rekap', $sesi->kode_sesi))
+            ->put(route('guru.laporan-harian.update', $sesi->kode_sesi), [
+                'waktu_mulai' => '08:00',
+                'waktu_selesai' => '09:30',
+                'catatan_penilaian' => [$siswa->id_pengguna => 'Catatan untuk siswa izin.'],
+            ])
+            ->assertSessionHasErrors('catatan_penilaian');
 
         $this->assertNull($sesi->fresh()->waktu_mulai);
     }

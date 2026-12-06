@@ -14,6 +14,7 @@
                 @forelse($laporanSesi as $item)
                     @php
                         $jumlahHadir = $item->presensi->where('status_kehadiran', 'hadir')->count();
+                        $jumlahDinilai = $item->presensi->where('status_kehadiran', 'hadir')->filter(fn ($record) => $record->nilai_presensi !== null)->count();
                         $jumlahSiswa = $item->presensi->count();
                         $jamTerisi = !empty($item->waktu_mulai) && !empty($item->waktu_selesai);
                     @endphp
@@ -23,8 +24,11 @@
                             <span class="text-xs font-medium text-slate-500">{{ $item->tanggal_sesi?->format('d M Y') ?? '—' }}</span>
                         </td>
                         <td class="px-4 py-4 font-semibold text-slate-800">
-                            {{ $item->jenjang?->nama_referensi ?? 'Jenjang tidak tersedia' }} • Kelas {{ $item->tingkatKelas?->nama_tingkat_kelas ?? '—' }}<br>
+                            {{ $item->kelas?->nama_tampilan ?? $item->jenjang?->nama_referensi ?? 'Jenjang tidak tersedia' }} • Kelas {{ $item->tingkatKelas?->nama_tingkat_kelas ?? '—' }}<br>
                             <span class="text-xs font-medium text-slate-500">{{ $item->mapel?->nama_mapel ?? 'Mata pelajaran tidak tersedia' }}</span>
+                            @if($item->kelas?->deskripsi_kelas)
+                                <p class="mt-1 max-w-sm whitespace-pre-line text-xs font-normal text-slate-500">{{ $item->kelas->deskripsi_kelas }}</p>
+                            @endif
                         </td>
                         <td class="px-4 py-4 text-slate-600">{{ $jumlahHadir }}/{{ $jumlahSiswa }} hadir</td>
                         <td class="px-4 py-4">
@@ -33,6 +37,7 @@
                             @else
                                 <span class="rounded-full bg-amber-50 px-2.5 py-1 text-xs font-bold text-amber-700">Jam pelajaran belum diisi</span>
                             @endif
+                            <p class="mt-2 text-xs font-medium text-slate-600">Nilai terisi: {{ $jumlahDinilai }}/{{ $jumlahHadir }} siswa hadir</p>
                         </td>
                         <td class="px-4 py-4 text-right">
                             <a href="{{ route('guru.presensi.rekap', $item->kode_sesi) }}"

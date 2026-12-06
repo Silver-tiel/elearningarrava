@@ -91,7 +91,10 @@
                             </td>
                             <td class="px-4 py-4 font-semibold text-slate-800">{{ $item->guru?->nama_pengguna ?? '—' }}</td>
                             <td class="px-4 py-4 font-semibold text-slate-800">
-                                {{ $item->jenjang?->nama_referensi ?? 'Jenjang tidak tersedia' }} • Kelas {{ $item->tingkatKelas?->nama_tingkat_kelas ?? '—' }}
+                                {{ $item->kelas?->nama_tampilan ?? $item->jenjang?->nama_referensi ?? 'Jenjang tidak tersedia' }} • Kelas {{ $item->tingkatKelas?->nama_tingkat_kelas ?? '—' }}
+                                @if($item->kelas?->deskripsi_kelas)
+                                    <p class="mt-1 max-w-xs whitespace-pre-line text-xs font-normal text-slate-500">{{ $item->kelas->deskripsi_kelas }}</p>
+                                @endif
                             </td>
                             <td class="px-4 py-4 text-slate-700">{{ $item->mapel?->nama_mapel ?? '—' }}</td>
                             <td class="px-4 py-4 text-slate-700">{{ $item->waktuSesi() }}</td>

@@ -102,7 +102,7 @@ class PresensiController extends Controller
         $laporanSesi = null;
         if ($user->isGuru()) {
             $laporanSesi = SesiPresensi::siswaSessions()
-                ->with(['jenjang', 'tingkatKelas', 'mapel', 'guru', 'presensi'])
+                ->with(['kelas', 'jenjang', 'tingkatKelas', 'mapel', 'guru', 'presensi'])
                 ->where('id_guru', $user->id_pengguna)
                 ->whereNotNull('kode_jenjang')
                 ->whereNotNull('kode_tingkat_kelas')
@@ -272,7 +272,7 @@ class PresensiController extends Controller
 
     public function scan($id, PresensiSiswaService $presensiSiswaService)
     {
-        $sesi = SesiPresensi::with(['jenjang', 'tingkatKelas', 'mapel'])->findOrFail($id);
+        $sesi = SesiPresensi::with(['kelas', 'jenjang', 'tingkatKelas', 'mapel'])->findOrFail($id);
         Gate::authorize('scan', $sesi);
         abort_if(! $sesi->kode_jenjang || ! $sesi->kode_tingkat_kelas || ! $sesi->kode_mapel, 404);
 

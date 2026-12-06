@@ -21,8 +21,11 @@
         <header class="flex flex-wrap items-end justify-between gap-4">
             <div>
                 <p class="text-sm font-bold text-sky-700">Presensi dan laporan harian dalam satu sesi</p>
-                <h2 class="mt-1 text-2xl font-black text-slate-900">{{ $sesi->jenjang?->nama_referensi }} • Kelas {{ $sesi->tingkatKelas?->nama_tingkat_kelas }}</h2>
+                <h2 class="mt-1 text-2xl font-black text-slate-900">{{ $sesi->kelas?->nama_tampilan ?? $sesi->jenjang?->nama_referensi }} • Kelas {{ $sesi->tingkatKelas?->nama_tingkat_kelas }}</h2>
                 <p class="mt-1 text-sm text-slate-600">{{ $sesi->mapel?->nama_mapel }} · {{ $sesi->tanggal_sesi?->format('d M Y') }}</p>
+                @if($sesi->kelas?->deskripsi_kelas)
+                    <p class="mt-2 max-w-3xl whitespace-pre-line text-sm text-slate-600">{{ $sesi->kelas->deskripsi_kelas }}</p>
+                @endif
             </div>
             <span class="rounded-full bg-slate-100 px-3 py-1.5 text-xs font-bold text-slate-700">{{ $sesi->statusTampil() }}</span>
         </header>
@@ -108,8 +111,8 @@
             @csrf
             @method('PUT')
             <div class="border-b border-slate-200 px-4 py-4">
-                <h3 class="font-bold text-slate-900">Laporan harian, nilai, dan Bintang Hari Ini</h3>
-                <p class="mt-1 text-sm text-slate-500">Semua data disimpan pada sesi yang sama. Nilai dan bintang hanya berlaku bagi siswa yang hadir.</p>
+                <h3 class="font-bold text-slate-900">Laporan harian, penilaian, dan Bintang Hari Ini</h3>
+                <p class="mt-1 text-sm text-slate-500">Nilai dan catatan penilaian berlaku bagi siswa yang hadir. Keterangan presensi tetap dicatat terpisah.</p>
             </div>
             <div class="grid gap-4 border-b border-slate-200 p-4 sm:grid-cols-2">
                 <div>
@@ -127,6 +130,7 @@
                     @error('waktu_selesai')<p class="mt-1 text-xs text-red-600">{{ $message }}</p>@enderror
                 </div>
                 @error('nilai')<p class="text-xs text-red-600 sm:col-span-2">{{ $message }}</p>@enderror
+                @error('catatan_penilaian')<p class="text-xs text-red-600 sm:col-span-2">{{ $message }}</p>@enderror
             </div>
             <div class="overflow-x-auto">
                 <table class="w-full min-w-[560px] text-sm">
@@ -134,12 +138,13 @@
                         <tr>
                             <th class="px-4 py-3">Siswa hadir</th>
                             <th class="px-4 py-3">Nilai</th>
+                            <th class="px-4 py-3">Catatan penilaian</th>
                             <th class="px-4 py-3">Bintang Hari Ini</th>
                         </tr>
                     </thead>
                     <tbody class="divide-y divide-slate-100">
                         <tr>
-                            <td colspan="3" class="px-4 py-3">
+                            <td colspan="4" class="px-4 py-3">
                                 <label class="inline-flex items-center gap-2 text-sm text-slate-600">
                                     <input type="radio" name="id_siswa_bintang" value=""
                                            @checked(!old('id_siswa_bintang', $baris->firstWhere('status_bintang', true)?->id_siswa))>
@@ -155,6 +160,11 @@
                                            min="0" max="100" step="0.01" class="w-28 rounded-lg border-slate-300 text-sm" aria-label="Nilai {{ $record->siswa?->nama_pengguna }}">
                                 </td>
                                 <td class="px-4 py-3">
+                                    <textarea name="catatan_penilaian[{{ $record->id_siswa }}]" rows="2" maxlength="1000"
+                                              class="w-full min-w-56 rounded-lg border-slate-300 text-sm"
+                                              aria-label="Catatan penilaian {{ $record->siswa?->nama_pengguna }}">{{ old('catatan_penilaian.'.$record->id_siswa, $record->catatan_penilaian) }}</textarea>
+                                </td>
+                                <td class="px-4 py-3">
                                     <label class="inline-flex items-center gap-2">
                                         <input type="radio" name="id_siswa_bintang" value="{{ $record->id_siswa }}" @checked((string) old('id_siswa_bintang', $baris->firstWhere('status_bintang', true)?->id_siswa) === (string) $record->id_siswa)>
                                         <span>Pilih</span>
@@ -163,7 +173,7 @@
                             </tr>
                         @endforeach
                         @if($baris->where('status_kehadiran', 'hadir')->isEmpty())
-                            <tr><td colspan="3" class="px-4 py-8 text-center text-slate-500">Belum ada siswa yang hadir.</td></tr>
+                            <tr><td colspan="4" class="px-4 py-8 text-center text-slate-500">Belum ada siswa yang hadir.</td></tr>
                         @endif
                     </tbody>
                 </table>
@@ -184,17 +194,18 @@
                 <div class="overflow-x-auto">
                     <table class="w-full min-w-[560px] text-sm">
                         <thead class="bg-slate-50 text-left text-xs font-bold uppercase text-slate-500">
-                            <tr><th class="px-4 py-3">Siswa hadir</th><th class="px-4 py-3">Nilai</th><th class="px-4 py-3">Bintang</th></tr>
+                            <tr><th class="px-4 py-3">Siswa hadir</th><th class="px-4 py-3">Nilai</th><th class="px-4 py-3">Catatan penilaian</th><th class="px-4 py-3">Bintang</th></tr>
                         </thead>
                         <tbody class="divide-y divide-slate-100">
                             @forelse($baris->where('status_kehadiran', 'hadir') as $record)
                                 <tr>
                                     <td class="px-4 py-3 font-semibold text-slate-800">{{ $record->siswa?->nama_pengguna ?? 'Siswa' }}</td>
                                     <td class="px-4 py-3">{{ $record->nilai_presensi ?? '—' }}</td>
+                                    <td class="px-4 py-3 whitespace-pre-line">{{ $record->catatan_penilaian ?: '—' }}</td>
                                     <td class="px-4 py-3">{{ $record->status_bintang ? 'Bintang Hari Ini' : '—' }}</td>
                                 </tr>
                             @empty
-                                <tr><td colspan="3" class="px-4 py-8 text-center text-slate-500">Belum ada siswa yang hadir.</td></tr>
+                                <tr><td colspan="4" class="px-4 py-8 text-center text-slate-500">Belum ada siswa yang hadir.</td></tr>
                             @endforelse
                         </tbody>
                     </table>

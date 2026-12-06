@@ -36,6 +36,8 @@ class LaporanHarianController extends Controller
             'waktu_selesai' => ['required', 'date_format:H:i', 'after:waktu_mulai'],
             'nilai' => ['nullable', 'array'],
             'nilai.*' => ['nullable', 'numeric', 'between:0,100'],
+            'catatan_penilaian' => ['nullable', 'array'],
+            'catatan_penilaian.*' => ['nullable', 'string', 'max:1000'],
             'id_siswa_bintang' => [
                 'nullable',
                 'string',
@@ -61,6 +63,12 @@ class LaporanHarianController extends Controller
                 'nilai' => 'Nilai hanya dapat disimpan untuk siswa yang hadir pada sesi ini.',
             ]);
         }
+        $catatanIds = array_map('strval', array_keys($data['catatan_penilaian'] ?? []));
+        if (array_diff($catatanIds, $hadirIds)) {
+            throw ValidationException::withMessages([
+                'catatan_penilaian' => 'Catatan penilaian hanya dapat disimpan untuk siswa yang hadir pada sesi ini.',
+            ]);
+        }
 
         DB::transaction(function () use ($data, $sesi) {
             $sesi->update([
@@ -73,6 +81,13 @@ class LaporanHarianController extends Controller
                     ->where('id_siswa', (string) $idSiswa)
                     ->where('status_kehadiran', 'hadir')
                     ->update(['nilai_presensi' => $nilai === '' || $nilai === null ? null : $nilai]);
+            }
+
+            foreach ($data['catatan_penilaian'] ?? [] as $idSiswa => $catatan) {
+                Presensi::where('kode_sesi', $sesi->kode_sesi)
+                    ->where('id_siswa', (string) $idSiswa)
+                    ->where('status_kehadiran', 'hadir')
+                    ->update(['catatan_penilaian' => $catatan === '' || $catatan === null ? null : $catatan]);
             }
 
             Presensi::where('kode_sesi', $sesi->kode_sesi)->update(['status_bintang' => false]);
@@ -97,7 +112,7 @@ class LaporanHarianController extends Controller
         $tanggal = $filters['tanggal'] ?? now()->toDateString();
 
         $sesiQuery = SesiPresensi::siswaSessions()
-            ->with(['guru', 'jenjang', 'tingkatKelas', 'mapel', 'presensi.siswa'])
+            ->with(['guru', 'kelas', 'jenjang', 'tingkatKelas', 'mapel', 'presensi.siswa'])
             ->whereNotNull('kode_jenjang')
             ->whereNotNull('kode_tingkat_kelas')
             ->whereNotNull('kode_mapel')
@@ -188,6 +203,8 @@ class LaporanHarianController extends Controller
         $studentRows = [[
             'Tanggal',
             'Guru Sesi',
+            'Nama Kelas',
+            'Deskripsi Kelas',
             'Jenjang',
             'Tingkat Kelas',
             'Mata Pelajaran',
@@ -196,6 +213,7 @@ class LaporanHarianController extends Controller
             'Status Presensi',
             'Waktu Scan',
             'Nilai',
+            'Catatan Penilaian',
             'Bintang Hari Ini',
         ]];
         $statusLabels = [
@@ -210,6 +228,7 @@ class LaporanHarianController extends Controller
         SesiPresensi::siswaSessions()
             ->with([
                 'guru:id_pengguna,nama_pengguna',
+                'kelas:kode_kelas,nama_kelas,deskripsi_kelas',
                 'jenjang:kode_referensi,nama_referensi',
                 'tingkatKelas:kode_tingkat_kelas,nama_tingkat_kelas',
                 'mapel:kode_mapel,nama_mapel',
@@ -229,6 +248,8 @@ class LaporanHarianController extends Controller
                     $studentRows[] = [
                         $tanggal,
                         $sesi->guru?->nama_pengguna ?? '',
+                        $sesi->kelas?->nama_tampilan ?? '',
+                        $sesi->kelas?->deskripsi_kelas ?? '',
                         $sesi->jenjang?->nama_referensi ?? '',
                         $sesi->tingkatKelas?->nama_tingkat_kelas ?? '',
                         $sesi->mapel?->nama_mapel ?? '',
@@ -237,6 +258,7 @@ class LaporanHarianController extends Controller
                         $statusLabels[$record->status_kehadiran] ?? $record->status_kehadiran,
                         $record->waktu_scan?->format('H:i:s') ?? '',
                         $record->nilai_presensi !== null ? (float) $record->nilai_presensi : '',
+                        $record->catatan_penilaian ?? '',
                         $record->status_bintang ? 'Ya' : '',
                     ];
                 }
@@ -251,7 +273,7 @@ class LaporanHarianController extends Controller
 
     private function sesiGuru(Request $request, string $id): SesiPresensi
     {
-        $sesi = SesiPresensi::with(['jenjang', 'tingkatKelas', 'mapel'])->findOrFail($id);
+        $sesi = SesiPresensi::with(['kelas', 'jenjang', 'tingkatKelas', 'mapel'])->findOrFail($id);
         $guru = $request->user();
 
         abort_unless($guru->isGuru() && (string) $guru->id_pengguna === (string) $sesi->id_guru, 403);

@@ -22,6 +22,7 @@ class Presensi extends Model
         'waktu_scan',
         'keterangan_presensi',
         'nilai_presensi',
+        'catatan_penilaian',
         'status_bintang',
         'alamat_ip',
         'info_perangkat',
