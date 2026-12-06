@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\HasilQuizModul;
+use App\Models\LogAktivitas;
 use App\Models\MasterReferensi;
 use App\Models\Modul;
 use App\Models\OrangtuaSiswa;
@@ -59,6 +60,27 @@ class OrangtuaController extends Controller
             ->findOrFail($id);
 
         return view('admin.orangtua.profil_orangtua', compact('orangtua'));
+    }
+
+    public function adminUpdateStatus(Request $request, $id)
+    {
+        $validated = $request->validate([
+            'status' => ['required', Rule::in(['Aktif', 'Nonaktif'])],
+        ]);
+
+        $orangtua = User::where('kode_tipe_pengguna', MasterReferensi::PERAN_ORTU)
+            ->findOrFail($id);
+        $orangtua->status_akun = $validated['status'];
+        $orangtua->save();
+
+        LogAktivitas::catat(
+            Auth::user(),
+            "Mengubah status akun orang tua {$orangtua->nama_pengguna} menjadi {$orangtua->status_akun}."
+        );
+
+        return redirect()
+            ->route('admin.orangtua', $request->only('search'))
+            ->with('success', "Status akun {$orangtua->nama_pengguna} berhasil diubah menjadi {$orangtua->status_akun}.");
     }
 
     private function getSiswaIds(): array

@@ -537,6 +537,7 @@ Route::prefix('admin')->middleware(['auth', 'active.student', 'role:admin'])->gr
     Route::get('/log-aktivitas', [AdminLogAktivitasController::class, 'index'])->name('admin.log-aktivitas');
     Route::get('/orangtua', [OrangtuaController::class, 'adminDaftar'])->name('admin.orangtua');
     Route::get('/orangtua/{id}/profil', [OrangtuaController::class, 'adminProfil'])->name('admin.orangtua.profil');
+    Route::patch('/orangtua/{id}/status', [OrangtuaController::class, 'adminUpdateStatus'])->name('admin.orangtua.status');
 
     Route::get('/data/export', [SiswaController::class, 'exportDataSiswa'])->name('admin.siswa.export');
     Route::get('/data', [SiswaController::class, 'dataSiswa'])->name('admin.daftar_siswa');
@@ -545,6 +546,7 @@ Route::prefix('admin')->middleware(['auth', 'active.student', 'role:admin'])->gr
     Route::patch('/data/{id}/jenjang', [SiswaController::class, 'updateStudentJenjang'])->name('admin.siswa.jenjang');
     Route::post('/data/jenjang-massal', [SiswaController::class, 'updateStudentJenjangMassal'])->name('admin.siswa.jenjang.massal');
     Route::patch('/data/{id}/status', [SiswaController::class, 'updateStatus'])->name('admin.siswa.status');
+    Route::delete('/data/{id}', [SiswaController::class, 'destroyStudent'])->name('admin.siswa.destroy');
 
     Route::get('/guru', [GuruController::class, 'index'])->name('admin.guru');
     Route::get('/guru/create', [GuruController::class, 'create'])->name('admin.guru.create');

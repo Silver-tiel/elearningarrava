@@ -79,6 +79,7 @@ class PendaftaranSiswaDanOrangtuaTest extends TestCase
         $this->assertEquals('Ahmad Fauzi', $siswa->nama_pengguna);
         $this->assertEquals('0098765432', $siswa->nisn);
         $this->assertEquals(MasterReferensi::PERAN_SISWA, $siswa->kode_tipe_pengguna);
+        $this->assertSame('Nonaktif', $siswa->status_akun);
         $this->assertEquals('081234567890', $siswa->nomor_hp);
         $this->assertEquals($this->kodeTingkatKelas, $siswa->kode_tingkat_kelas);
         $this->assertTrue(Hash::check('Password123!', $siswa->password));
@@ -88,6 +89,7 @@ class PendaftaranSiswaDanOrangtuaTest extends TestCase
         $this->assertNotNull($orangtua);
         $this->assertEquals('Bapak Fauzi', $orangtua->nama_pengguna);
         $this->assertEquals(MasterReferensi::PERAN_ORTU, $orangtua->kode_tipe_pengguna);
+        $this->assertSame('Nonaktif', $orangtua->status_akun);
         $this->assertEquals('081298765432', $orangtua->nomor_hp);
         $this->assertStringStartsWith('OT-', $orangtua->kode_identitas_lain);
         $this->assertTrue(Hash::check('Password123!', $orangtua->password));
@@ -229,14 +231,13 @@ class PendaftaranSiswaDanOrangtuaTest extends TestCase
         $this->postJson($path.'/otp', $challenge + $code)->assertGone();
         $this->assertDatabaseHas('pengguna', ['email' => $payload['email'], 'kode_tipe_pengguna' => MasterReferensi::PERAN_SISWA]);
         $this->assertDatabaseHas('pengguna', ['email' => $payload['email_orangtua'], 'kode_tipe_pengguna' => MasterReferensi::PERAN_ORTU]);
-        $challengeLogin = $this->postJson('/api/login', ['email' => $payload['email'], 'password' => $payload['password']])
-            ->assertOk()
-            ->assertJsonPath('otp_required', true);
-        $login = $this->postJson('/api/login/otp', [
-            'login_id' => $challengeLogin->json('login_id'),
-            'code' => $this->latestRegistrationCode(),
-        ])->assertOk();
-        $this->getJson('/api/me', ['Authorization' => 'Bearer '.$login->json('token')])
-            ->assertOk()->assertJsonPath('user.email', $payload['email']);
+        $this->assertSame('Nonaktif', User::where('email', $payload['email'])->value('status_akun'));
+        $this->assertSame('Nonaktif', User::where('email', $payload['email_orangtua'])->value('status_akun'));
+        $this->postJson('/api/login', ['email' => $payload['email'], 'password' => $payload['password']])
+            ->assertForbidden()
+            ->assertJsonPath('success', false);
+        $this->postJson('/api/login', ['email' => $payload['email_orangtua'], 'password' => $payload['password']])
+            ->assertForbidden()
+            ->assertJsonPath('success', false);
     }
 }

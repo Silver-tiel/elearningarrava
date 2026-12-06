@@ -55,6 +55,23 @@
                             </span>
                         </div>
                     </div>
+                    <div class="mt-4 flex flex-wrap items-center justify-between gap-3">
+                        @if(($orangtua->status_akun ?? 'Aktif') === 'Nonaktif')
+                            <span class="inline-flex rounded-full border border-rose-200 bg-rose-50 px-2.5 py-1 text-[11px] font-bold text-rose-700">Nonaktif</span>
+                        @else
+                            <span class="inline-flex rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-[11px] font-bold text-emerald-700">Aktif</span>
+                        @endif
+                        <form method="POST" action="{{ route('admin.orangtua.status', $orangtua->id_pengguna) }}">
+                            @csrf
+                            @method('PATCH')
+                            <input type="hidden" name="search" value="{{ $search }}">
+                            <input type="hidden" name="status" value="{{ ($orangtua->status_akun ?? 'Aktif') === 'Nonaktif' ? 'Aktif' : 'Nonaktif' }}">
+                            <button type="submit"
+                                class="rounded-lg px-3 py-1.5 text-xs font-bold transition {{ ($orangtua->status_akun ?? 'Aktif') === 'Nonaktif' ? 'bg-emerald-600 text-white hover:bg-emerald-700' : 'border border-slate-200 bg-white text-slate-600 hover:bg-slate-50' }}">
+                                {{ ($orangtua->status_akun ?? 'Aktif') === 'Nonaktif' ? 'Aktifkan Akun' : 'Nonaktifkan' }}
+                            </button>
+                        </form>
+                    </div>
                     <div class="mt-5 space-y-2.5 border-t border-slate-100 pt-4 text-sm">
                         <p class="flex min-w-0 items-center gap-2 text-slate-600">
                             <svg class="h-4 w-4 shrink-0 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">

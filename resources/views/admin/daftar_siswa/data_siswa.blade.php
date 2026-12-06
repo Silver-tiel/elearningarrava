@@ -688,6 +688,21 @@
         background: #fef3c7;
     }
 
+    .siswa-card .btn.delete-account {
+        flex: none;
+        width: auto;
+        padding: 0 12px;
+        color: #b91c1c;
+        border-color: #fecaca;
+        background: #fef2f2;
+    }
+
+    .siswa-card .btn.delete-account:hover {
+        border-color: #dc2626;
+        color: #991b1b;
+        background: #fee2e2;
+    }
+
     /* Toast Melayang */
     .siswa-toast {
         position: fixed;
@@ -1218,7 +1233,7 @@
                             @endif
                         </div>
 
-                        <!-- TOMBOL AKSI: LIHAT PROFIL & RESET QR -->
+                        <!-- TOMBOL AKSI: LIHAT PROFIL, RESET QR, & HAPUS AKUN -->
                         <div class="actions">
                             <a href="{{ route('admin.siswa.profil', $siswa->id_pengguna) }}" class="btn" title="Lihat Profil Lengkap">
                                 <svg width="18" height="18" style="width:18px;height:18px;max-width:18px;max-height:18px;flex-shrink:0;" class="w-[18px] h-[18px] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -1236,6 +1251,20 @@
                                     <path d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
                                 </svg>
                                 <span>Reset QR</span>
+                            </button>
+
+                            <button type="button"
+                                data-delete-form="delete-student-{{ $siswa->id_pengguna }}"
+                                data-student-name="{{ $siswa->nama_pengguna }}"
+                                class="btn delete-account"
+                                title="Hapus akun siswa">
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                    <path d="M3 6h18" />
+                                    <path d="M8 6V4h8v2" />
+                                    <path d="m19 6-1 14H6L5 6" />
+                                    <path d="M10 11v5M14 11v5" />
+                                </svg>
+                                <span>Hapus</span>
                             </button>
                         </div>
                     </div>
@@ -1276,6 +1305,52 @@
         @csrf
     </form>
 
+    @foreach($siswas as $siswa)
+    <form id="delete-student-{{ $siswa->id_pengguna }}"
+        method="POST"
+        action="{{ route('admin.siswa.destroy', $siswa->id_pengguna) }}"
+        class="hidden">
+        @csrf
+        @method('DELETE')
+        <input type="hidden" name="search" value="{{ request('search') }}">
+        <input type="hidden" name="kelas" value="{{ request('kelas') }}">
+        <input type="hidden" name="status" value="{{ request('status') }}">
+    </form>
+    @endforeach
+
+</div>
+
+{{-- MODAL KONFIRMASI HAPUS AKUN SISWA --}}
+<div id="deleteStudentModal" class="fixed inset-0 z-[60] hidden flex items-center justify-center bg-slate-900/60 px-4 backdrop-blur-sm">
+    <div class="w-full max-w-md space-y-5 rounded-2xl border border-slate-100 bg-white p-6 shadow-2xl">
+        <div class="flex items-start gap-4">
+            <div class="shrink-0 rounded-full bg-rose-50 p-3 text-rose-600">
+                <svg class="h-6 w-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+                </svg>
+            </div>
+            <div>
+                <h3 class="text-base font-bold text-slate-900">Hapus Akun Siswa?</h3>
+                <p class="mt-1 text-sm leading-relaxed text-slate-600">
+                    Akun <span id="deleteStudentModalName" class="font-bold text-slate-800"></span> akan dihapus permanen.
+                    Akun orang tua ikut dihapus hanya jika tidak memiliki siswa lain.
+                </p>
+            </div>
+        </div>
+
+        <p class="rounded-xl bg-rose-50 px-4 py-3 text-xs leading-relaxed text-rose-800">
+            Tindakan ini tidak dapat dibatalkan.
+        </p>
+
+        <div class="flex justify-end gap-3">
+            <button id="cancelDeleteStudent" type="button" class="rounded-xl border border-slate-200 px-4 py-2.5 text-xs font-semibold text-slate-600 transition hover:bg-slate-50">
+                Batal
+            </button>
+            <button id="confirmDeleteStudent" type="button" class="rounded-xl bg-rose-600 px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-rose-700">
+                Ya, Hapus Akun
+            </button>
+        </div>
+    </div>
 </div>
 
 {{-- MODAL KONFIRMASI UBAH JENJANG MASSAL --}}
@@ -1393,6 +1468,7 @@
 
 <script>
     let pendingData = null;
+    let pendingDeleteForm = null;
     let isAllQrMode = false;
     let activeModalStudentId = null;
 
@@ -1577,10 +1653,47 @@
 
     document.addEventListener('keydown', (e) => {
         if (e.key === 'Escape') {
+            closeDeleteStudentModal();
             document.querySelectorAll('.siswa-card .sheet.open').forEach(sheet => {
                 setSiswaSheetOpen(sheet.id, false);
             });
         }
+    });
+
+    document.addEventListener('click', (event) => {
+        const deleteButton = event.target.closest('[data-delete-form]');
+        if (deleteButton) {
+            openDeleteStudentModal(deleteButton);
+        }
+    });
+
+    function openDeleteStudentModal(button) {
+        pendingDeleteForm = document.getElementById(button.dataset.deleteForm);
+        if (!pendingDeleteForm) {
+            showSiswaToast('Form hapus akun tidak ditemukan.');
+            return;
+        }
+
+        document.getElementById('deleteStudentModalName').textContent = button.dataset.studentName || 'siswa ini';
+        document.getElementById('deleteStudentModal').classList.remove('hidden');
+    }
+
+    function closeDeleteStudentModal() {
+        document.getElementById('deleteStudentModal').classList.add('hidden');
+        pendingDeleteForm = null;
+    }
+
+    document.getElementById('cancelDeleteStudent').addEventListener('click', closeDeleteStudentModal);
+    document.getElementById('deleteStudentModal').addEventListener('click', (event) => {
+        if (event.target.id === 'deleteStudentModal') closeDeleteStudentModal();
+    });
+    document.getElementById('confirmDeleteStudent').addEventListener('click', () => {
+        if (!pendingDeleteForm) {
+            showSiswaToast('Form hapus akun tidak ditemukan.');
+            return;
+        }
+
+        pendingDeleteForm.requestSubmit();
     });
 
     function openQrPreviewModal(id) {

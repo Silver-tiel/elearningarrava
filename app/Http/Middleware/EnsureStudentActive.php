@@ -13,7 +13,7 @@ class EnsureStudentActive
     {
         $user = $request->user();
 
-        if (!$user || !$user->isSiswa() || $user->status_akun !== 'Nonaktif') {
+        if (!$user || (!$user->isSiswa() && !$user->isOrangtua()) || $user->status_akun !== 'Nonaktif') {
             return $next($request);
         }
 
