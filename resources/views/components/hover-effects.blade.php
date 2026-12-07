@@ -759,17 +759,15 @@
       });
     }
 
-    // Mulai download buffer audio secepatnya
+    // Mulai download buffer audio secepatnya (tanpa memutar suara otomatis saat load halaman)
     if (document.readyState === 'loading') {
       document.addEventListener('DOMContentLoaded', () => {
         loadAudioBuffers();
         decodeMenuBase64();
-        triggerInitialError();
       });
     } else {
       loadAudioBuffers();
       decodeMenuBase64();
-      triggerInitialError();
     }
 
     // Global window API

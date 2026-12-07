@@ -23,6 +23,10 @@ class Presensi extends Model
         'keterangan_presensi',
         'nilai_presensi',
         'catatan_penilaian',
+        'kode_kuis',
+        'bobot_kuis',
+        'nilai_kuis',
+        'nilai_harian_final',
         'status_bintang',
         'alamat_ip',
         'info_perangkat',
@@ -31,6 +35,9 @@ class Presensi extends Model
     protected $casts = [
         'waktu_scan' => 'datetime',
         'nilai_presensi' => 'decimal:2',
+        'bobot_kuis' => 'integer',
+        'nilai_kuis' => 'decimal:2',
+        'nilai_harian_final' => 'decimal:2',
         'status_bintang' => 'boolean',
     ];
 
@@ -47,5 +54,10 @@ class Presensi extends Model
     public function guruPemindai(): BelongsTo
     {
         return $this->belongsTo(User::class, 'id_guru_pemindai', 'id_pengguna');
+    }
+
+    public function quiz(): BelongsTo
+    {
+        return $this->belongsTo(Quiz::class, 'kode_kuis', 'kode_kuis');
     }
 }

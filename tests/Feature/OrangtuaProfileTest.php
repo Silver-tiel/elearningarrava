@@ -27,7 +27,7 @@ class OrangtuaProfileTest extends TestCase
             ->withViewErrors([])
             ->get(route('orangtua.profile'))
             ->assertOk()
-            ->assertSee('Pengaturan Akun')
+            ->assertSee('Profile')
             ->assertSee('action="' . route('orangtua.profile.update') . '"', false);
     }
 

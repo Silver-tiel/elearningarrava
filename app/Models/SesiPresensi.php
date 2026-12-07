@@ -48,6 +48,8 @@ class SesiPresensi extends Model
         'kode_jenjang',
         'kode_tingkat_kelas',
         'kode_mapel',
+        'kode_kuis',
+        'bobot_kuis',
         'id_guru',
         'judul_sesi',
         'pertemuan_ke',
@@ -72,6 +74,7 @@ class SesiPresensi extends Model
         'batas_kadaluarsa' => 'datetime',
         'pertemuan_ke' => 'integer',
         'nomor_sesi' => 'integer',
+        'bobot_kuis' => 'integer',
         'toleransi_telat_menit' => 'integer',
         'dibatalkan' => 'boolean',
     ];
@@ -103,6 +106,11 @@ class SesiPresensi extends Model
     public function mapel(): BelongsTo
     {
         return $this->belongsTo(Mapel::class, 'kode_mapel', 'kode_mapel');
+    }
+
+    public function quiz(): BelongsTo
+    {
+        return $this->belongsTo(Quiz::class, 'kode_kuis', 'kode_kuis');
     }
 
     public function guru(): BelongsTo

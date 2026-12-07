@@ -7,6 +7,7 @@ use App\Models\MasterReferensi;
 use App\Models\Presensi;
 use App\Models\SesiPresensi;
 use App\Models\User;
+use App\Services\PenilaianHarianService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
@@ -26,7 +27,7 @@ class LaporanHarianController extends Controller
         return redirect()->route('guru.presensi.rekap', $sesi->kode_sesi);
     }
 
-    public function update(Request $request, string $id)
+    public function update(Request $request, string $id, PenilaianHarianService $penilaianService)
     {
         $sesi = $this->sesiGuru($request, $id);
         abort_if(!$sesi->kode_mapel, 404);
@@ -34,6 +35,8 @@ class LaporanHarianController extends Controller
         $data = $request->validate([
             'waktu_mulai' => ['required', 'date_format:H:i'],
             'waktu_selesai' => ['required', 'date_format:H:i', 'after:waktu_mulai'],
+            'kode_kuis' => ['nullable', 'string', Rule::exists('kuis', 'kode_kuis')],
+            'bobot_kuis' => ['nullable', 'integer', 'between:0,100'],
             'nilai' => ['nullable', 'array'],
             'nilai.*' => ['nullable', 'numeric', 'between:0,100'],
             'catatan_penilaian' => ['nullable', 'array'],
@@ -51,6 +54,11 @@ class LaporanHarianController extends Controller
             'waktu_selesai.after' => 'Jam selesai harus setelah jam mulai.',
             'id_siswa_bintang.exists' => 'Siswa bintang harus merupakan siswa yang hadir pada sesi ini.',
         ]);
+
+        $kodeKuis = !empty($data['kode_kuis']) ? (string) $data['kode_kuis'] : null;
+        $bobotKuis = $kodeKuis !== null
+            ? (int) ($data['bobot_kuis'] ?? $sesi->bobot_kuis ?? PenilaianHarianService::DEFAULT_BOBOT_KUIS)
+            : null;
 
         $hadirIds = Presensi::where('kode_sesi', $sesi->kode_sesi)
             ->where('status_kehadiran', 'hadir')
@@ -70,17 +78,26 @@ class LaporanHarianController extends Controller
             ]);
         }
 
-        DB::transaction(function () use ($data, $sesi) {
+        DB::transaction(function () use ($data, $sesi, $kodeKuis, $bobotKuis, $penilaianService) {
             $sesi->update([
                 'waktu_mulai' => $data['waktu_mulai'],
                 'waktu_selesai' => $data['waktu_selesai'],
+                'kode_kuis' => $kodeKuis,
+                'bobot_kuis' => $bobotKuis,
             ]);
 
-            foreach ($data['nilai'] ?? [] as $idSiswa => $nilai) {
-                Presensi::where('kode_sesi', $sesi->kode_sesi)
-                    ->where('id_siswa', (string) $idSiswa)
-                    ->where('status_kehadiran', 'hadir')
-                    ->update(['nilai_presensi' => $nilai === '' || $nilai === null ? null : $nilai]);
+            $hadirRecords = Presensi::where('kode_sesi', $sesi->kode_sesi)
+                ->where('status_kehadiran', 'hadir')
+                ->get()
+                ->keyBy('id_siswa');
+
+            foreach ($hadirRecords as $idSiswa => $record) {
+                $hasNilaiInput = array_key_exists((string) $idSiswa, $data['nilai'] ?? []);
+                $nilaiRaw = $hasNilaiInput ? $data['nilai'][$idSiswa] : $record->nilai_presensi;
+                $nilaiManual = ($nilaiRaw === '' || $nilaiRaw === null) ? null : (float) $nilaiRaw;
+
+                $atribut = $penilaianService->atributPenilaian($record, $kodeKuis, $bobotKuis, $nilaiManual);
+                $record->update($atribut);
             }
 
             foreach ($data['catatan_penilaian'] ?? [] as $idSiswa => $catatan) {
@@ -257,7 +274,9 @@ class LaporanHarianController extends Controller
                         $record->siswa?->nisn ?? '',
                         $statusLabels[$record->status_kehadiran] ?? $record->status_kehadiran,
                         $record->waktu_scan?->format('H:i:s') ?? '',
-                        $record->nilai_presensi !== null ? (float) $record->nilai_presensi : '',
+                        $record->nilai_harian_final !== null
+                            ? (float) $record->nilai_harian_final
+                            : ($record->nilai_presensi !== null ? (float) $record->nilai_presensi : ''),
                         $record->catatan_penilaian ?? '',
                         $record->status_bintang ? 'Ya' : '',
                     ];

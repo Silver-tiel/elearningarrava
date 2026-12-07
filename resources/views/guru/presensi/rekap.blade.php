@@ -129,6 +129,26 @@
                            class="w-full rounded-lg border-slate-300">
                     @error('waktu_selesai')<p class="mt-1 text-xs text-red-600">{{ $message }}</p>@enderror
                 </div>
+                <div>
+                    <label for="kode_kuis" class="mb-1 block text-sm font-semibold text-slate-700">Quiz harian (opsional)</label>
+                    <select id="kode_kuis" name="kode_kuis" class="w-full rounded-lg border-slate-300 text-sm">
+                        <option value="">Tanpa quiz harian (100% nilai guru)</option>
+                        @foreach($quizOpsi ?? [] as $quizOpt)
+                            <option value="{{ $quizOpt->kode_kuis }}" @selected((string) old('kode_kuis', $sesi->kode_kuis) === (string) $quizOpt->kode_kuis)>
+                                {{ $quizOpt->judul_kuis }}
+                            </option>
+                        @endforeach
+                    </select>
+                    @error('kode_kuis')<p class="mt-1 text-xs text-red-600">{{ $message }}</p>@enderror
+                </div>
+                <div>
+                    <label for="bobot_kuis" class="mb-1 block text-sm font-semibold text-slate-700">Bobot nilai quiz (%)</label>
+                    <input id="bobot_kuis" name="bobot_kuis" type="number" min="0" max="100"
+                           value="{{ old('bobot_kuis', $sesi->bobot_kuis ?? 30) }}"
+                           class="w-full rounded-lg border-slate-300 text-sm">
+                    <p class="mt-1 text-xs text-slate-500">Contoh: 30 berarti 70% nilai manual + 30% nilai quiz (jika quiz dikerjakan).</p>
+                    @error('bobot_kuis')<p class="mt-1 text-xs text-red-600">{{ $message }}</p>@enderror
+                </div>
                 @error('nilai')<p class="text-xs text-red-600 sm:col-span-2">{{ $message }}</p>@enderror
                 @error('catatan_penilaian')<p class="text-xs text-red-600 sm:col-span-2">{{ $message }}</p>@enderror
             </div>
@@ -137,14 +157,15 @@
                     <thead class="bg-slate-50 text-left text-xs font-bold uppercase text-slate-500">
                         <tr>
                             <th class="px-4 py-3">Siswa hadir</th>
-                            <th class="px-4 py-3">Nilai</th>
+                            <th class="px-4 py-3">Nilai Manual</th>
+                            <th class="px-4 py-3">Nilai Quiz &amp; Akhir</th>
                             <th class="px-4 py-3">Catatan penilaian</th>
                             <th class="px-4 py-3">Bintang Hari Ini</th>
                         </tr>
                     </thead>
                     <tbody class="divide-y divide-slate-100">
                         <tr>
-                            <td colspan="4" class="px-4 py-3">
+                            <td colspan="5" class="px-4 py-3">
                                 <label class="inline-flex items-center gap-2 text-sm text-slate-600">
                                     <input type="radio" name="id_siswa_bintang" value=""
                                            @checked(!old('id_siswa_bintang', $baris->firstWhere('status_bintang', true)?->id_siswa))>
@@ -158,6 +179,15 @@
                                 <td class="px-4 py-3">
                                     <input type="number" name="nilai[{{ $record->id_siswa }}]" value="{{ old('nilai.'.$record->id_siswa, $record->nilai_presensi) }}"
                                            min="0" max="100" step="0.01" class="w-28 rounded-lg border-slate-300 text-sm" aria-label="Nilai {{ $record->siswa?->nama_pengguna }}">
+                                </td>
+                                <td class="px-4 py-3 text-xs text-slate-600">
+                                    @php($nq = $nilaiQuizMap[(string) $record->id_siswa] ?? $record->nilai_kuis)
+                                    @if($sesi->kode_kuis)
+                                        <div>Quiz: <span class="font-semibold">{{ $nq !== null ? number_format((float) $nq, 1) : 'Belum mengerjakan' }}</span></div>
+                                    @else
+                                        <div class="text-slate-400">Tanpa quiz</div>
+                                    @endif
+                                    <div class="mt-0.5">Akhir: <span class="font-bold text-slate-900">{{ $record->nilai_harian_final !== null ? number_format((float) $record->nilai_harian_final, 1) : ($record->nilai_presensi ?? '—') }}</span></div>
                                 </td>
                                 <td class="px-4 py-3">
                                     <textarea name="catatan_penilaian[{{ $record->id_siswa }}]" rows="2" maxlength="1000"
@@ -173,7 +203,7 @@
                             </tr>
                         @endforeach
                         @if($baris->where('status_kehadiran', 'hadir')->isEmpty())
-                            <tr><td colspan="4" class="px-4 py-8 text-center text-slate-500">Belum ada siswa yang hadir.</td></tr>
+                            <tr><td colspan="5" class="px-4 py-8 text-center text-slate-500">Belum ada siswa yang hadir.</td></tr>
                         @endif
                     </tbody>
                 </table>
@@ -189,23 +219,28 @@
                     <p class="mt-1 text-sm text-slate-500">
                         Jam pelajaran:
                         {{ $sesi->waktuSesi() !== '—' ? $sesi->waktuSesi() : 'Belum diisi' }}
+                        @if($sesi->quiz)
+                            • Quiz: <span class="font-semibold text-slate-700">{{ $sesi->quiz->judul_kuis }}</span> (Bobot {{ $sesi->bobot_kuis ?? 30 }}%)
+                        @endif
                     </p>
                 </div>
                 <div class="overflow-x-auto">
                     <table class="w-full min-w-[560px] text-sm">
                         <thead class="bg-slate-50 text-left text-xs font-bold uppercase text-slate-500">
-                            <tr><th class="px-4 py-3">Siswa hadir</th><th class="px-4 py-3">Nilai</th><th class="px-4 py-3">Catatan penilaian</th><th class="px-4 py-3">Bintang</th></tr>
+                            <tr><th class="px-4 py-3">Siswa hadir</th><th class="px-4 py-3">Nilai Manual</th><th class="px-4 py-3">Nilai Quiz</th><th class="px-4 py-3">Nilai Akhir</th><th class="px-4 py-3">Catatan penilaian</th><th class="px-4 py-3">Bintang</th></tr>
                         </thead>
                         <tbody class="divide-y divide-slate-100">
                             @forelse($baris->where('status_kehadiran', 'hadir') as $record)
                                 <tr>
                                     <td class="px-4 py-3 font-semibold text-slate-800">{{ $record->siswa?->nama_pengguna ?? 'Siswa' }}</td>
                                     <td class="px-4 py-3">{{ $record->nilai_presensi ?? '—' }}</td>
+                                    <td class="px-4 py-3">{{ $record->nilai_kuis ?? '—' }}</td>
+                                    <td class="px-4 py-3 font-bold text-slate-900">{{ $record->nilai_harian_final ?? $record->nilai_presensi ?? '—' }}</td>
                                     <td class="px-4 py-3 whitespace-pre-line">{{ $record->catatan_penilaian ?: '—' }}</td>
                                     <td class="px-4 py-3">{{ $record->status_bintang ? 'Bintang Hari Ini' : '—' }}</td>
                                 </tr>
                             @empty
-                                <tr><td colspan="4" class="px-4 py-8 text-center text-slate-500">Belum ada siswa yang hadir.</td></tr>
+                                <tr><td colspan="6" class="px-4 py-8 text-center text-slate-500">Belum ada siswa yang hadir.</td></tr>
                             @endforelse
                         </tbody>
                     </table>

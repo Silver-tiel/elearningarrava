@@ -138,7 +138,9 @@ Route::middleware(['auth:sanctum', 'active.student'])->group(function () {
         Route::get('/sesi-aktif', [PresensiController::class, 'sesiAktif']);
         Route::get('/sesi-riwayat', \App\Http\Controllers\Api\PresensiRiwayatApiController::class);
         Route::get('/sesi/{id_sesi}/rekap', [PresensiController::class, 'rekapApi']);
+        Route::patch('/sesi/{id_sesi}/quiz-harian', [PresensiController::class, 'updateQuizHarian']);
         Route::patch('/sesi/{id_sesi}/siswa/{id_siswa}/status', [PresensiController::class, 'updateStatusSiswa']);
+        Route::patch('/sesi/{id_sesi}/siswa/{id_siswa}/penilaian', [PresensiController::class, 'updatePenilaianSiswa']);
         Route::post('/{id_sesi}/scan', [PresensiController::class, 'prosesScan']);
     });
 });

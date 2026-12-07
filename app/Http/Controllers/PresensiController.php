@@ -12,6 +12,7 @@ use App\Models\PresensiGuru;
 use App\Models\SesiPresensi;
 use App\Models\User;
 use App\Services\AttendanceService;
+use App\Services\PenilaianHarianService;
 use App\Services\PresensiGuruService;
 use App\Services\PresensiSiswaService;
 use App\Support\QrToken;
@@ -233,24 +234,51 @@ class PresensiController extends Controller
         return response()->json(['success' => true, 'data' => $data]);
     }
 
-    public function rekapApi($id_sesi, PresensiSiswaService $presensiSiswaService): JsonResponse
+    public function rekapApi($id_sesi, PresensiSiswaService $presensiSiswaService, PenilaianHarianService $penilaianService): JsonResponse
     {
-        $sesi = SesiPresensi::with(['jenjang', 'tingkatKelas', 'mapel'])->findOrFail($id_sesi);
+        $sesi = SesiPresensi::with(['jenjang', 'tingkatKelas', 'mapel', 'quiz'])->findOrFail($id_sesi);
         Gate::authorize('view', $sesi);
         abort_if(! $sesi->kode_jenjang || ! $sesi->kode_tingkat_kelas || ! $sesi->kode_mapel, 404);
+
+        $quizOpsi = $penilaianService->opsiQuizUntukSesi($sesi)
+            ->map(fn ($q) => [
+                'kode_kuis' => $q->kode_kuis,
+                'judul_kuis' => $q->judul_kuis,
+                'kode_tipe_kuis' => $q->kode_tipe_kuis,
+            ])
+            ->values();
 
         $baris = Presensi::with('siswa:id_pengguna,nama_pengguna,nisn')
             ->where('kode_sesi', $sesi->kode_sesi)
             ->orderBy('id_siswa')
             ->get()
-            ->map(fn (Presensi $record) => [
-                'id_siswa' => $record->id_siswa,
-                'nama' => $record->siswa?->nama_pengguna,
-                'nisn' => $record->siswa?->nisn,
-                'status' => $record->status_kehadiran,
-                'waktu_scan' => $record->waktu_scan?->format('H:i'),
-                'keterangan' => $record->keterangan_presensi,
-            ])
+            ->map(function (Presensi $record) use ($sesi, $penilaianService) {
+                $kodeKuis = $record->kode_kuis ?? $sesi->kode_kuis;
+                $bobotKuis = $record->bobot_kuis ?? ($kodeKuis ? ($sesi->bobot_kuis ?? PenilaianHarianService::DEFAULT_BOBOT_KUIS) : null);
+                $nilaiQuiz = $record->nilai_kuis !== null
+                    ? (float) $record->nilai_kuis
+                    : ($record->status_kehadiran === 'hadir' ? $penilaianService->nilaiQuizSiswa($kodeKuis, (string) $record->id_siswa) : null);
+                $nilaiManual = $record->nilai_presensi !== null ? (float) $record->nilai_presensi : null;
+                $nilaiFinal = $record->nilai_harian_final !== null
+                    ? (float) $record->nilai_harian_final
+                    : ($record->status_kehadiran === 'hadir' ? $penilaianService->hitungNilaiFinal($nilaiManual, $nilaiQuiz, $bobotKuis) : null);
+
+                return [
+                    'id_siswa' => $record->id_siswa,
+                    'nama' => $record->siswa?->nama_pengguna,
+                    'nisn' => $record->siswa?->nisn,
+                    'status' => $record->status_kehadiran,
+                    'waktu_scan' => $record->waktu_scan?->format('H:i'),
+                    'keterangan' => $record->keterangan_presensi,
+                    'nilai_presensi' => $nilaiManual,
+                    'catatan_penilaian' => $record->catatan_penilaian,
+                    'kode_kuis' => $kodeKuis,
+                    'bobot_kuis' => $bobotKuis,
+                    'nilai_kuis' => $nilaiQuiz,
+                    'nilai_harian_final' => $nilaiFinal,
+                    'status_bintang' => (bool) $record->status_bintang,
+                ];
+            })
             ->values();
 
         return response()->json([
@@ -259,11 +287,17 @@ class PresensiController extends Controller
                 'sesi' => [
                     'kode_sesi' => $sesi->kode_sesi,
                     'tanggal_sesi' => $sesi->tanggal_sesi?->toDateString(),
+                    'waktu_mulai' => $sesi->waktu_mulai,
+                    'waktu_selesai' => $sesi->waktu_selesai,
                     'status' => $sesi->statusTampil(),
                     'jenjang' => $sesi->jenjang?->nama_referensi,
                     'tingkat_kelas' => $sesi->tingkatKelas?->nama_tingkat_kelas,
                     'mapel' => $sesi->mapel?->nama_mapel,
+                    'kode_kuis' => $sesi->kode_kuis,
+                    'judul_kuis' => $sesi->quiz?->judul_kuis,
+                    'bobot_kuis' => $sesi->kode_kuis ? ($sesi->bobot_kuis ?? PenilaianHarianService::DEFAULT_BOBOT_KUIS) : null,
                 ],
+                'quiz_opsi' => $quizOpsi,
                 'ringkasan' => $presensiSiswaService->ringkasan($sesi),
                 'siswa' => $baris,
             ],
@@ -410,7 +444,12 @@ class PresensiController extends Controller
         );
     }
 
-    public function updateStatusSiswa(Request $request, $id, $idSiswa)
+    public function updateStatusSiswa(
+        Request $request,
+        $id,
+        $idSiswa,
+        PenilaianHarianService $penilaianService
+    )
     {
         $sesi = SesiPresensi::findOrFail($id);
         Gate::authorize('update', $sesi);
@@ -424,34 +463,146 @@ class PresensiController extends Controller
         $data = $request->validate([
             'status_kehadiran' => ['required', Rule::in(['hadir', 'izin', 'sakit', 'alpha'])],
             'keterangan' => ['nullable', 'string', 'max:1000'],
+            'nilai_presensi' => ['nullable', 'numeric', 'between:0,100'],
+            'catatan_penilaian' => ['nullable', 'string', 'max:1000'],
+            'status_bintang' => ['nullable', 'boolean'],
         ]);
 
         $record = Presensi::where('kode_sesi', $sesi->kode_sesi)
             ->where('id_siswa', $idSiswa)
             ->firstOrFail();
 
-        $record->update([
-            'status_kehadiran' => $data['status_kehadiran'],
-            'waktu_scan' => $data['status_kehadiran'] === 'hadir' ? now() : null,
-            'keterangan_presensi' => $data['keterangan'] ?? null,
-            'nilai_presensi' => $data['status_kehadiran'] === 'hadir' ? $record->nilai_presensi : null,
-            'status_bintang' => $data['status_kehadiran'] === 'hadir' && $record->status_bintang,
-        ]);
+        $isHadir = $data['status_kehadiran'] === 'hadir';
+        DB::transaction(function () use ($sesi, $record, $data, $isHadir, $penilaianService): void {
+            $record->update([
+                'status_kehadiran' => $data['status_kehadiran'],
+                'waktu_scan' => $isHadir ? now() : null,
+                'keterangan_presensi' => $data['keterangan'] ?? null,
+            ]);
+
+            $penilaianService->simpanPenilaianSiswa($sesi, $record, $data);
+        });
+
+        $record->refresh();
 
         if ($request->expectsJson()) {
             return response()->json([
                 'success' => true,
                 'message' => 'Status presensi siswa berhasil diperbarui.',
-                'data' => [
-                    'id_siswa' => $record->id_siswa,
-                    'status' => $record->status_kehadiran,
-                    'waktu_scan' => $record->waktu_scan?->format('H:i'),
-                    'keterangan' => $record->keterangan_presensi,
-                ],
+                'data' => $this->formatPresensiSiswaPayload($record, includeStatus: true),
             ]);
         }
 
         return back()->with('success', 'Status presensi siswa berhasil diperbarui.');
+    }
+
+    public function updateQuizHarian(Request $request, $id, PenilaianHarianService $penilaianService): JsonResponse
+    {
+        $sesi = SesiPresensi::findOrFail($id);
+        Gate::authorize('update', $sesi);
+
+        $data = $request->validate([
+            'kode_kuis' => ['nullable', 'string', Rule::exists('kuis', 'kode_kuis')],
+            'bobot_kuis' => ['nullable', 'integer', 'between:0,100'],
+        ], [
+            'kode_kuis.exists' => 'Quiz harian tidak ditemukan.',
+            'bobot_kuis.between' => 'Bobot quiz harus antara 0 sampai 100.',
+        ]);
+
+        $kodeKuis = !empty($data['kode_kuis']) ? (string) $data['kode_kuis'] : null;
+        $bobotKuis = $kodeKuis !== null
+            ? (int) ($data['bobot_kuis'] ?? $sesi->bobot_kuis ?? PenilaianHarianService::DEFAULT_BOBOT_KUIS)
+            : null;
+
+        DB::transaction(function () use ($sesi, $kodeKuis, $bobotKuis, $penilaianService) {
+            $sesi->update([
+                'kode_kuis' => $kodeKuis,
+                'bobot_kuis' => $bobotKuis,
+            ]);
+
+            $hadirRecords = Presensi::where('kode_sesi', $sesi->kode_sesi)
+                ->where('status_kehadiran', 'hadir')
+                ->get();
+
+            foreach ($hadirRecords as $record) {
+                $nilaiManual = $record->nilai_presensi !== null ? (float) $record->nilai_presensi : null;
+                $record->update($penilaianService->atributPenilaian($record, $kodeKuis, $bobotKuis, $nilaiManual));
+            }
+        });
+
+        $sesi->refresh()->load('quiz');
+
+        return response()->json([
+            'success' => true,
+            'message' => $kodeKuis
+                ? 'Quiz harian sesi berhasil diperbarui.'
+                : 'Tautan quiz harian sesi dilepas.',
+            'data' => [
+                'kode_kuis' => $sesi->kode_kuis,
+                'judul_kuis' => $sesi->quiz?->judul_kuis,
+                'bobot_kuis' => $sesi->bobot_kuis,
+            ],
+        ]);
+    }
+
+    public function updatePenilaianSiswa(Request $request, $id, $idSiswa, PenilaianHarianService $penilaianService): JsonResponse
+    {
+        $sesi = SesiPresensi::findOrFail($id);
+        Gate::authorize('update', $sesi);
+
+        $data = $request->validate([
+            'nilai_presensi' => ['nullable', 'numeric', 'between:0,100'],
+            'catatan_penilaian' => ['nullable', 'string', 'max:1000'],
+            'status_bintang' => ['nullable', 'boolean'],
+            'kode_kuis' => ['nullable', 'string', Rule::exists('kuis', 'kode_kuis')],
+            'bobot_kuis' => ['nullable', 'integer', 'between:0,100'],
+        ], [
+            'nilai_presensi.numeric' => 'Nilai harus berupa angka.',
+            'nilai_presensi.between' => 'Nilai harus di antara 0 sampai 100.',
+            'catatan_penilaian.max' => 'Catatan penilaian maksimal 1000 karakter.',
+        ]);
+
+        $record = Presensi::where('kode_sesi', $sesi->kode_sesi)
+            ->where('id_siswa', $idSiswa)
+            ->firstOrFail();
+
+        if ($record->status_kehadiran !== 'hadir') {
+            return response()->json([
+                'success' => false,
+                'message' => 'Nilai, catatan, dan bintang hanya dapat disimpan untuk siswa yang berstatus hadir.',
+            ], 422);
+        }
+
+        DB::transaction(fn () => $penilaianService->simpanPenilaianSiswa($sesi, $record, $data));
+
+        $record->refresh();
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Penilaian harian siswa berhasil disimpan.',
+            'data' => $this->formatPresensiSiswaPayload($record),
+        ]);
+    }
+
+    private function formatPresensiSiswaPayload(Presensi $record, bool $includeStatus = false): array
+    {
+        $payload = ['id_siswa' => $record->id_siswa];
+
+        if ($includeStatus) {
+            $payload['status'] = $record->status_kehadiran;
+            $payload['waktu_scan'] = $record->waktu_scan?->format('H:i');
+            $payload['keterangan'] = $record->keterangan_presensi;
+        }
+
+        return array_merge($payload, [
+            'nilai_presensi' => $record->nilai_presensi !== null ? (float) $record->nilai_presensi : null,
+            'catatan_penilaian' => $record->catatan_penilaian,
+            'kode_kuis' => $record->kode_kuis,
+            'bobot_kuis' => $record->bobot_kuis,
+            'nilai_kuis' => $record->nilai_kuis !== null ? (float) $record->nilai_kuis : null,
+            'nilai_harian_final' => $record->nilai_harian_final !== null ? (float) $record->nilai_harian_final : null,
+            'status_bintang' => (bool) $record->status_bintang,
+        ]);
     }
 
     public function tutup($id)
@@ -497,16 +648,29 @@ class PresensiController extends Controller
         return redirect()->route('guru.presensi.scan', $sesi->kode_sesi)->with('success', 'Sesi dibuka kembali dan daftar siswa disinkronkan.');
     }
 
-    public function rekap($id, PresensiSiswaService $presensiSiswaService)
+    public function rekap($id, PresensiSiswaService $presensiSiswaService, PenilaianHarianService $penilaianService)
     {
-        $sesi = SesiPresensi::with(['jenjang', 'tingkatKelas', 'mapel'])->findOrFail($id);
+        $sesi = SesiPresensi::with(['jenjang', 'tingkatKelas', 'mapel', 'quiz'])->findOrFail($id);
         Gate::authorize('view', $sesi);
         abort_if(! $sesi->kode_jenjang || ! $sesi->kode_tingkat_kelas || ! $sesi->kode_mapel, 404);
 
+        $baris = $sesi->presensi()->with('siswa')->orderBy('id_siswa')->get();
+        $quizOpsi = $penilaianService->opsiQuizUntukSesi($sesi);
+        $nilaiQuizMap = [];
+        if ($sesi->kode_kuis) {
+            foreach ($baris->where('status_kehadiran', 'hadir') as $record) {
+                $nilaiQuizMap[(string) $record->id_siswa] = $record->nilai_kuis !== null
+                    ? (float) $record->nilai_kuis
+                    : $penilaianService->nilaiQuizSiswa($sesi->kode_kuis, (string) $record->id_siswa);
+            }
+        }
+
         return view('guru.presensi.rekap', [
             'sesi' => $sesi,
-            'baris' => $sesi->presensi()->with('siswa')->orderBy('id_siswa')->get(),
+            'baris' => $baris,
             'ringkasan' => $presensiSiswaService->ringkasan($sesi),
+            'quizOpsi' => $quizOpsi,
+            'nilaiQuizMap' => $nilaiQuizMap,
         ]);
     }
 
